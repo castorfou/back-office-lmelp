@@ -7,6 +7,8 @@
     remettre à placer) ; on peut aussi le glisser vers « À placer ».
   -->
   <div class="frise" ref="frise">
+    <!-- PROTOTYPE JETABLE (#442) : poignées de bornes, en mémoire seulement -->
+    <div class="proto-bandeau">PROTOTYPE #442 · glisser une poignée ┃ pour déplacer une borne · rien n'est enregistré (rechargement = remise à zéro) · Échap annule</div>
     <div class="graduations">
       <span v-for="m in minutes" :key="m" :style="{ left: pct(m * 60) }">{{ m }}′</span>
     </div>
@@ -29,6 +31,16 @@
         @click="cliquer(p, $event)">
         <span>{{ p.place_main ? '✋ ' : '' }}{{ p.titre }}</span>
       </div>
+      <!-- PROTOTYPE (#442) : poignées -->
+      <div v-for="h in poignees" :key="h.id"
+        :class="['proto-poignee', h.type, { active: poigneeActive && poigneeActive.id === h.id }]"
+        :style="{ left: pct(h.t) }"
+        :title="h.type === 'frontiere' ? `Frontière ${h.gauche.titre} | ${h.droite.titre} : glisser` : h.type === 'fin' ? `Fin de ${h.gauche.titre} : glisser` : `Début de ${h.droite.titre} : glisser`"
+        @pointerdown.stop.prevent="saisir(h, $event)" @pointermove="glisserPoignee" @pointerup="lacherPoignee"
+        @lostpointercapture="lacherPoignee"></div>
+    </div>
+    <div v-if="poigneeActive" class="proto-bulle" :style="{ left: pct(poigneeT) }">
+      <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }}
     </div>
 
     <!-- menu d'un livre placé à la main (deuxième clic) -->
@@ -44,6 +56,7 @@
 
 <script>
 import * as s from '../../services/correctionPassages.js';
+import * as proto from './prototype-poignees.js';
 
 export default {
   name: 'FriseApercu',
@@ -62,7 +75,17 @@ export default {
       return Math.max(s.lecteur.duree || 0, sg.length ? sg[sg.length - 1][1] : 1);
     },
     minutes() { return Array.from({ length: Math.ceil(this.duree / 300) }, (_, i) => i * 5); },
+    // PROTOTYPE (#442)
+    poignees() { return proto.poignees(this.liste, this.duree); },
+    poigneeActive: () => proto.poignee.active,
+    poigneeT: () => proto.poignee.t,
+    texteBulle() {
+      const t = proto.texteSegment(proto.poignee.seg);
+      return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+    },
   },
+  mounted() { window.addEventListener('keydown', this.echap); },
+  beforeUnmount() { window.removeEventListener('keydown', this.echap); },
   watch: {
     episode() { this.menu = null; }, // menu fermé quand on change d'émission
   },
@@ -70,6 +93,20 @@ export default {
     fmt: s.fmt,
     couleur: s.couleur,
     pct(sec) { return `${(sec / this.duree) * 100}%`; },
+    // PROTOTYPE (#442) : glisser une poignée
+    saisir(h, ev) {
+      this.menu = null;
+      ev.currentTarget.setPointerCapture(ev.pointerId);
+      proto.commencer(h);
+    },
+    glisserPoignee(ev) {
+      if (!proto.poignee.active) return;
+      const r = this.$refs.piste.getBoundingClientRect();
+      const fraction = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      proto.suivre(fraction * this.duree);
+    },
+    lacherPoignee() { proto.lacher(); },
+    echap(ev) { if (ev.key === 'Escape') proto.annuler(); },
     // dépôt sur un trou : le livre prend tout le trou ; son menu s'ouvre pour préciser sa place
     async deposer(trou) {
       this.survol = null;
@@ -116,6 +153,19 @@ export default {
 
 <style scoped>
 .frise { display: flex; flex-direction: column; position: relative; }
+/* PROTOTYPE (#442) */
+.proto-bandeau { background: repeating-linear-gradient(45deg, #ffeb3b 0 12px, #fff59d 12px 24px);
+  font: 600 11px monospace; padding: .1rem .5rem; border-radius: 4px; margin-bottom: .2rem; }
+.proto-poignee { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; z-index: 4;
+  cursor: ew-resize; touch-action: none; }
+.proto-poignee::after { content: ''; position: absolute; left: 4px; top: 10%; bottom: 10%; width: 4px;
+  border-radius: 2px; background: #212121; opacity: .35; }
+.proto-poignee.frontiere::after { background: #212121; }
+.proto-poignee.fin::after, .proto-poignee.debut::after { background: #e65100; }
+.proto-poignee:hover::after, .proto-poignee.active::after { opacity: 1; top: 0; bottom: 0; }
+.proto-bulle { position: absolute; top: 100%; transform: translateX(-50%); margin-top: 4px; z-index: 30;
+  background: #212121; color: #fff; font-size: .75rem; padding: .2rem .5rem; border-radius: 4px;
+  white-space: nowrap; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .graduations { position: relative; height: 1rem; font-size: .68rem; color: #888; flex: none; }
 .graduations span { position: absolute; transform: translateX(-50%); }
 .piste { position: relative; flex: 1; min-height: 50px; background: #fafafa; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; }
