@@ -277,10 +277,10 @@ aside { width: 345px; flex: none; overflow-y: auto; }
 .lien-livre { text-decoration: none; color: #0d6efd; font-size: .8rem; }
 .court { font-size: .8rem; cursor: help; }
 .duree { font-family: monospace; font-size: .75rem; color: #555; }
-.bornes { display: flex; align-items: center; gap: .2rem; margin-top: .3rem; flex-wrap: wrap; }
+.bornes { display: flex; align-items: center; gap: .15rem; margin-top: .3rem; flex-wrap: wrap; }
 .borne { font-family: monospace; font-size: .78rem; color: #333; margin-right: .1rem; }
-.sep { width: .35rem; }
-.ico { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: .1rem .3rem; font-size: .85rem;
+.sep { width: .2rem; }
+.ico { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: .1rem .25rem; font-size: .85rem;
   line-height: 1.2; cursor: pointer; transition: background .15s, border-color .15s; }
 .ico:hover { background: #e9ecef; border-color: #adb5bd; }
 .ico.arme { background: #007bff; border-color: #007bff; }
