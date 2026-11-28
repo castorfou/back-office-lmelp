@@ -14,7 +14,7 @@ import { reactive } from 'vue';
 import { passagesService } from './api.js';
 
 export const etat = reactive({
-  ep: null, // { id, segments, passages, supprimes, livresSansPassage, avaitAPlacer, valide, journal }
+  ep: null, // { id, segments, passages, supprimes, livresSansPassage, valide, journal }
   statuts: {}, // episode_id -> 'valide' | 'a_verifier'
   choisi: null, // id du Passage mis en avant
   glisse: null, // livre « À placer » en cours de glisser
@@ -52,13 +52,10 @@ export function charger(episodeId, data) {
     supprimes: [],
     livresSansPassage: [],
     valide: false,
-    avaitAPlacer: false,
     couleurs: {},
     journal: [],
   });
   appliquer(data);
-  // la liste « À placer » reste affichée pour une émission qui avait des livres à placer
-  etat.ep.avaitAPlacer = etat.ep.livresSansPassage.length > 0;
   etat.choisi = null;
 }
 

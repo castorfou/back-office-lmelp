@@ -250,7 +250,9 @@ describe('CorrectionPassages', () => {
     passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ sans_passage: [] }));
     passagesService.remettre.mockResolvedValue(sansSegments(etatEmission()));
     const page = await monter();
-    expect(page.find('.a-placer').exists()).toBe(false);
+    // la zone d'atterrissage reste visible, réduite, quand rien n'est à placer
+    expect(page.find('.a-placer').classes()).toContain('vide');
+    expect(page.find('.a-placer').text()).toContain('glisser ici un bloc de la frise');
 
     await page.find('[data-bloc="pb"]').trigger('dragstart', { dataTransfer: { setData: vi.fn() } });
     // la zone « À placer » apparaît pendant le glisser

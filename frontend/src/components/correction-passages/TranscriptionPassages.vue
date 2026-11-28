@@ -3,16 +3,21 @@
   <div class="edition">
   <div class="haut">
     <FriseApercu class="apercu" @cibler="cibler" @ecouter-trou="ecouterTrou" />
-    <div v-if="avaitAPlacer || livresSansPassage.length || retour" :class="['a-placer', { retour: !!retour, survol: survolRetour }]"
+    <!-- toujours visible : on y lâche un bloc de la frise pour le déplacer (réduite si vide) -->
+    <div :class="['a-placer', { vide: !livresSansPassage.length && !retour, retour: !!retour, survol: survolRetour }]"
       @dragover="surRetour($event)" @dragleave="survolRetour = false" @drop="deposerRetour($event)">
       <div class="a-placer-titre" title="Glisser un livre sur un trou ▨ de la frise : il prend tout le trou ; cliquer ensuite sur le livre placé pour choisir tout le trou, la première ou la dernière partie">
-        ⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</div>
+        <template v-if="livresSansPassage.length">⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</template>
+        <template v-else>À placer</template></div>
       <div v-for="l in livresSansPassage" :key="l.titre" class="puce" draggable="true"
         :title="`Glisser « ${l.titre} » sur un trou de la frise`"
         @dragstart="glisser(l, $event)" @dragend="finGlisser">
         <span class="poignee">⠿</span> {{ l.titre }} <small>{{ l.auteur }}</small>
       </div>
-      <div v-if="!livresSansPassage.length" class="tous-places">✓ Tous les livres sont placés</div>
+      <div v-if="!livresSansPassage.length && !retour" class="tous-places">
+        ✓ Tous les livres sont placés
+        <small>↩ glisser ici un bloc de la frise</small>
+      </div>
       <div v-if="retour" class="retour-aide">↩ Déposer ici pour remettre « {{ retour.titre }} » à placer</div>
     </div>
   </div>
@@ -96,7 +101,6 @@ export default {
     choisi: () => s.etat.choisi,
     glisse: () => s.etat.glisse,
     retour: () => s.etat.retour,
-    avaitAPlacer: () => !!s.etat.ep?.avaitAPlacer,
     // trous de l'émission et Segments qu'ils couvrent
     idxTrous() {
       const sg = this.segments;
@@ -272,7 +276,8 @@ export default {
 .vc { flex: 4; display: flex; gap: 1rem; min-height: 0; }
 .haut { flex: 1; min-height: 70px; display: flex; gap: .6rem; }
 .apercu { flex: 1; min-width: 0; }
-.a-placer { width: 300px; flex: none; overflow-y: auto; }
+.a-placer { width: 300px; flex: none; overflow-y: auto; transition: width .15s; }
+.a-placer.vide { width: 210px; }
 aside { width: 345px; flex: none; overflow-y: auto; }
 .carte { border-left: 5px solid; padding: .25rem .5rem; margin-bottom: .3rem; background: #fafafa; border-radius: 3px; font-size: .82rem; }
 .carte.corrige { background: #fff8e1; } .carte.arme { outline: 2px dashed #000; }
@@ -306,7 +311,8 @@ aside { width: 345px; flex: none; overflow-y: auto; }
 .manque { font-size: .8rem; margin: .4rem 0; }
 .a-placer { border: 1px dashed #f0ad4e; background: #fff8e6; border-radius: 4px; padding: .3rem .4rem; box-sizing: border-box; }
 .a-placer.retour { border: 2px dashed #8a5a00; } .a-placer.survol { background: #ffe0a3; }
-.tous-places { font-size: .8rem; color: #2e7d32; padding: .2rem 0; }
+.tous-places { font-size: .75rem; color: #2e7d32; padding: .1rem 0; }
+.tous-places small { display: block; color: #8a5a00; font-size: .68rem; margin-top: .1rem; }
 .retour-aide { font-size: .75rem; color: #8a5a00; font-weight: 600; padding: .2rem 0; }
 .a-placer-titre { font-size: .72rem; color: #8a5a00; margin-bottom: .1rem; cursor: help; }
 .puce { background: #fff; border: 1px solid #f0ad4e; border-radius: 4px; padding: .1rem .4rem; margin: .15rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
