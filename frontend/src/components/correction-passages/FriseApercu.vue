@@ -8,7 +8,7 @@
   -->
   <div class="frise" ref="frise">
     <!-- PROTOTYPE JETABLE (#442) : poignées de bornes, en mémoire seulement -->
-    <div class="proto-bandeau">PROTOTYPE #442 · glisser une poignée ┃ pour déplacer une borne · rien n'est enregistré (rechargement = remise à zéro) · Échap annule</div>
+    <div class="proto-bandeau">PROTOTYPE #442 · glisser ou cliquer une poignée ┃ · ← → phrase précédente / suivante · Entrée ou clic ailleurs valide · Échap annule · rien n'est enregistré</div>
     <div class="graduations">
       <span v-for="m in minutes" :key="m" :style="{ left: pct(m * 60) }">{{ m }}′</span>
     </div>
@@ -40,7 +40,7 @@
         @lostpointercapture="lacherPoignee"></div>
     </div>
     <div v-if="poigneeActive" class="proto-bulle" :style="{ left: pct(poigneeT) }">
-      <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }}
+      <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }} <span class="proto-touches">← →</span>
     </div>
 
     <!-- menu d'un livre placé à la main (deuxième clic) -->
@@ -84,8 +84,14 @@ export default {
       return t.length > 60 ? `${t.slice(0, 60)}…` : t;
     },
   },
-  mounted() { window.addEventListener('keydown', this.echap); },
-  beforeUnmount() { window.removeEventListener('keydown', this.echap); },
+  mounted() {
+    window.addEventListener('keydown', this.clavier);
+    window.addEventListener('pointerdown', this.clicAilleurs);
+  },
+  beforeUnmount() {
+    window.removeEventListener('keydown', this.clavier);
+    window.removeEventListener('pointerdown', this.clicAilleurs);
+  },
   watch: {
     episode() { this.menu = null; }, // menu fermé quand on change d'émission
   },
@@ -106,7 +112,22 @@ export default {
       proto.suivre(fraction * this.duree);
     },
     lacherPoignee() { proto.lacher(); },
-    echap(ev) { if (ev.key === 'Escape') proto.annuler(); },
+    // poignée sélectionnée : ← → d'une phrase, Entrée valide, Échap annule
+    clavier(ev) {
+      if (!proto.poignee.active) return;
+      const actions = {
+        ArrowLeft: () => proto.pas(-1),
+        ArrowRight: () => proto.pas(1),
+        Enter: () => proto.valider(),
+        Escape: () => proto.annuler(),
+      };
+      if (!actions[ev.key]) return;
+      ev.preventDefault();
+      actions[ev.key]();
+    },
+    clicAilleurs(ev) {
+      if (proto.poignee.active && !ev.target.closest('.proto-poignee')) proto.valider();
+    },
     // dépôt sur un trou : le livre prend tout le trou ; son menu s'ouvre pour préciser sa place
     async deposer(trou) {
       this.survol = null;
@@ -163,6 +184,7 @@ export default {
 .proto-poignee.frontiere::after { background: #212121; }
 .proto-poignee.fin::after, .proto-poignee.debut::after { background: #e65100; }
 .proto-poignee:hover::after, .proto-poignee.active::after { opacity: 1; top: 0; bottom: 0; }
+.proto-touches { margin-left: .4rem; padding: 0 .3rem; border: 1px solid #888; border-radius: 3px; font-size: .7rem; }
 .proto-bulle { position: absolute; top: 100%; transform: translateX(-50%); margin-top: 4px; z-index: 30;
   background: #212121; color: #fff; font-size: .75rem; padding: .2rem .5rem; border-radius: 4px;
   white-space: nowrap; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
