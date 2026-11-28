@@ -122,6 +122,138 @@ Un document par run de synchronisation RSS (`RssSyncService.sync()`), qu'il soit
 
 **Index recommandé** : `{"started_at": -1}` pour le tri "plus récent en premier" de la page `/rss-monitoring`, et un index sur `episodes.outcome` pour l'agrégation utilisée par `get_last_processed_episode_date()` (voir `docs/dev/rss-sync.md`).
 
+### Collection `episode_segments`
+
+Les Segments horodatés d'un épisode, issus du `.json` de whisper.cpp (`-oj`). Un document
+par épisode, remplacé à chaque nouveau `.json`. Les Segments vides ou réduits à « ... »
+(musique, silence) ne sont pas gardés.
+
+```json
+{
+  "_id": ObjectId("..."),
+  "episode_oid": "<id de l'épisode>",
+  "segments": [
+    {"debut_ms": 447200, "fin_ms": 451800, "texte": "On commence avec Le Fondateur…"}
+  ],
+  "updated_at": ISODate("2026-11-27T20:05:00Z")
+}
+```
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `episode_oid` | String | Id de l'épisode (String, comme dans `avis_critiques`) |
+| `segments[].debut_ms` / `fin_ms` | Int | Position dans l'audio de l'épisode, en ms |
+| `segments[].texte` | String | Texte du Segment |
+
+### Collection `passages`
+
+Un document par Passage : la portion de l'audio d'une émission où les critiques parlent
+d'un livre. Les Passages sont repérés automatiquement (`utils/reperage_passages.py`) à
+partir des Segments et du résumé (`avis_critiques.summary`), et recalculés par
+`passages_service.recalculer()`.
+
+```json
+{
+  "_id": ObjectId("..."),
+  "episode_oid": "<id de l'épisode>",
+  "titre": "Le Fondateur",
+  "livre_oid": "<id du livre>",
+  "debut_ms": 447200,
+  "fin_ms": 803400,
+  "origine": "auto",
+  "supprime": false,
+  "updated_at": ISODate("2026-11-27T20:05:00Z")
+}
+```
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `episode_oid` | String | Id de l'épisode |
+| `titre` | String | Titre du livre tel que le résumé le cite ; avec `episode_oid`, identifie le Passage tant que le livre n'est pas validé |
+| `livre_oid` | String ou null | Id du livre (`livres._id` en String), posé au recalcul dès que le livre est en base |
+| `debut_ms` / `fin_ms` | Int | Bornes du Passage dans l'audio, à l'heure exacte d'un Segment |
+| `origine` | String | `"auto"` (repéré) ou `"corrige"` (borné à la main) |
+| `supprime` | Boolean | Passage retiré à la main, conservé pour qu'un recalcul ne le recrée pas |
+| `place_main` | Boolean | Livre sans Passage déposé à la main sur un trou ; seul ce Passage se reprend (« remettre à placer ») |
+
+La section (débattu ou coup de cœur) et l'auteur ne sont pas stockés : ils se lisent dans
+le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corrige` ou
+`supprime` ; un Passage `auto` voisin s'arrête aux bornes d'un Passage corrigé.
+
+Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la
+validation : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
+titre validé (`livresauteurs_cache`), et sous son titre en base (`livres` liés à
+l'épisode par `episodes`), qui reste quand un nouveau résumé vide le cache. La validation
+réécrit le résumé avec le titre validé : le Passage garde le titre d'origine et son livre
+est retrouvé par ces noms. Un livre a au plus un Passage par émission. Un Passage dont le
+livre n'est plus dans le résumé (titre écarté) n'est pas rendu ; il revient, avec sa
+correction, si le titre est rétabli.
+
+Le repérage est recalculé quand les Segments arrivent, quand un nouveau résumé est
+enregistré et quand un titre est écarté ou rétabli.
+
+**Corrections à la main** (`CorrectionPassages`, page « Correction des passages ») : deux
+Passages voisins partagent une frontière. Déplacer le début d'un Passage déplace la fin du
+précédent s'ils se touchaient ou s'ils se chevaucheraient ; un trou entre eux reste un trou
+(symétriquement pour la fin). Un début se pose au début d'un Segment, une fin au début ou à
+la fin d'un Segment ; une borne ailleurs, ou qui casserait l'ordre des Passages, est refusée,
+et un Passage supprimé ne se déplace pas. Un livre sans Passage se dépose dans un trou entre
+deux Passages : il va jusqu'à la fin du trou et commence au début du trou ou au début d'une
+phrase du trou. Un livre déposé à la main peut occuper tout l'espace libre autour de lui,
+ou seulement sa première ou sa dernière partie (coupure à la phrase la plus proche du
+milieu). Supprimer un Passage, le restaurer
+(son voisin rogné passe alors en `corrige`) ou toute autre correction passe les Passages
+touchés en `corrige` et retire la validation de l'émission ; elle ne relance pas le
+repérage.
+
+**Validation** : `episodes.passages_valides_le` (Date) marque une émission dont les Passages
+ont été vérifiés (pastille 🟢). Une émission avec Segments sans ce champ est à vérifier (🟠),
+une émission sans Segments est 🔴.
+
+### Collection `signalements`
+
+Signalements anonymes d'un Passage mal découpé, envoyés depuis le lecteur de lmelp ou de
+lmelp-mobile (relayés par lmelp-streaming). Aucune donnée d'auditeur n'est stockée.
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `episode_oid` | String | Épisode du Passage |
+| `livre_oid` | String | Livre du Passage : avec l'épisode, il désigne le Passage (son `_id` change à chaque recalcul) |
+| `debut_ms` / `fin_ms` | Int | Bornes du Passage écouté par l'auditeur |
+| `motif` | String | `debut_trop_tot`, `fin_trop_tot`, `deborde`, `mauvais_livre` ou `autre` |
+| `instant_ms` | Int | Instant d'écoute au moment du signalement |
+| `commentaire` | String \| null | Commentaire facultatif, 500 caractères au plus |
+| `cree_le` | Date | Date du signalement |
+| `source` | String | `web` ou `mobile` (en-tête `X-Lmelp-Source: mobile` posé par lmelp-streaming) |
+| `etat` | String | `ouvert`, `corrige` ou `rejete` |
+| `clos_le` | Date | Date de clôture (absente tant que le signalement est ouvert) |
+
+Un signalement se clôt en `corrige` quand le Passage de son livre est corrigé à la main
+(toute correction de « Correction des passages », y compris le voisin qui suit une borne),
+et en `rejete` par `POST /api/signalements/{id}/rejeter`. Un recalcul du repérage ne le
+clôt jamais. Routes : `POST /api/signalements` (201, 400 corps invalide, 404 pas de Passage
+pour cet épisode et ce livre), `GET /api/signalements` (ouverts, avec les bornes écoutées et
+les bornes actuelles), `GET /api/signalements/compte`.
+
+### Collection `parametres`
+
+Réglages de l'application, un document par réglage, identifié par son `_id`.
+
+**Clé d'écoute** (`_id: "cle_ecoute"`, ADR 0003) : la clé partagée par les auditeurs de
+lmelp-mobile, créée au démarrage du backend si elle n'existe pas.
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `_id` | String | `"cle_ecoute"` |
+| `cle` | String | Clé en service (`secrets.token_urlsafe(24)`, 32 caractères) |
+| `creee_le` | Date | Création de la clé en service |
+| `changements` | Array<Date> | Date de chaque invalidation ; les anciennes clés ne sont jamais gardées |
+
+Routes : `GET /api/cle-ecoute` (page « Configuration mobile »), `POST /api/cle-ecoute/invalider`
+(nouvelle clé, l'ancienne est refusée aussitôt) et `GET /api/cle-ecoute/verifier`, la
+sous-requête `auth_request` de lmelp-streaming : 204 si la clé reçue en en-tête
+`X-Lmelp-Cle` ou en paramètre `?cle=` est la bonne, 403 sinon.
+
 ## Opérations CRUD
 
 ### Create (Insertion)

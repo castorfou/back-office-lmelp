@@ -699,4 +699,107 @@ export const avisService = {
   },
 };
 
+/**
+ * Passages audio : la portion d'une émission où les critiques parlent d'un livre.
+ */
+export const passagesService = {
+  /**
+   * Passages d'une émission (avec episode_id et date), sans la transcription
+   * horodatée, et ses livres sans Passage avec la raison.
+   * @param {string} episodeId
+   * @returns {Promise<{passages: Array, sans_passage: Array, a_des_segments: boolean}>}
+   */
+  async getPassagesEpisode(episodeId) {
+    const response = await api.get(`/episodes/${episodeId}/passages`, {
+      params: { segments: false },
+    });
+    return response.data;
+  },
+
+  /** Passages d'une émission avec ses Segments `[debut_ms, fin_ms, texte]`. */
+  async getCorrectionEpisode(episodeId) {
+    const response = await api.get(`/episodes/${episodeId}/passages`);
+    return response.data;
+  },
+
+  /** Pastille de chaque émission qui a des Segments : `valide` ou `a_verifier`. */
+  async getStatuts() {
+    const response = await api.get('/passages/statuts');
+    return response.data;
+  },
+
+  // Corrections : chaque route renvoie l'état de l'émission, sans les Segments.
+  // Une correction refusée lève une erreur qui porte la raison du serveur.
+  async deplacerDebut(passageId, debutMs) {
+    return (await api.patch(`/passages/${passageId}/debut`, { debut_ms: debutMs })).data;
+  },
+  async deplacerFin(passageId, finMs) {
+    return (await api.patch(`/passages/${passageId}/fin`, { fin_ms: finMs })).data;
+  },
+  async supprimer(passageId) {
+    return (await api.post(`/passages/${passageId}/supprimer`)).data;
+  },
+  async restaurer(passageId) {
+    return (await api.post(`/passages/${passageId}/restaurer`)).data;
+  },
+  async deposer(episodeId, titre, debutMs, finMs) {
+    const corps = { titre, debut_ms: debutMs, fin_ms: finMs };
+    return (await api.post(`/episodes/${episodeId}/passages`, corps)).data;
+  },
+  async occuper(passageId, mode) {
+    return (await api.patch(`/passages/${passageId}/occuper`, { mode })).data;
+  },
+  async remettre(passageId) {
+    return (await api.post(`/passages/${passageId}/remettre`)).data;
+  },
+  async valider(episodeId) {
+    return (await api.post(`/episodes/${episodeId}/passages/validation`)).data;
+  },
+  async retirerValidation(episodeId) {
+    return (await api.delete(`/episodes/${episodeId}/passages/validation`)).data;
+  },
+};
+
+/**
+ * Clé d'écoute de lmelp-mobile, remise par QR code depuis « Configuration mobile ».
+ */
+export const cleEcouteService = {
+  /** @returns {Promise<{cle: string, creee_le: string, changements: string[]}>} */
+  async lire() {
+    const response = await api.get('/cle-ecoute');
+    return response.data;
+  },
+
+  /** Remplace la clé : l'ancienne est refusée aussitôt. */
+  async invalider() {
+    const response = await api.post('/cle-ecoute/invalider');
+    return response.data;
+  },
+};
+
+/**
+ * Signalements anonymes de Passages mal découpés.
+ */
+export const signalementsService = {
+  /**
+   * @param {{episode_id: string, livre_id: string, debut_ms: number, fin_ms: number,
+   *   motif: string, instant_ms: number, commentaire?: string}} signalement
+   */
+  async creer(signalement) {
+    const response = await api.post('/signalements', signalement);
+    return response.data;
+  },
+
+  /** Signalements ouverts, avec bornes écoutées et bornes actuelles. */
+  async lister() {
+    const response = await api.get('/signalements');
+    return response.data;
+  },
+
+  async rejeter(signalementId) {
+    const response = await api.post(`/signalements/${signalementId}/rejeter`);
+    return response.data;
+  },
+};
+
 export default api;

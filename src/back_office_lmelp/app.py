@@ -24,19 +24,20 @@ import json
 import os
 import re
 import socket
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 
 if TYPE_CHECKING:
     import uvicorn
 
 from bson import ObjectId
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 from rapidfuzz import fuzz
 from thefuzz import process
@@ -75,6 +76,7 @@ from .services.manual_episode_service import manual_episode_service
 from .services.mongodb_service import mongodb_service
 from .services.orphaned_avis_service import OrphanedAvisService
 from .services.pap_remises_service import pap_remises_service
+from .services.passages_service import correction_passages, passages_service
 from .services.radiofrance_service import RadioFranceService
 from .services.recommendation_service import RecommendationService
 from .services.rss_sync_service import rss_sync_service
@@ -397,6 +399,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         if not mongodb_service.connect():
             raise Exception("Impossible de se connecter à MongoDB")
         print("Connexion MongoDB établie")
+
+        # Clé d'écoute de lmelp-mobile : créée au premier démarrage (ADR 0003)
+        try:
+            from .services.cle_ecoute_service import cle_ecoute_service
+
+            cle_ecoute_service.assurer()
+        except Exception as e:
+            print(f"Clé d'écoute non créée au démarrage : {e}")
 
         # Attach a persistent disk cache for Babelio lookups so restarts benefit
         try:
@@ -3128,7 +3138,7 @@ async def delete_cache_by_episode(episode_oid: str) -> dict[str, Any]:
 
 
 @app.delete("/api/livres-auteurs/cache/{cache_id}", response_model=dict[str, Any])
-async def delete_cache_entry(cache_id: str) -> dict[str, Any]:
+def delete_cache_entry(cache_id: str) -> dict[str, Any]:
     """Supprime une entrée de cache précise et écarte durablement son titre.
 
     Permet de retirer manuellement un livre détecté par erreur (mentionné
@@ -3923,6 +3933,265 @@ async def add_episode_from_radiofrance_page(
         raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
 
 
+TYPES_AUDIO = {".m4a": "audio/mp4", ".mp3": "audio/mpeg"}
+
+
+@app.get("/api/episodes/{episode_id}/audio")
+def get_audio_episode(episode_id: str) -> FileResponse:
+    """L'audio de l'épisode, tel quel, pour écouter ses Passages dans lmelp.
+
+    Lu en réseau local, sans clé (la clé d'écoute ne sert qu'à lmelp-mobile).
+    Range permet au lecteur de ne charger que le Passage ; aucune copie n'est
+    gardée par le navigateur. Un chemin qui sort du dossier audio est refusé.
+    """
+    if not ObjectId.is_valid(episode_id):
+        raise HTTPException(status_code=404, detail="Épisode non trouvé")
+    episode = mongodb_service.get_episode_by_id(episode_id)
+    if not episode or not episode.get("audio_rel_filename"):
+        raise HTTPException(status_code=404, detail="Audio non trouvé")
+    dossier = Path(settings.audio_storage_path).resolve()
+    fichier = (dossier / episode["audio_rel_filename"]).resolve()
+    if dossier not in fichier.parents or not fichier.is_file():
+        raise HTTPException(status_code=404, detail="Fichier audio absent")
+    return FileResponse(
+        fichier,
+        media_type=TYPES_AUDIO.get(fichier.suffix.lower(), "application/octet-stream"),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/episodes/{episode_id}/passages")
+def get_passages_episode(episode_id: str, segments: bool = True) -> dict[str, Any]:
+    """Segments, Passages et livres sans Passage d'un épisode.
+
+    `segments=false` omet la transcription horodatée (lecteur des fiches).
+    """
+    try:
+        return passages_service.passages_de(episode_id, avec_segments=segments)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
+class DebutPassageRequest(BaseModel):
+    debut_ms: int
+
+
+class FinPassageRequest(BaseModel):
+    fin_ms: int
+
+
+def _corriger_passage(action: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Applique une correction de Passage : 404 inconnu, 422 refusée."""
+    try:
+        return action()
+    except Exception as e:
+        # Comparaison par nom : voir CLAUDE.md, imports `src.` vs sans préfixe
+        if type(e).__name__ == "PassageInconnuError":
+            raise HTTPException(status_code=404, detail="Passage non trouvé") from e
+        if type(e).__name__ == "EmissionInconnueError":
+            raise HTTPException(status_code=404, detail="Émission non trouvée") from e
+        if type(e).__name__ == "CorrectionRefuseeError":
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
+# ------------------------------------------------ signalements (US 12 à 21)
+
+
+@app.post("/api/signalements", status_code=201)
+def creer_signalement(
+    corps: Annotated[dict[str, Any], Body()],
+    x_lmelp_source: str | None = Header(default=None),
+) -> dict[str, str]:
+    """Signalement anonyme d'un Passage mal découpé, depuis le lecteur de lmelp
+    ou depuis lmelp-mobile (relayé par lmelp-streaming, `X-Lmelp-Source: mobile`).
+    400 corps invalide, 404 pas de Passage pour cet épisode et ce livre."""
+    from pydantic import ValidationError
+
+    from .services.signalements_service import (
+        NouveauSignalement,
+        PassageIntrouvableError,
+        signalements_service,
+    )
+
+    try:
+        demande = NouveauSignalement.model_validate(corps)
+    except ValidationError as e:
+        raise HTTPException(status_code=400, detail="Signalement invalide") from e
+    try:
+        signalements_service.creer(demande, source=x_lmelp_source or "web")
+    except PassageIntrouvableError as e:
+        raise HTTPException(
+            status_code=404, detail="Pas de Passage pour cet épisode et ce livre"
+        ) from e
+    return {"statut": "enregistre"}
+
+
+@app.get("/api/signalements/compte")
+def compter_signalements() -> dict[str, int]:
+    """Nombre de signalements ouverts (tuile « Passages signalés »)."""
+    from .services.signalements_service import signalements_service
+
+    return {"ouverts": signalements_service.compte_ouverts()}
+
+
+@app.get("/api/signalements")
+def lister_signalements() -> list[dict[str, Any]]:
+    """Signalements ouverts, avec les bornes écoutées et les bornes actuelles."""
+    from .services.signalements_service import signalements_service
+
+    return signalements_service.ouverts()
+
+
+@app.post("/api/signalements/{signalement_id}/rejeter")
+def rejeter_signalement(signalement_id: str) -> dict[str, str]:
+    """Clôt un signalement sans corriger le Passage."""
+    from .services.signalements_service import (
+        SignalementDejaClosError,
+        SignalementInconnuError,
+        signalements_service,
+    )
+
+    try:
+        signalements_service.rejeter(signalement_id)
+    except SignalementInconnuError as e:
+        raise HTTPException(status_code=404, detail="Signalement inconnu") from e
+    except SignalementDejaClosError as e:
+        raise HTTPException(status_code=409, detail="Signalement déjà clos") from e
+    return {"statut": "rejete"}
+
+
+# ---------------------------------------------- clé d'écoute (ADR 0003)
+
+
+@app.get("/api/cle-ecoute/verifier", status_code=204)
+def verifier_cle_ecoute(
+    x_lmelp_cle: str | None = Header(default=None),
+    cle: str | None = Query(default=None),
+) -> Response:
+    """Sous-requête `auth_request` de lmelp-streaming : 204 si la clé est la
+    bonne (en-tête `X-Lmelp-Cle` ou `?cle=`, transmis par nginx), 403 sinon."""
+    from .services.cle_ecoute_service import cle_ecoute_service
+
+    if cle_ecoute_service.est_valide(x_lmelp_cle or cle):
+        return Response(status_code=204)
+    return Response(status_code=403)
+
+
+@app.post("/api/cle-ecoute/invalider")
+def invalider_cle_ecoute() -> dict[str, Any]:
+    """Remplace la clé d'écoute : l'ancienne est refusée aussitôt."""
+    from .services.cle_ecoute_service import cle_ecoute_service
+
+    return cle_ecoute_service.invalider()
+
+
+@app.get("/api/cle-ecoute")
+def lire_cle_ecoute() -> dict[str, Any]:
+    """Clé d'écoute, date de création et dates des changements, pour
+    « Configuration mobile » (réseau local)."""
+    from .services.cle_ecoute_service import cle_ecoute_service
+
+    return cle_ecoute_service.lire()
+
+
+@app.get("/api/passages/statuts")
+def get_statuts_passages() -> dict[str, str]:
+    """Pastille de chaque émission qui a des Segments : valide ou a_verifier."""
+    try:
+        return passages_service.statuts()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
+@app.post("/api/episodes/{episode_id}/passages/validation")
+def valider_passages(episode_id: str) -> dict[str, Any]:
+    """Les Passages de l'émission sont vérifiés (🟢)."""
+    return _corriger_passage(lambda: correction_passages.valider(episode_id))
+
+
+@app.delete("/api/episodes/{episode_id}/passages/validation")
+def retirer_validation_passages(episode_id: str) -> dict[str, Any]:
+    """Retire la validation des Passages de l'émission (🟠)."""
+    return _corriger_passage(lambda: correction_passages.retirer_validation(episode_id))
+
+
+@app.patch("/api/passages/{passage_id}/debut")
+def deplacer_debut_passage(
+    passage_id: str, request: DebutPassageRequest
+) -> dict[str, Any]:
+    """Pose le début d'un Passage ; la fin du précédent suit s'ils se touchaient."""
+    return _corriger_passage(
+        lambda: correction_passages.deplacer_debut(passage_id, request.debut_ms)
+    )
+
+
+@app.patch("/api/passages/{passage_id}/fin")
+def deplacer_fin_passage(passage_id: str, request: FinPassageRequest) -> dict[str, Any]:
+    """Pose la fin d'un Passage ; le début du suivant suit s'ils se touchaient."""
+    return _corriger_passage(
+        lambda: correction_passages.deplacer_fin(passage_id, request.fin_ms)
+    )
+
+
+@app.post("/api/passages/{passage_id}/supprimer")
+def supprimer_passage(passage_id: str) -> dict[str, Any]:
+    """Retire un Passage (gardé : un recalcul ne le recrée pas)."""
+    return _corriger_passage(lambda: correction_passages.supprimer(passage_id))
+
+
+@app.post("/api/passages/{passage_id}/restaurer")
+def restaurer_passage(passage_id: str) -> dict[str, Any]:
+    """Rend un Passage supprimé."""
+    return _corriger_passage(lambda: correction_passages.restaurer(passage_id))
+
+
+class DeposerLivreRequest(BaseModel):
+    titre: str
+    debut_ms: int
+    fin_ms: int
+
+
+class OccuperRequest(BaseModel):
+    mode: Literal["tout", "tete", "fin"]
+
+
+@app.post("/api/episodes/{episode_id}/passages")
+def deposer_livre(episode_id: str, request: DeposerLivreRequest) -> dict[str, Any]:
+    """Place un livre sans Passage sur un trou de l'émission."""
+    return _corriger_passage(
+        lambda: correction_passages.deposer(
+            episode_id, request.titre, request.debut_ms, request.fin_ms
+        )
+    )
+
+
+@app.patch("/api/passages/{passage_id}/occuper")
+def occuper_trou(passage_id: str, request: OccuperRequest) -> dict[str, Any]:
+    """Un livre placé prend tout le trou, ou sa première ou sa dernière partie."""
+    return _corriger_passage(
+        lambda: correction_passages.occuper(passage_id, request.mode)
+    )
+
+
+@app.post("/api/passages/{passage_id}/remettre")
+def remettre_a_placer(passage_id: str) -> dict[str, Any]:
+    """Reprend un livre placé à la main : il redevient à placer."""
+    return _corriger_passage(lambda: correction_passages.remettre(passage_id))
+
+
+@app.get("/api/livres/{livre_id}/passages")
+def get_passages_livre(livre_id: str) -> dict[str, Any]:
+    """Les Passages d'un livre dans ses émissions, et les émissions où il n'en
+    a pas, avec la raison."""
+    if not ObjectId.is_valid(livre_id):
+        raise HTTPException(status_code=404, detail="Livre non trouvé")
+    try:
+        return passages_service.passages_du_livre(livre_id)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
 @app.get("/api/pap/remises")
 def get_pap_remises_a_integrer() -> list[dict[str, Any]]:
     """Remises livrées par lmelp-pap pas encore intégrées, plus récentes d'abord."""
@@ -4270,6 +4539,39 @@ async def start_pgx_transcription(
         return JSONResponse(content=result)
     except Exception as e:
         logger.error(f"Erreur lors du démarrage de la transcription PGX: {e}")
+        return JSONResponse(
+            status_code=500, content={"status": "error", "message": str(e)}
+        )
+
+
+@app.get("/api/pgx/episodes-sans-segments")
+def get_pgx_episodes_sans_segments() -> JSONResponse:
+    """Épisodes avec audio sans Segments : la file de la retranscription
+    horodatée de l'archive (#427)."""
+    try:
+        from .services.passages_service import passages_service
+
+        return JSONResponse(
+            content={"episodes": passages_service.episodes_sans_segments()}
+        )
+    except Exception as e:
+        logger.error(f"Erreur lors de la lecture des épisodes sans Segments: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.post("/api/pgx/transcription/archive")
+async def start_pgx_retranscription_archive() -> JSONResponse:
+    """Retranscrit une fois, avec la sortie horodatée, tous les épisodes qui
+    ont un audio mais pas de Segments (#427, ~18-20 h sur PGX)."""
+    try:
+        from .utils.pgx_transcription_runner import pgx_transcription_runner
+
+        result = await pgx_transcription_runner.start_transcription(
+            trigger="manual", archive=True
+        )
+        return JSONResponse(content=result)
+    except Exception as e:
+        logger.error(f"Erreur lors du démarrage de la retranscription: {e}")
         return JSONResponse(
             status_code=500, content={"status": "error", "message": str(e)}
         )
@@ -5121,6 +5423,13 @@ async def save_avis_critiques(request: SaveAvisCritiquesRequest) -> JSONResponse
             logger.warning(
                 f"Impossible de vider le cache livresauteurs pour {request.episode_id}: {cache_err}"
             )
+
+        # nouveau résumé, nouveaux livres à repérer ; hors de la boucle
+        # d'événements, le repérage prend environ une seconde
+        try:
+            await asyncio.to_thread(passages_service.recalculer, request.episode_id)
+        except Exception as e:
+            logger.error(f"Passages non recalculés pour {request.episode_id}: {e}")
 
         return JSONResponse(content={"success": True, "avis_critique_id": avis_id})
 

@@ -1268,6 +1268,7 @@ class MongoDBService:
                     emissions_list.append(
                         {
                             "emission_id": em_id_str,
+                            "episode_id": ep_id_str,
                             "date": date_str,
                             "note_moyenne": em_note_moyenne,
                             "nombre_avis": len(em_notes),
@@ -2810,6 +2811,7 @@ class MongoDBService:
         self.avis_critiques_collection.update_one(
             {"_id": oid}, {"$set": {"livres_ecartes": livres_ecartes}}
         )
+        self._recalculer_passages(oid)
         return livres_ecartes
 
     def remove_livre_ecarte(
@@ -2837,7 +2839,15 @@ class MongoDBService:
         self.avis_critiques_collection.update_one(
             {"_id": oid}, {"$set": {"livres_ecartes": livres_ecartes}}
         )
+        self._recalculer_passages(oid)
         return livres_ecartes
+
+    @staticmethod
+    def _recalculer_passages(avis_critique_id: ObjectId) -> None:
+        """Un titre écarté ou rétabli change les livres à repérer."""
+        from .passages_service import passages_service
+
+        passages_service.recalculer_pour_avis(avis_critique_id)
 
     def delete_avis_by_emission(self, emission_oid: str) -> int:
         """

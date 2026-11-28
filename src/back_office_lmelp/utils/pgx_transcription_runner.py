@@ -18,10 +18,12 @@ from bson import ObjectId
 
 from ..services import pgx_service
 from ..services.mongodb_service import mongodb_service
+from ..services.passages_service import passages_service
 from ..services.pgx_service import PgxError
 from ..services.stats_service import stats_service
 from ..settings import settings
 from .ntfy import send_ntfy_notification
+from .sortie_whisper import lire_sortie_whisper
 
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,12 @@ class PgxTranscriptionRunner:
         self.next_attempt_at: datetime | None = None
         self.retry_attempts: list[dict[str, Any]] = []
         self.current_log_id: str | None = None
+        # Retranscription horodatée de l'archive (#427) : la même boucle, sur
+        # les épisodes sans Segments, avec un seul bilan ntfy à la fin
+        self.archive: bool = False
+        # épisodes de l'archive : un nouvel épisode arrivé pendant la passe
+        # garde sa notification et ne compte pas dans le bilan
+        self.archive_ids: set[str] = set()
         # Réveille l'attente horaire du retry à la demande de l'UI (Issue #402)
         self._retry_now_event = asyncio.Event()
 
@@ -73,7 +81,9 @@ class PgxTranscriptionRunner:
         self.last_update = now
         logger.info(message)
 
-    async def start_transcription(self, trigger: str = "manual") -> dict[str, Any]:
+    async def start_transcription(
+        self, trigger: str = "manual", archive: bool = False
+    ) -> dict[str, Any]:
         """Démarre le traitement de la file d'épisodes sans transcription.
 
         Args:
@@ -81,6 +91,9 @@ class PgxTranscriptionRunner:
                 externe n8n/Automatisch). "api" active le retry horaire
                 automatique si PGX est injoignable (Issue #309) ;
                 "manual" garde le comportement d'abandon immédiat.
+            archive: retranscrire avec la sortie horodatée les épisodes qui
+                ont un audio mais pas de Segments (#427). Même traitement par
+                épisode ; pas de notification par épisode, un bilan à la fin.
 
         Returns:
             {"status": "already_running"} si un traitement est déjà en cours,
@@ -91,11 +104,17 @@ class PgxTranscriptionRunner:
             if self.is_running:
                 return {"status": "already_running"}
 
-            episodes = stats_service.get_episodes_without_transcription()
+            episodes = (
+                passages_service.episodes_sans_segments()
+                if archive
+                else stats_service.get_episodes_without_transcription()
+            )
             if not episodes:
                 return {"status": "nothing_to_do"}
 
             self.is_running = True
+            self.archive = archive
+            self.archive_ids = {ep["id"] for ep in episodes} if archive else set()
             self.episode_ids = [ep["id"] for ep in episodes]
             self.current_episode_id = None
             self.current_episode_index = 0
@@ -256,7 +275,13 @@ class PgxTranscriptionRunner:
         known = set(self.episode_ids)
         new_ids = [ep["id"] for ep in pending if ep["id"] not in known]
         if new_ids:
-            self.episode_ids.extend(new_ids)
+            if self.archive:
+                # pendant la retranscription de l'archive (~19 h), un nouvel
+                # épisode passe juste après l'épisode en cours
+                position = self.current_episode_index + 1
+                self.episode_ids[position:position] = new_ids
+            else:
+                self.episode_ids.extend(new_ids)
             self._log(f"{len(new_ids)} épisode(s) ajouté(s) au cycle en cours")
 
     async def _has_orphan_mp3(
@@ -282,6 +307,19 @@ class PgxTranscriptionRunner:
         ) and not await pgx_service.remote_file_exists(
             remote_txt_path, host=host, user=user, key_path=key_path
         )
+
+    def _enregistrer_segments(
+        self, episode_id: str, titre: str, whisper: dict[str, Any]
+    ) -> None:
+        """Enregistre les Segments et repère les Passages (#427).
+
+        Un échec ici ne fait pas échouer la transcription, déjà enregistrée :
+        il est seulement journalisé.
+        """
+        try:
+            passages_service.enregistrer_segments(episode_id, whisper)
+        except Exception as exc:  # noqa: BLE001 - la transcription reste acquise
+            self._log(f"{titre}: Segments non enregistrés ({exc})")
 
     @staticmethod
     def _format_episode_date(episode_date: datetime) -> str:
@@ -311,8 +349,10 @@ class PgxTranscriptionRunner:
             "episode_ids": list(self.episode_ids),
             "episodes": list(self.processed),
             "retry_attempts": list(self.retry_attempts),
-            "notification_sent": bool(self.processed),
+            # en archive, le bilan de fin de cycle est toujours envoyé
+            "notification_sent": self.archive or bool(self.processed),
             "error_message": error_message,
+            "archive": self.archive,
         }
 
     async def _finalize_cycle(
@@ -392,10 +432,15 @@ class PgxTranscriptionRunner:
                     mp3_fullpath = os.path.join(
                         settings.audio_storage_path, episode["audio_rel_filename"]
                     )
-                    stem = os.path.splitext(os.path.basename(mp3_fullpath))[0]
-                    local_txt_path = os.path.splitext(mp3_fullpath)[0] + ".txt"
+                    base_locale = os.path.splitext(mp3_fullpath)[0]
+                    stem = os.path.basename(base_locale)
+                    local_txt_path = base_locale + ".txt"
+                    local_json_path = base_locale + ".json"
+                    # cache local seulement avec ses Segments : un .txt seul
+                    # (transcrit avant -oj) ou un .json illisible repasse par PGX
+                    whisper = lire_sortie_whisper(local_json_path)
 
-                    if os.path.exists(local_txt_path):
+                    if os.path.exists(local_txt_path) and whisper is not None:
                         self._log(
                             f"[{index + 1}/{len(self.episode_ids)}] {titre}: "
                             "transcription trouvée en cache local"
@@ -436,12 +481,17 @@ class PgxTranscriptionRunner:
                         remote_txt_path = (
                             f"{remote_transcription_root}/{year}/{stem}.txt"
                         )
+                        # whisper écrit le .json horodaté (-oj) à côté du .txt :
+                        # c'est lui qui signale une transcription terminée (#427)
+                        remote_json_path = (
+                            f"{remote_transcription_root}/{year}/{stem}.json"
+                        )
 
                         # Reprise (Issue #337) : un cycle interrompu après la
                         # transcription laisse le .txt sur PGX. Le rapatrier
                         # directement, sans renvoyer l'audio ni attendre.
                         transcription_on_pgx = await pgx_service.remote_file_exists(
-                            remote_txt_path, host=host, user=user, key_path=key_path
+                            remote_json_path, host=host, user=user, key_path=key_path
                         )
                         if transcription_on_pgx:
                             self._log(
@@ -451,7 +501,7 @@ class PgxTranscriptionRunner:
                         elif await self._has_orphan_mp3(
                             mp3_fullpath,
                             f"{remote_audio_dir}/{stem}.mp3",
-                            remote_txt_path,
+                            remote_json_path,
                             host=host,
                             user=user,
                             key_path=key_path,
@@ -485,7 +535,7 @@ class PgxTranscriptionRunner:
                                 "attente…"
                             )
                             if not await pgx_service.wait_for_pgx_transcription(
-                                remote_txt_path,
+                                remote_json_path,
                                 host=host,
                                 user=user,
                                 key_path=key_path,
@@ -510,6 +560,14 @@ class PgxTranscriptionRunner:
                                 key_path=key_path,
                             )
                         )
+                        whisper = await pgx_service.fetch_segments_from_pgx(
+                            remote_json_path,
+                            local_json_path,
+                            host=host,
+                            user=user,
+                            key_path=key_path,
+                            attente_s=poll_interval_s,
+                        )
 
                     if mongodb_service.episodes_collection is None:
                         raise PgxError("Connexion MongoDB non établie")
@@ -517,6 +575,7 @@ class PgxTranscriptionRunner:
                         {"_id": ObjectId(episode_id)},
                         {"$set": {"transcription": transcription_text}},
                     )
+                    self._enregistrer_segments(episode_id, titre, whisper)
                     self._log(
                         f"[{index + 1}/{len(self.episode_ids)}] {titre}: terminé ✅"
                     )
@@ -529,11 +588,13 @@ class PgxTranscriptionRunner:
                             "error": None,
                         }
                     )
-                    episode_date_str = self._format_episode_date(episode["date"])
-                    await self._send_notification(
-                        f"Nouvel épisode Le Masque et la Plume transcrit — {episode_date_str}",
-                        titre,
-                    )
+                    if episode_id not in self.archive_ids:
+                        episode_date_str = self._format_episode_date(episode["date"])
+                        await self._send_notification(
+                            "Nouvel épisode Le Masque et la Plume transcrit — "
+                            f"{episode_date_str}",
+                            titre,
+                        )
                 except PgxError as exc:
                     self._log(f"[{index + 1}/{len(self.episode_ids)}] Échec: {exc}")
                     self.processed.append(
@@ -547,16 +608,19 @@ class PgxTranscriptionRunner:
                             "error": str(exc),
                         }
                     )
-                    if episode is not None:
-                        episode_date_str = self._format_episode_date(episode["date"])
-                        title = f"Échec transcription PGX — {episode_date_str}"
-                    else:
-                        title = "Échec transcription PGX"
-                    await self._send_notification(
-                        title,
-                        f"{titre} : erreur technique, voir l'historique dans "
-                        "lmelp pour le détail",
-                    )
+                    if episode_id not in self.archive_ids:
+                        if episode is not None:
+                            episode_date_str = self._format_episode_date(
+                                episode["date"]
+                            )
+                            title = f"Échec transcription PGX — {episode_date_str}"
+                        else:
+                            title = "Échec transcription PGX"
+                        await self._send_notification(
+                            title,
+                            f"{titre} : erreur technique, voir l'historique dans "
+                            "lmelp pour le détail",
+                        )
 
                 # La boucle voit les ids ajoutés en fin de liste (Issue #402)
                 self._append_new_pending_episodes()
@@ -577,6 +641,30 @@ class PgxTranscriptionRunner:
             self.current_episode_id = None
             if self.start_time is not None:
                 await self._finalize_cycle(trigger, status, error_message)
+                if self.archive:
+                    await self._notifier_bilan_archive(error_message)
+            self.archive = False
+            self.archive_ids = set()
+
+    async def _notifier_bilan_archive(self, error_message: str | None) -> None:
+        """Un seul message pour toute la retranscription de l'archive ; il dit
+        si la passe s'est arrêtée avant la fin (PGX injoignable, erreur)."""
+        traites = [e for e in self.processed if e["episode_id"] in self.archive_ids]
+        reussis = sum(1 for e in traites if e["success"])
+        echecs = len(traites) - reussis
+        restants = len(self.archive_ids) - len(traites)
+        message = f"{reussis} épisode(s) retranscrit(s), {echecs} échec(s)"
+        if restants:
+            titre = "Retranscription de l'archive interrompue"
+            message += f", {restants} non traité(s)"
+            if error_message:
+                message += f" ({error_message})"
+        else:
+            titre = "Archive retranscrite (horodatage)"
+        try:
+            await self._send_notification(titre, message)
+        except Exception as exc:  # noqa: BLE001 - la notification ne casse rien
+            logger.error(f"Bilan de la retranscription non notifié : {exc}")
 
     def get_status(self) -> dict[str, Any]:
         """Récupère l'état actuel de la file, consommé par le polling GET."""
@@ -593,6 +681,7 @@ class PgxTranscriptionRunner:
             "next_attempt_at": self.next_attempt_at.isoformat()
             if self.next_attempt_at
             else None,
+            "archive": self.archive,
         }
 
 

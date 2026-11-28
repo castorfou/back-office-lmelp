@@ -243,6 +243,30 @@ const routes = [
     }
   },
   {
+    path: '/correction-passages',
+    name: 'CorrectionPassages',
+    component: () => import('../views/CorrectionPassages.vue'),
+    meta: {
+      title: 'Correction des passages - lmelp'
+    }
+  },
+  {
+    path: '/configuration-mobile',
+    name: 'ConfigurationMobile',
+    component: () => import('../views/ConfigurationMobile.vue'),
+    meta: {
+      title: 'Configuration mobile - lmelp'
+    }
+  },
+  {
+    path: '/signalements',
+    name: 'Signalements',
+    component: () => import('../views/Signalements.vue'),
+    meta: {
+      title: 'Passages signalés - lmelp'
+    }
+  },
+  {
     path: '/about',
     name: 'About',
     component: () => import('../views/AboutPage.vue'),

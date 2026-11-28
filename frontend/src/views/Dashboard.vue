@@ -171,6 +171,16 @@
             <div class="stat-value">{{ orphanedAvisCount !== null ? orphanedAvisCount : '...' }}</div>
             <div class="stat-label">Avis orphelins</div>
           </div>
+          <div
+            v-if="signalementsOuverts !== 0"
+            class="stat-card clickable-stat"
+            data-testid="signalements-card"
+            @click="navigateToSignalements"
+            :title="tooltips.signalements"
+          >
+            <div class="stat-value">{{ signalementsOuverts !== null ? signalementsOuverts : '...' }}</div>
+            <div class="stat-label">Passages signalés</div>
+          </div>
         </div>
       </section>
 
@@ -322,6 +332,17 @@
 
           <div
             class="function-card clickable"
+            data-testid="function-correction-passages"
+            @click="navigateToCorrectionPassages"
+          >
+            <div class="function-icon">🎧</div>
+            <h3>Correction des passages</h3>
+            <p>Bornes des Passages audio de chaque livre, sur la transcription horodatée</p>
+            <div class="function-arrow">→</div>
+          </div>
+
+          <div
+            class="function-card clickable"
             data-testid="function-episode-edit"
             @click="navigateToEpisodes"
           >
@@ -449,6 +470,23 @@
           </div>
         </div>
       </section>
+
+      <!-- Section Application mobile (Issue #427) -->
+      <section class="functions-section">
+        <h2>Application mobile</h2>
+        <div class="functions-grid functions-grid--single">
+          <div
+            class="function-card clickable"
+            data-testid="function-configuration-mobile"
+            @click="navigateToConfigurationMobile"
+          >
+            <div class="function-icon">📲</div>
+            <h3>Configuration mobile</h3>
+            <p>QR code de la clé d'écoute des Passages pour lmelp-mobile, et son invalidation</p>
+            <div class="function-arrow">→</div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Footer version (Issue #205) -->
@@ -512,6 +550,7 @@ export default {
         critiquesManquants: `Épisodes avec noms de critiques non présents en base\nCollections: episodes, avis_critiques, critiques\nLogique: Extraction noms depuis summaries → vérification existence`,
         episodesSansEmission: `Épisodes passés dans Livres et Auteurs mais sans émission créée\nCollections: livresauteurs_cache, emissions, episodes\nFormule: COUNT(épisodes du cache non masqués) - COUNT(emissions)`,
         doublons: `Doublons détectés (livres + auteurs)\nLivres: Même URL Babelio\nAuteurs: Même URL Babelio\nFusion: Scraping Babelio pour données officielles`,
+        signalements: `Signalements ouverts de Passages mal découpés, envoyés depuis le lecteur de lmelp ou de lmelp-mobile\nCollection: signalements\nRequête: etat = "ouvert" (sans cache)`,
         avisOrphelins: `Avis dont le livre associé a été supprimé (fusion de doublons)\nCollection: avis\nRequête: avis dont livre_oid ne correspond à aucun livres._id`
       },
       babelioIcon: babelioSymbol,
@@ -522,6 +561,7 @@ export default {
       duplicateBooksCount: null,
       duplicateAuthorsCount: null,
       orphanedAvisCount: null,
+      signalementsOuverts: null,
       papRemisesCount: null,
       versionInfo: null,
       loading: true,
@@ -627,6 +667,7 @@ export default {
     await Promise.all([
       this.loadDashboardStats(),
       this.loadVersionInfo(),
+      this.loadSignalementsOuverts(),
     ]);
   },
 
@@ -710,6 +751,18 @@ export default {
       }
     },
 
+    // hors du cache du tableau de bord : un signalement du mobile arrive à tout moment
+    async loadSignalementsOuverts() {
+      try {
+        const response = await axios.get('/api/signalements/compte');
+        this.signalementsOuverts = response?.data?.ouverts ?? null;
+      } catch (error) {
+        // la tuile ne reste pas sur « ... » : elle dit que le compte manque
+        console.error('Erreur lors du chargement des signalements:', error);
+        this.signalementsOuverts = '—';
+      }
+    },
+
     async loadVersionInfo() {
       try {
         const response = await axios.get('/api/version');
@@ -758,6 +811,14 @@ export default {
     navigateToAjoutEmission() {
       this.$router.push('/ajout-emission');
     },
+    navigateToConfigurationMobile() {
+      this.$router.push('/configuration-mobile');
+    },
+
+    navigateToCorrectionPassages() {
+      this.$router.push('/correction-passages');
+    },
+
     navigateToPgxTranscription() {
       this.$router.push('/transcription-pgx');
     },
@@ -800,6 +861,10 @@ export default {
 
     navigateToDuplicates() {
       this.$router.push('/duplicates');
+    },
+
+    navigateToSignalements() {
+      this.$router.push('/signalements');
     },
 
     navigateToOrphanedAvis() {
