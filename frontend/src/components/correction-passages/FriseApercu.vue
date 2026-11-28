@@ -4,7 +4,9 @@
     Trous : hachurés, écoutables ; on y dépose un livre « À placer » (il prend tout le trou).
     Un trou de plus de 2 min est mis en évidence : un livre manque probablement.
     Livre placé à la main : un clic ouvre son menu (tout / première partie / dernière partie /
-    remettre à placer) ; on peut aussi le glisser vers « À placer ».
+    remettre à placer). Tout Passage se glisse vers « À placer » pour être redéposé ailleurs.
+    Poignées : sur chaque frontière et chaque bord de trou ; on les glisse, puis ← / → passent
+    d'une phrase à l'autre, Entrée ou un clic ailleurs enregistre, Échap annule.
   -->
   <div class="frise" ref="frise">
     <div class="graduations">
@@ -29,6 +31,15 @@
         @click="cliquer(p, $event)">
         <span>{{ p.place_main ? '✋ ' : '' }}{{ p.titre }}</span>
       </div>
+      <div v-for="h in poignees" :key="h.id" :data-poignee="h.id"
+        :class="['poignee', h.type, { active: poigneeActive && poigneeActive.id === h.id }]"
+        :style="{ left: pct(h.t) }"
+        :title="titrePoignee(h)"
+        @pointerdown.stop.prevent="saisir(h, $event)" @pointermove="glisserPoignee"
+        @pointerup="lacherPoignee" @lostpointercapture="lacherPoignee"></div>
+    </div>
+    <div v-if="poigneeActive" class="bulle-poignee" :style="{ left: pct(poigneeT) }">
+      <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }} <span class="touches">← →</span>
     </div>
 
     <!-- menu d'un livre placé à la main (deuxième clic) -->
@@ -62,6 +73,23 @@ export default {
       return Math.max(s.lecteur.duree || 0, sg.length ? sg[sg.length - 1][1] : 1);
     },
     minutes() { return Array.from({ length: Math.ceil(this.duree / 300) }, (_, i) => i * 5); },
+    poignees() { return s.poignees(this.liste, this.duree); },
+    poigneeActive: () => s.poignee.active,
+    poigneeT: () => s.poignee.t,
+    texteBulle() {
+      const i = s.poignee.seg;
+      const t = i != null && i >= 0 ? s.etat.ep.segments[i][2] : '';
+      return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+    },
+  },
+  mounted() {
+    window.addEventListener('keydown', this.clavier);
+    window.addEventListener('pointerdown', this.clicAilleurs);
+  },
+  beforeUnmount() {
+    window.removeEventListener('keydown', this.clavier);
+    window.removeEventListener('pointerdown', this.clicAilleurs);
+    s.annulerPoignee();
   },
   watch: {
     episode() { this.menu = null; }, // menu fermé quand on change d'émission
@@ -70,6 +98,39 @@ export default {
     fmt: s.fmt,
     couleur: s.couleur,
     pct(sec) { return `${(sec / this.duree) * 100}%`; },
+    titrePoignee(h) {
+      const quoi = h.type === 'frontiere' ? `Frontière ${h.gauche.titre} | ${h.droite.titre}`
+        : h.type === 'fin' ? `Fin de ${h.gauche.titre}` : `Début de ${h.droite.titre}`;
+      return `${quoi} : glisser, puis ← / → d'une phrase à l'autre, Entrée pour enregistrer, Échap pour annuler`;
+    },
+    saisir(h, ev) {
+      this.menu = null;
+      ev.currentTarget.setPointerCapture?.(ev.pointerId);
+      s.saisirPoignee(h);
+    },
+    glisserPoignee(ev) {
+      if (!s.poignee.glisse) return;
+      const r = this.$refs.piste.getBoundingClientRect();
+      const fraction = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      s.suivrePoignee(fraction * this.duree);
+    },
+    lacherPoignee() { s.lacherPoignee(); },
+    // poignée sélectionnée : ← → d'une phrase, Entrée enregistre, Échap annule
+    clavier(ev) {
+      if (!s.poignee.active) return;
+      const actions = {
+        ArrowLeft: () => s.pasPoignee(-1),
+        ArrowRight: () => s.pasPoignee(1),
+        Enter: () => s.validerPoignee(),
+        Escape: () => s.annulerPoignee(),
+      };
+      if (!actions[ev.key]) return;
+      ev.preventDefault();
+      actions[ev.key]();
+    },
+    clicAilleurs(ev) {
+      if (s.poignee.active && !ev.target.closest?.('.poignee')) s.validerPoignee();
+    },
     // dépôt sur un trou : le livre prend tout le trou ; son menu s'ouvre pour préciser sa place
     async deposer(trou) {
       this.survol = null;
@@ -116,6 +177,16 @@ export default {
 
 <style scoped>
 .frise { display: flex; flex-direction: column; position: relative; }
+.poignee { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; z-index: 4;
+  cursor: ew-resize; touch-action: none; }
+.poignee::after { content: ''; position: absolute; left: 4px; top: 10%; bottom: 10%; width: 4px;
+  border-radius: 2px; background: #212121; opacity: .35; }
+.poignee.fin::after, .poignee.debut::after { background: #e65100; }
+.poignee:hover::after, .poignee.active::after { opacity: 1; top: 0; bottom: 0; }
+.bulle-poignee { position: absolute; top: 100%; transform: translateX(-50%); margin-top: 4px; z-index: 30;
+  background: #212121; color: #fff; font-size: .75rem; padding: .2rem .5rem; border-radius: 4px;
+  white-space: nowrap; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.touches { margin-left: .4rem; padding: 0 .3rem; border: 1px solid #888; border-radius: 3px; font-size: .7rem; }
 .graduations { position: relative; height: 1rem; font-size: .68rem; color: #888; flex: none; }
 .graduations span { position: absolute; transform: translateX(-50%); }
 .piste { position: relative; flex: 1; min-height: 50px; background: #fafafa; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; }

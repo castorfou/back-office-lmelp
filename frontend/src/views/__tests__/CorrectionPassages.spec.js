@@ -260,6 +260,82 @@ describe('CorrectionPassages', () => {
     expect(passagesService.remettre).toHaveBeenCalledWith('pb');
   });
 
+  describe('poignées de la frise', () => {
+    const poignee = (page, id) => page.find(`[data-poignee="${id}"]`);
+    const selectionner = async (page, id) => {
+      await poignee(page, id).trigger('pointerdown');
+      await poignee(page, id).trigger('pointerup');
+    };
+    const touche = async (page, key) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      await page.vm.$nextTick();
+    };
+
+    it('une poignée sur la frontière de deux Passages qui se touchent, et sur chaque bord de trou', async () => {
+      const page = await monter();
+
+      expect(poignee(page, 'f-pa').exists()).toBe(true); // Le Fondateur | Paradisi Gloria
+      expect(poignee(page, 'fin-pb').exists()).toBe(true); // bord gauche du trou
+      expect(poignee(page, 'd-pc').exists()).toBe(true); // bord droit du trou
+    });
+
+    it('← passe la frontière à la phrase précédente, Entrée l\'enregistre', async () => {
+      passagesService.deplacerDebut.mockResolvedValue(sansSegments(etatEmission({
+        passages: [{ ...PASSAGE_A, fin_ms: 60000 }, { ...PASSAGE_B, debut_ms: 60000 }, PASSAGE_C],
+      })));
+      const page = await monter();
+
+      await selectionner(page, 'f-pa');
+      await touche(page, 'ArrowLeft');
+      // la frontière suit en direct, la phrase visée est surlignée
+      expect(carte(page, PASSAGE_A).text()).toContain('01:00');
+      expect(page.find('.seg.sous-poignee').text()).toContain('Arnaud ?');
+      expect(passagesService.deplacerDebut).not.toHaveBeenCalled();
+
+      await touche(page, 'Enter');
+      await flushPromises();
+
+      expect(passagesService.deplacerDebut).toHaveBeenCalledWith('pb', 60000);
+      expect(page.find('.journal').text()).toContain('début de « Paradisi Gloria » : 02:00 → 01:00');
+    });
+
+    it('la poignée d\'un bord de trou ne déplace que sa borne, et une fin se pose aussi en fin de phrase', async () => {
+      passagesService.deplacerFin.mockResolvedValue(sansSegments(etatEmission()));
+      const page = await monter();
+
+      await selectionner(page, 'fin-pb');
+      await touche(page, 'ArrowRight');
+      await touche(page, 'Enter');
+      await flushPromises();
+
+      expect(passagesService.deplacerFin).toHaveBeenCalledWith('pb', 400000);
+    });
+
+    it('Échap remet la borne où elle était, sans rien enregistrer', async () => {
+      const page = await monter();
+
+      await selectionner(page, 'f-pa');
+      await touche(page, 'ArrowLeft');
+      await touche(page, 'Escape');
+
+      expect(carte(page, PASSAGE_A).text()).toContain('02:00');
+      expect(passagesService.deplacerDebut).not.toHaveBeenCalled();
+    });
+
+    it('une correction refusée remet la borne où elle était', async () => {
+      passagesService.deplacerDebut.mockRejectedValue(new Error('Une borne se pose au début ou à la fin d\'une phrase'));
+      const page = await monter();
+
+      await selectionner(page, 'f-pa');
+      await touche(page, 'ArrowLeft');
+      await touche(page, 'Enter');
+      await flushPromises();
+
+      expect(carte(page, PASSAGE_A).text()).toContain('02:00');
+      expect(page.find('.journal').text()).toContain('refusé : Une borne se pose');
+    });
+  });
+
   it("signale un Passage de moins de 30 s et un trou de plus de 2 min", async () => {
     const page = await monter();
 

@@ -46,7 +46,18 @@ actions**, sous la page.
 
 ### Déplacer une borne
 
-Cliquer 📍 à côté du début ou de la fin d'une carte, puis cliquer le Segment où le livre
+**Avec une poignée sur la frise** : une poignée ┃ marque chaque frontière entre deux Passages qui
+se touchent (noire) et chaque bord de trou, ainsi que le début et la fin de l'émission (orange).
+
+- La glisser déplace la borne : elle se cale sur la phrase la plus proche, et le texte défile
+  jusqu'à cette phrase, surlignée ; une bulle donne l'heure et le début de la phrase.
+- Une fois la poignée lâchée ou cliquée, **← / →** passent à la phrase précédente ou suivante,
+  pour un réglage fin.
+- **Entrée**, ou un clic ailleurs, enregistre ; **Échap** remet la borne où elle était.
+- Une poignée de frontière déplace à la fois la fin du Passage de gauche et le début de celui de
+  droite ; une poignée de bord de trou ne déplace que sa borne.
+
+**Avec 📍** : cliquer 📍 à côté du début ou de la fin d'une carte, puis cliquer le Segment où le livre
 commence ou finit. La borne prend l'heure exacte du Segment (son début pour un début de
 Passage, sa fin pour une fin).
 
