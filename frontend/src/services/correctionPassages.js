@@ -194,9 +194,10 @@ export function occuper(p, mode) {
   return corriger(() => passagesService.occuper(p.id, mode), `« ${p.titre} » : ${quoi}`, p.id);
 }
 
-// Reprendre un livre placé à la main et le remettre dans « À placer » (son trou réapparaît).
+// Retirer un Passage et remettre son livre dans « À placer » (un trou apparaît) : il se
+// redépose ensuite ailleurs. C'est aussi ce qui corrige l'ordre de l'émission, qu'une
+// borne ne peut pas changer.
 export function remettre(p) {
-  if (!p.place_main) return null;
   if (etat.choisi === p.id) etat.choisi = null;
   return corriger(() => passagesService.remettre(p.id), `« ${p.titre} » remis à placer`);
 }

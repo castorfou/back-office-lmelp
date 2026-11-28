@@ -59,6 +59,20 @@ déplace la fin du précédent, et inversement. Un trou entre deux Passages rest
 un nouveau repérage ne le recrée pas. Le Passage apparaît sous les cartes avec un bouton
 **Restaurer**.
 
+### Remettre un Passage à sa place
+
+La frontière partagée suppose que les livres sont dans le bon ordre : une borne ne peut pas
+faire passer un Passage avant ou après son voisin. Si un Passage n'est pas à sa place dans
+l'ordre de l'émission, il faut d'abord le **remettre à placer**, puis le redéposer au bon
+endroit, et seulement ensuite ajuster les bornes :
+
+- bouton **↩** de sa carte, ou glisser son bloc de la frise vers la liste « À placer » ;
+- le Passage est retiré : un trou s'ouvre à sa place et son livre rejoint « À placer » ;
+  un nouveau repérage automatique ne le recrée pas ;
+- pour ouvrir un trou au bon endroit, déplacer la borne d'un voisin qui ne touche pas un
+  autre Passage, ou remettre à placer ce voisin aussi ;
+- déposer ensuite le livre sur ce trou (voir ci-dessous).
+
 ### Placer un livre manquant
 
 La liste **À placer** reprend les livres du résumé que le repérage n'a pas trouvés. Glisser un

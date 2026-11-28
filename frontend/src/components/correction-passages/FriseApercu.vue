@@ -24,8 +24,8 @@
         :style="{ left: pct(p.debut), width: pct(p.fin - p.debut), top: (i % 2) * 50 + '%', background: couleur(p) }"
         :title="p.place_main
           ? `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · placé à la main : cliquer pour choisir sa place, ou le glisser vers « À placer »`
-          : `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · ${p.origine === 'auto' ? 'repéré auto' : 'corrigé'}`"
-        :draggable="!!p.place_main" @dragstart="reprendre(p, $event)" @dragend="finReprendre"
+          : `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · ${p.origine === 'auto' ? 'repéré auto' : 'corrigé'} · le glisser vers « À placer » pour le déplacer`"
+        draggable="true" @dragstart="reprendre(p, $event)" @dragend="finReprendre"
         @click="cliquer(p, $event)">
         <span>{{ p.place_main ? '✋ ' : '' }}{{ p.titre }}</span>
       </div>
@@ -102,8 +102,8 @@ export default {
       if (p) s.remettre(p);
       this.menu = null;
     },
+    // n'importe quel Passage se glisse vers « À placer » pour être redéposé ailleurs
     reprendre(p, ev) {
-      if (!p.place_main) return;
       s.etat.retour = p;
       this.menu = null;
       ev.dataTransfer.effectAllowed = 'move';

@@ -3,7 +3,7 @@
   <div class="edition">
   <div class="haut">
     <FriseApercu class="apercu" @cibler="cibler" @ecouter-trou="ecouterTrou" />
-    <div v-if="avaitAPlacer || livresSansPassage.length" :class="['a-placer', { retour: !!retour, survol: survolRetour }]"
+    <div v-if="avaitAPlacer || livresSansPassage.length || retour" :class="['a-placer', { retour: !!retour, survol: survolRetour }]"
       @dragover="surRetour($event)" @dragleave="survolRetour = false" @drop="deposerRetour($event)">
       <div class="a-placer-titre" title="Glisser un livre sur un trou ▨ de la frise : il prend tout le trou ; cliquer ensuite sur le livre placé pour choisir tout le trou, la première ou la dernière partie">
         ⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</div>
@@ -46,6 +46,8 @@
           <span class="sep"></span>
           <button class="ico" :title="`Écouter tout le Passage (${fmt(p.debut)} → ${fmt(p.fin)})`"
             @click="ecouter(p, p.debut, p.fin)">▶</button>
+          <button class="ico" title="Remettre à placer : retirer ce Passage pour le déposer ailleurs (par exemple s'il n'est pas dans l'ordre de l'émission)"
+            @click="remettre(p)">↩</button>
           <button class="ico danger" title="Supprimer ce Passage (ce n'est pas un Passage)"
             @click="confirmerSuppression(p)">🗑</button>
         </div>
@@ -137,6 +139,7 @@ export default {
     estCourt: s.estCourt,
     jouer: s.jouer,
     restaurer: s.restaurer,
+    remettre: s.remettre,
     debutsA(i) { return this.liste.filter((p) => this.idx[p.id]?.d === i); },
     finsA(i) { return this.liste.filter((p) => this.idx[p.id]?.f === i); },
     bandes(sg, i) {

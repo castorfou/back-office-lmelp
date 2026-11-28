@@ -231,6 +231,35 @@ describe('CorrectionPassages', () => {
     expect(page.find('.a-placer').text()).toContain('Vivre après');
   });
 
+  it("remet à placer un Passage repéré (ordre de l'émission faux), depuis sa carte", async () => {
+    passagesService.remettre.mockResolvedValue(sansSegments(etatEmission({
+      passages: [PASSAGE_A, PASSAGE_C],
+      sans_passage: [{ ...LIVRE_A_PLACER, titre: 'Paradisi Gloria', livre_id: 'l-pb' }],
+    })));
+    const page = await monter();
+
+    await carte(page, PASSAGE_B).find('[title^="Remettre à placer"]').trigger('click');
+    await flushPromises();
+
+    expect(passagesService.remettre).toHaveBeenCalledWith('pb');
+    expect(carte(page, PASSAGE_B).exists()).toBe(false);
+    expect(page.find('.a-placer').text()).toContain('Paradisi Gloria');
+  });
+
+  it('glisse un Passage repéré de la frise vers « À placer », même sans livre à placer', async () => {
+    passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ sans_passage: [] }));
+    passagesService.remettre.mockResolvedValue(sansSegments(etatEmission()));
+    const page = await monter();
+    expect(page.find('.a-placer').exists()).toBe(false);
+
+    await page.find('[data-bloc="pb"]').trigger('dragstart', { dataTransfer: { setData: vi.fn() } });
+    // la zone « À placer » apparaît pendant le glisser
+    await page.find('.a-placer').trigger('drop');
+    await flushPromises();
+
+    expect(passagesService.remettre).toHaveBeenCalledWith('pb');
+  });
+
   it("signale un Passage de moins de 30 s et un trou de plus de 2 min", async () => {
     const page = await monter();
 
