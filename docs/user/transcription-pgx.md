@@ -147,6 +147,19 @@ Configuration côté PGX :
     la maison d'été, sans modification de `PGX_HOST`. Une machine qui occupe l'ancienne
     adresse de PGX est ignorée, puisqu'elle ne présente pas la clé `PGX_HOST_KEY`.
 
+## PGX perd le réseau pendant une transcription
+
+Si PGX devient injoignable au milieu d'une transcription (réseau perdu, mise en veille),
+l'épisode en cours n'est pas compté en échec : la transcription **se met en pause**.
+
+- Une notification « PGX injoignable — transcription en attente » prévient tout de suite.
+- Le panneau de progression affiche ⏳ et l'heure de la prochaine tentative ; le backend
+  réessaie toutes les heures pendant 24 h au plus.
+- Une fois PGX de retour sur le réseau, **🔁 Réessayer maintenant** reprend sans attendre,
+  au même épisode.
+- Au-delà de 24 h, la transcription est abandonnée ; les épisodes restants repartent au
+  prochain lancement.
+
 ## Déclenchement automatique et historique
 
 En plus du bouton manuel, la transcription peut être déclenchée par un outil
@@ -210,8 +223,9 @@ audio mais pas encore de Segments, et la durée estimée sur PGX (environ 4 à 5
   et le cycle apparaît « archive » dans l'historique.
 
 Le bouton est désactivé pendant un autre cycle, et disparaît quand tous les épisodes ont
-leurs Segments. Si PGX devient injoignable en cours de route, les épisodes restants seront
-repris au prochain clic.
+leurs Segments. Si PGX perd le réseau en cours de route, la retranscription se met en pause
+(voir ci-dessous) ; si elle est abandonnée, les épisodes restants sont repris au prochain
+clic.
 
 ## Dépannage {#depannage}
 
