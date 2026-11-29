@@ -243,6 +243,26 @@ pas. Côté UI, le bouton de `/transcription-pgx` devient « 🔁 Réessayer mai
 actif pendant `retry_pending` si la checklist est verte ; il reste désactivé pendant un cycle
 qui travaille.
 
+### PGX perdue en cours de cycle
+
+La joignabilité n'est vérifiée qu'au premier épisode qui a besoin de PGX. Si PGX perd
+ensuite le réseau (changement de Wi-Fi, mise en veille), l'envoi, l'attente ou le
+rapatriement de l'épisode en cours lèvent une `PgxError`. Avant de la compter comme un
+échec, la boucle relocalise PGX (`_locate_pgx()`) :
+
+- **PGX introuvable** : l'épisode n'est pas un échec. La file appelle la même attente
+  horaire que le démarrage d'un cycle automatique (`_wait_for_reachable_with_retry()` :
+  alerte ntfy au premier essai, nouvelle tentative toutes les heures, `retry_pending` et
+  « 🔁 Réessayer maintenant » dans la page), **quel que soit le déclenchement**, puis
+  reprend **au même épisode** avec l'adresse retrouvée. La boucle est un `while` sur
+  l'index pour pouvoir rejouer l'épisode sans le recopier. Au-delà du plafond
+  (`PGX_TRANSCRIPTION_RETRY_MAX_HOURS`), le cycle est abandonné (statut `pgx`), sans
+  compter l'épisode en échec.
+- **PGX joignable** : c'est un vrai échec de l'épisode, traité comme avant.
+
+Un épisode se reprend au plus `REPRISES_MAX_PAR_EPISODE` (3) fois : une PGX qui décroche
+à chaque essai finit par le compter en échec, et la file avance.
+
 ### Épisodes ajoutés pendant un cycle
 
 En fin de chaque itération de la boucle `for index, episode_id in
@@ -323,9 +343,10 @@ pas de résumé groupé en fin de cycle :
    (ex: stderr SSH multi-lignes type `kex_exchange_identification`) dans la
    notification poussée ; ce détail reste dans `episodes[].error` de l'historique, à
    usage diagnostic.
-3. Au **premier** échec de joignabilité déclenchant un retry (`trigger="api"`
-   uniquement) — une seule fois, pour signaler qu'il faut allumer PGX, sans attendre
-   24h en silence. Message dynamique reprenant les valeurs réelles de
+3. Au **premier** échec de joignabilité déclenchant un retry (au démarrage d'un
+   cycle `trigger="api"`, ou en cours de cycle quel que soit le déclenchement, voir
+   « PGX perdue en cours de cycle ») — une seule fois par attente, pour signaler qu'il
+   faut rallumer PGX ou la remettre sur le réseau, sans attendre 24h en silence. Message dynamique reprenant les valeurs réelles de
    `PGX_TRANSCRIPTION_RETRY_INTERVAL_HOURS`/`PGX_TRANSCRIPTION_RETRY_MAX_HOURS`.
 
 Aucune notification sur `nothing_to_do`, ni de synthèse groupée en fin de cycle (y

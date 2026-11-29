@@ -29,6 +29,11 @@ from .sortie_whisper import lire_sortie_whisper
 logger = logging.getLogger(__name__)
 
 
+# Un épisode interrompu par la perte de PGX se reprend au plus ce nombre de fois :
+# au-delà (PGX qui décroche à chaque essai), il compte comme un échec
+REPRISES_MAX_PAR_EPISODE = 3
+
+
 class PgxTranscriptionRunner:
     """Singleton pour gérer un seul traitement de file PGX à la fois."""
 
@@ -414,8 +419,14 @@ class PgxTranscriptionRunner:
 
             pgx_reachability_checked = False
             abandoned = False
+            # PGX perdue en cours de cycle : reprises d'un même épisode
+            reprises = 0
 
-            for index, episode_id in enumerate(self.episode_ids):
+            # `while` plutôt que `for` : un épisode interrompu par la perte de
+            # PGX se reprend au même index une fois PGX retrouvée
+            index = 0
+            while index < len(self.episode_ids):
+                episode_id = self.episode_ids[index]
                 self.current_episode_id = episode_id
                 self.current_episode_index = index
                 episode = None
@@ -596,6 +607,29 @@ class PgxTranscriptionRunner:
                             titre,
                         )
                 except PgxError as exc:
+                    # PGX a perdu le réseau en cours de cycle : ce n'est pas un
+                    # échec de l'épisode. La file attend PGX (même attente que
+                    # pour un déclenchement automatique, alerte ntfy comprise),
+                    # puis reprend au même épisode.
+                    if pgx_reachability_checked and reprises < REPRISES_MAX_PAR_EPISODE:
+                        location = await self._locate_pgx()
+                        if location.address is None:
+                            self._log(
+                                f"[{index + 1}/{len(self.episode_ids)}] {titre}: "
+                                f"PGX perdue ({location.detail}) — file en pause"
+                            )
+                            address = await self._wait_for_reachable_with_retry(trigger)
+                            if address is None:
+                                self._log(
+                                    "PGX toujours introuvable après "
+                                    f"{settings.pgx_transcription_retry_max_hours}h "
+                                    "— abandon du cycle"
+                                )
+                                abandoned = True
+                                break
+                            host = address
+                            reprises += 1
+                            continue
                     self._log(f"[{index + 1}/{len(self.episode_ids)}] Échec: {exc}")
                     self.processed.append(
                         {
@@ -624,6 +658,8 @@ class PgxTranscriptionRunner:
 
                 # La boucle voit les ids ajoutés en fin de liste (Issue #402)
                 self._append_new_pending_episodes()
+                index += 1
+                reprises = 0
 
             failed_count = sum(1 for entry in self.processed if not entry["success"])
             if abandoned:
