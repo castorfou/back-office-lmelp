@@ -46,7 +46,18 @@ actions**, sous la page.
 
 ### Déplacer une borne
 
-Cliquer 📍 à côté du début ou de la fin d'une carte, puis cliquer le Segment où le livre
+**Avec une poignée sur la frise** : une poignée ┃ marque chaque frontière entre deux Passages qui
+se touchent (noire) et chaque bord de trou, ainsi que le début et la fin de l'émission (orange).
+
+- La glisser déplace la borne : elle se cale sur la phrase la plus proche, et le texte défile
+  jusqu'à cette phrase, surlignée ; une bulle donne l'heure et le début de la phrase.
+- Une fois la poignée lâchée ou cliquée, **← / →** passent à la phrase précédente ou suivante,
+  pour un réglage fin.
+- **Entrée**, ou un clic ailleurs, enregistre ; **Échap** remet la borne où elle était.
+- Une poignée de frontière déplace à la fois la fin du Passage de gauche et le début de celui de
+  droite ; une poignée de bord de trou ne déplace que sa borne.
+
+**Avec 📍** : cliquer 📍 à côté du début ou de la fin d'une carte, puis cliquer le Segment où le livre
 commence ou finit. La borne prend l'heure exacte du Segment (son début pour un début de
 Passage, sa fin pour une fin).
 
@@ -58,6 +69,20 @@ déplace la fin du précédent, et inversement. Un trou entre deux Passages rest
 🗑 supprime un Passage qui n'en est pas un, après confirmation. La suppression est conservée :
 un nouveau repérage ne le recrée pas. Le Passage apparaît sous les cartes avec un bouton
 **Restaurer**.
+
+### Remettre un Passage à sa place
+
+La frontière partagée suppose que les livres sont dans le bon ordre : une borne ne peut pas
+faire passer un Passage avant ou après son voisin. Si un Passage n'est pas à sa place dans
+l'ordre de l'émission, il faut d'abord le **remettre à placer**, puis le redéposer au bon
+endroit, et seulement ensuite ajuster les bornes :
+
+- bouton **↩** de sa carte, ou glisser son bloc de la frise vers la liste « À placer » ;
+- le Passage est retiré : un trou s'ouvre à sa place et son livre rejoint « À placer » ;
+  un nouveau repérage automatique ne le recrée pas ;
+- pour ouvrir un trou au bon endroit, déplacer la borne d'un voisin qui ne touche pas un
+  autre Passage, ou remettre à placer ce voisin aussi ;
+- déposer ensuite le livre sur ce trou (voir ci-dessous).
 
 ### Placer un livre manquant
 

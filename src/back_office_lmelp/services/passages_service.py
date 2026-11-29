@@ -347,10 +347,12 @@ class PassagesService:
         visibles = sorted(
             (p for p in stockes if not p.get("supprime")), key=lambda p: p["debut_ms"]
         )
+        # un Passage remis à placer est gardé comme supprimé (ni le recalcul ni
+        # l'export mobile ne le reprennent), mais son livre est « à placer »
         supprimes = {
             self._cle(p["titre"], p.get("livre_oid"), noms)
             for p in stockes
-            if p.get("supprime")
+            if p.get("supprime") and not p.get("a_placer")
         }
         segments = self.segments_de(episode_oid) if avec_segments else []
         a_des_segments = bool(segments) or (
@@ -400,6 +402,7 @@ class PassagesService:
                 {"id": str(p["_id"]), "titre": p["titre"]}
                 for p in stockes
                 if p.get("supprime")
+                and not p.get("a_placer")
                 and self._cle(p["titre"], p.get("livre_oid"), noms) in resume
             ],
             "sans_passage": [
@@ -648,6 +651,13 @@ class CorrectionPassages:
             raise CorrectionRefuseeError(
                 "Un livre commence au début d'une phrase du trou"
             )
+        # le Passage qu'on avait remis à placer est remplacé par celui-ci
+        anciens: list[dict[str, Any]] = [{"titre": livre["titre"]}]
+        if livre.get("livre_id"):
+            anciens.append({"livre_oid": livre["livre_id"]})
+        self._collection("passages").delete_many(
+            {"episode_oid": episode_oid, "a_placer": True, "$or": anciens}
+        )
         self._collection("passages").insert_one(
             {
                 "episode_oid": episode_oid,
@@ -705,10 +715,21 @@ class CorrectionPassages:
         return self._devalider_et_relire(passage["episode_oid"])
 
     def remettre(self, passage_id: str) -> dict[str, Any]:
-        """Reprend un livre placé à la main : il redevient à placer."""
-        passage = self._place_main(passage_id)
-        self._collection("passages").delete_one({"_id": passage["_id"]})
-        self._clore_signalements(passage)
+        """Retire un Passage pour le déposer ailleurs : un trou s'ouvre et son
+        livre redevient à placer. Sert aussi à corriger l'ordre de l'émission,
+        qu'une borne ne peut pas changer.
+
+        Un livre placé à la main est simplement retiré. Un Passage repéré est
+        gardé comme supprimé, marqué `a_placer` : un recalcul ne le refait pas
+        et l'export mobile l'ignore, jusqu'à ce que le livre soit redéposé."""
+        passage = self._passage(passage_id)
+        if passage.get("supprime"):
+            raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
+        if passage.get("place_main"):
+            self._collection("passages").delete_one({"_id": passage["_id"]})
+            self._clore_signalements(passage)
+        else:
+            self._marquer(passage, supprime=True, a_placer=True)
         return self._devalider_et_relire(passage["episode_oid"])
 
     # ------------------------------------------------------------ validation

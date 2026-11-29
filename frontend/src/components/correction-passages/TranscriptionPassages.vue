@@ -3,16 +3,21 @@
   <div class="edition">
   <div class="haut">
     <FriseApercu class="apercu" @cibler="cibler" @ecouter-trou="ecouterTrou" />
-    <div v-if="avaitAPlacer || livresSansPassage.length" :class="['a-placer', { retour: !!retour, survol: survolRetour }]"
+    <!-- toujours visible : on y lâche un bloc de la frise pour le déplacer (réduite si vide) -->
+    <div :class="['a-placer', { vide: !livresSansPassage.length && !retour, retour: !!retour, survol: survolRetour }]"
       @dragover="surRetour($event)" @dragleave="survolRetour = false" @drop="deposerRetour($event)">
       <div class="a-placer-titre" title="Glisser un livre sur un trou ▨ de la frise : il prend tout le trou ; cliquer ensuite sur le livre placé pour choisir tout le trou, la première ou la dernière partie">
-        ⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</div>
+        <template v-if="livresSansPassage.length">⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</template>
+        <template v-else>À placer</template></div>
       <div v-for="l in livresSansPassage" :key="l.titre" class="puce" draggable="true"
         :title="`Glisser « ${l.titre} » sur un trou de la frise`"
         @dragstart="glisser(l, $event)" @dragend="finGlisser">
         <span class="poignee">⠿</span> {{ l.titre }} <small>{{ l.auteur }}</small>
       </div>
-      <div v-if="!livresSansPassage.length" class="tous-places">✓ Tous les livres sont placés</div>
+      <div v-if="!livresSansPassage.length && !retour" class="tous-places">
+        ✓ Tous les livres sont placés
+        <small>↩ glisser ici un bloc de la frise</small>
+      </div>
       <div v-if="retour" class="retour-aide">↩ Déposer ici pour remettre « {{ retour.titre }} » à placer</div>
     </div>
   </div>
@@ -46,6 +51,8 @@
           <span class="sep"></span>
           <button class="ico" :title="`Écouter tout le Passage (${fmt(p.debut)} → ${fmt(p.fin)})`"
             @click="ecouter(p, p.debut, p.fin)">▶</button>
+          <button class="ico" title="Remettre à placer : retirer ce Passage pour le déposer ailleurs (par exemple s'il n'est pas dans l'ordre de l'émission)"
+            @click="remettre(p)">↩</button>
           <button class="ico danger" title="Supprimer ce Passage (ce n'est pas un Passage)"
             @click="confirmerSuppression(p)">🗑</button>
         </div>
@@ -64,7 +71,7 @@
         </div>
         <div v-for="p in debutsA(i)" :key="'h' + p.id" class="entete" :data-borne="`debut-${p.id}`" :style="{ background: couleur(p) }">
           ⇤ {{ p.titre }} <small>{{ fmt(p.debut) }}</small></div>
-        <div :ref="'s' + i" :class="['seg', { courant: courant === i, cible: !!arme, transition: estTransition(sg[2]),
+        <div :ref="'s' + i" :class="['seg', { 'sous-poignee': sousPoignee === i, courant: courant === i, cible: !!arme, transition: estTransition(sg[2]),
             'dans-choisi': dansChoisi(i), 'dans-trou': !!trouDe(i), depot: glisse && zoneDe(i), survol: survol === i }]"
           :style="{ boxShadow: bandes(sg, i) }" @click="cliquer(sg)"
           @dragover="surSurvol(i, $event)" @dragleave="survol = null" @drop="deposerSur(i, $event)">
@@ -90,10 +97,10 @@ export default {
   data: () => ({ arme: null, ECOUTE_S: 15, survol: null, survolRetour: false }),
   computed: {
     segments: () => s.etat.ep.segments,
+    sousPoignee: () => s.poignee.seg,
     choisi: () => s.etat.choisi,
     glisse: () => s.etat.glisse,
     retour: () => s.etat.retour,
-    avaitAPlacer: () => !!s.etat.ep?.avaitAPlacer,
     // trous de l'émission et Segments qu'ils couvrent
     idxTrous() {
       const sg = this.segments;
@@ -120,6 +127,15 @@ export default {
     },
   },
   watch: {
+    // une poignée de la frise vise une phrase : le texte la met au milieu de la zone
+    sousPoignee(i) {
+      const el = this.$refs['s' + i]?.[0];
+      const cont = this.$refs.texte;
+      if (!el || !cont) return;
+      const top = cont.scrollTop + el.getBoundingClientRect().top - cont.getBoundingClientRect().top
+        - cont.clientHeight / 2;
+      cont.scrollTo({ top });
+    },
     // Suivi de lecture : ne bouge le texte que si la ligne en cours sort de la zone visible,
     // et la remet alors en haut (pas de recentrage permanent).
     courant(i) {
@@ -137,6 +153,7 @@ export default {
     estCourt: s.estCourt,
     jouer: s.jouer,
     restaurer: s.restaurer,
+    remettre: s.remettre,
     debutsA(i) { return this.liste.filter((p) => this.idx[p.id]?.d === i); },
     finsA(i) { return this.liste.filter((p) => this.idx[p.id]?.f === i); },
     bandes(sg, i) {
@@ -259,7 +276,8 @@ export default {
 .vc { flex: 4; display: flex; gap: 1rem; min-height: 0; }
 .haut { flex: 1; min-height: 70px; display: flex; gap: .6rem; }
 .apercu { flex: 1; min-width: 0; }
-.a-placer { width: 300px; flex: none; overflow-y: auto; }
+.a-placer { width: 300px; flex: none; overflow-y: auto; transition: width .15s; }
+.a-placer.vide { width: 210px; }
 aside { width: 345px; flex: none; overflow-y: auto; }
 .carte { border-left: 5px solid; padding: .25rem .5rem; margin-bottom: .3rem; background: #fafafa; border-radius: 3px; font-size: .82rem; }
 .carte.corrige { background: #fff8e1; } .carte.arme { outline: 2px dashed #000; }
@@ -274,10 +292,10 @@ aside { width: 345px; flex: none; overflow-y: auto; }
 .lien-livre { text-decoration: none; color: #0d6efd; font-size: .8rem; }
 .court { font-size: .8rem; cursor: help; }
 .duree { font-family: monospace; font-size: .75rem; color: #555; }
-.bornes { display: flex; align-items: center; gap: .2rem; margin-top: .3rem; flex-wrap: wrap; }
+.bornes { display: flex; align-items: center; gap: .15rem; margin-top: .3rem; flex-wrap: wrap; }
 .borne { font-family: monospace; font-size: .78rem; color: #333; margin-right: .1rem; }
-.sep { width: .35rem; }
-.ico { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: .1rem .3rem; font-size: .85rem;
+.sep { width: .2rem; }
+.ico { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: .1rem .25rem; font-size: .85rem;
   line-height: 1.2; cursor: pointer; transition: background .15s, border-color .15s; }
 .ico:hover { background: #e9ecef; border-color: #adb5bd; }
 .ico.arme { background: #007bff; border-color: #007bff; }
@@ -293,7 +311,8 @@ aside { width: 345px; flex: none; overflow-y: auto; }
 .manque { font-size: .8rem; margin: .4rem 0; }
 .a-placer { border: 1px dashed #f0ad4e; background: #fff8e6; border-radius: 4px; padding: .3rem .4rem; box-sizing: border-box; }
 .a-placer.retour { border: 2px dashed #8a5a00; } .a-placer.survol { background: #ffe0a3; }
-.tous-places { font-size: .8rem; color: #2e7d32; padding: .2rem 0; }
+.tous-places { font-size: .75rem; color: #2e7d32; padding: .1rem 0; }
+.tous-places small { display: block; color: #8a5a00; font-size: .68rem; margin-top: .1rem; }
 .retour-aide { font-size: .75rem; color: #8a5a00; font-weight: 600; padding: .2rem 0; }
 .a-placer-titre { font-size: .72rem; color: #8a5a00; margin-bottom: .1rem; cursor: help; }
 .puce { background: #fff; border: 1px solid #f0ad4e; border-radius: 4px; padding: .1rem .4rem; margin: .15rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -308,6 +327,7 @@ aside { width: 345px; flex: none; overflow-y: auto; }
 .seg.depot { outline: 1px dashed #f0ad4e; } .seg.survol { background: #ffe0a3 !important; }
 .texte { flex: 1; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 4px; padding: .5rem 1rem; font-size: .88rem; line-height: 1.45; }
 .seg { padding: 1px 0 1px 18px; cursor: pointer; }
+.seg.sous-poignee { background: #ffe082 !important; outline: 2px solid #ff8f00; }
 .seg:hover { background: #f5f5f5; } .seg.cible:hover { background: #fff59d; }
 .seg.dans-choisi { background: #f1f6fd; } .seg.courant { background: #ffebee; } .seg.transition { font-weight: 600; }
 .seg .h { color: #999; font-family: monospace; font-size: .72rem; margin-right: .3rem; }

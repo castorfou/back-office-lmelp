@@ -327,10 +327,50 @@ def test_un_livre_place_se_remet_a_placer(client, episode, trou):
     assert "Vivre après" in [s["titre"] for s in data["sans_passage"]]
 
 
-def test_un_passage_repere_ne_se_remet_pas_a_placer(client, episode):
-    fondateur = passage(client, episode, "Le Fondateur")
+def test_un_passage_repere_au_mauvais_endroit_se_remet_a_placer(client, db, episode):
+    """Un Passage repéré qui n'est pas à sa place (ordre de l'émission) se
+    retire : un trou s'ouvre et son livre passe « à placer »."""
+    vivre = passage(client, episode, "Vivre après")
 
-    assert client.post(f"/api/passages/{fondateur['id']}/remettre").status_code == 422
+    response = client.post(f"/api/passages/{vivre['id']}/remettre")
+
+    assert response.status_code == 200
+    data = lire(client, episode)
+    assert "Vivre après" not in [p["titre"] for p in data["passages"]]
+    [a_placer] = [s for s in data["sans_passage"] if s["titre"] == "Vivre après"]
+    assert a_placer["raison"] == "non_repere"
+    # à placer, pas à restaurer
+    assert "Vivre après" not in [s["titre"] for s in data["supprimes"]]
+    # gardé comme supprimé : ni l'export mobile ni un recalcul ne le reprennent
+    stocke = db.passages.find_one({"titre": "Vivre après"})
+    assert stocke["supprime"] is True and stocke["a_placer"] is True
+
+
+def test_un_passage_remis_a_placer_n_est_pas_recree_par_un_recalcul(client, episode):
+    from back_office_lmelp.services.passages_service import passages_service
+
+    vivre = passage(client, episode, "Vivre après")
+    client.post(f"/api/passages/{vivre['id']}/remettre")
+
+    passages_service.recalculer(episode)
+
+    assert "Vivre après" not in [p["titre"] for p in lire(client, episode)["passages"]]
+
+
+def test_un_passage_remis_a_placer_se_redepose_ailleurs(client, db, episode):
+    """Le cas de l'ordre faux : retirer le Passage, puis le déposer sur un trou."""
+    vivre = passage(client, episode, "Vivre après")
+    client.post(f"/api/passages/{vivre['id']}/remettre")
+
+    response = deposer(
+        client, episode, {"debut_ms": vivre["debut_ms"], "fin_ms": vivre["fin_ms"]}
+    )
+
+    assert response.status_code == 200
+    depose = passage(client, episode, "Vivre après")
+    assert depose["place_main"] is True and depose["origine"] == "corrige"
+    # un seul document pour ce livre : l'ancien « à placer » est remplacé
+    assert db.passages.count_documents({"titre": "Vivre après"}) == 1
 
 
 def test_valider_les_passages_d_une_emission_puis_retirer_la_validation(

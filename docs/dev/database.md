@@ -174,7 +174,8 @@ partir des Segments et du résumé (`avis_critiques.summary`), et recalculés pa
 | `debut_ms` / `fin_ms` | Int | Bornes du Passage dans l'audio, à l'heure exacte d'un Segment |
 | `origine` | String | `"auto"` (repéré) ou `"corrige"` (borné à la main) |
 | `supprime` | Boolean | Passage retiré à la main, conservé pour qu'un recalcul ne le recrée pas |
-| `place_main` | Boolean | Livre sans Passage déposé à la main sur un trou ; seul ce Passage se reprend (« remettre à placer ») |
+| `place_main` | Boolean | Livre sans Passage déposé à la main sur un trou |
+| `a_placer` | Boolean | Passage repéré retiré pour être redéposé ailleurs (« remettre à placer ») : gardé avec `supprime: true`, donc ni recalculé ni exporté, et son livre est listé « à placer » (raison `non_repere`) ; le dépôt du livre remplace ce document |
 
 La section (débattu ou coup de cœur) et l'auteur ne sont pas stockés : ils se lisent dans
 le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corrige` ou

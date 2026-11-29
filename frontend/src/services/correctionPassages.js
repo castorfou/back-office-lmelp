@@ -14,7 +14,7 @@ import { reactive } from 'vue';
 import { passagesService } from './api.js';
 
 export const etat = reactive({
-  ep: null, // { id, segments, passages, supprimes, livresSansPassage, avaitAPlacer, valide, journal }
+  ep: null, // { id, segments, passages, supprimes, livresSansPassage, valide, journal }
   statuts: {}, // episode_id -> 'valide' | 'a_verifier'
   choisi: null, // id du Passage mis en avant
   glisse: null, // livre « À placer » en cours de glisser
@@ -52,13 +52,10 @@ export function charger(episodeId, data) {
     supprimes: [],
     livresSansPassage: [],
     valide: false,
-    avaitAPlacer: false,
     couleurs: {},
     journal: [],
   });
   appliquer(data);
-  // la liste « À placer » reste affichée pour une émission qui avait des livres à placer
-  etat.ep.avaitAPlacer = etat.ep.livresSansPassage.length > 0;
   etat.choisi = null;
 }
 
@@ -194,9 +191,10 @@ export function occuper(p, mode) {
   return corriger(() => passagesService.occuper(p.id, mode), `« ${p.titre} » : ${quoi}`, p.id);
 }
 
-// Reprendre un livre placé à la main et le remettre dans « À placer » (son trou réapparaît).
+// Retirer un Passage et remettre son livre dans « À placer » (un trou apparaît) : il se
+// redépose ensuite ailleurs. C'est aussi ce qui corrige l'ordre de l'émission, qu'une
+// borne ne peut pas changer.
 export function remettre(p) {
-  if (!p.place_main) return null;
   if (etat.choisi === p.id) etat.choisi = null;
   return corriger(() => passagesService.remettre(p.id), `« ${p.titre} » remis à placer`);
 }
@@ -206,6 +204,139 @@ export function basculerValidation() {
   return etat.ep.valide
     ? corriger(() => passagesService.retirerValidation(id), VALIDATION_RETIREE)
     : corriger(() => passagesService.valider(id), '✅ Passages validés');
+}
+
+// --- Poignées de la frise (prototype validé #442) ---
+// On dégrossit une borne en glissant sa poignée, puis on l'affine phrase par phrase au
+// clavier (← / →), le texte suivant la phrase visée. Entrée ou un clic ailleurs enregistre ;
+// Échap remet la borne où elle était. Une poignée ne fait jamais passer un Passage
+// par-dessus son voisin : l'ordre se corrige avec « Remettre à placer ».
+export const poignee = reactive({
+  active: null, // la poignée sélectionnée (en cours de glisser ou réglée au clavier)
+  glisse: false, // le bouton de la souris est enfoncé
+  t: null, // heure (s) où la borne se poserait
+  seg: null, // index du Segment visé, surligné dans le texte
+});
+
+const CONTACT_S = 0.05;
+
+/**
+ * Poignées de la frise :
+ * - `frontiere` entre deux Passages qui se touchent : fin de gauche et début de droite ;
+ * - `fin` / `debut` sur le bord d'un trou (ou au début et à la fin de l'émission) : la
+ *   borne de ce Passage seulement.
+ */
+export function poignees(liste, duree) {
+  const resultat = [];
+  liste.forEach((p, k) => {
+    const prev = liste[k - 1];
+    const next = liste[k + 1];
+    if (!prev) resultat.push({ id: `d-${p.id}`, type: 'debut', t: p.debut, droite: p, min: 0, max: p.fin });
+    if (next && Math.abs(next.debut - p.fin) < CONTACT_S) {
+      resultat.push({ id: `f-${p.id}`, type: 'frontiere', t: p.fin, gauche: p, droite: next, min: p.debut, max: next.fin });
+    } else {
+      resultat.push({ id: `fin-${p.id}`, type: 'fin', t: p.fin, gauche: p, min: p.debut, max: next ? next.debut : duree });
+      if (next) resultat.push({ id: `d-${next.id}`, type: 'debut', t: next.debut, droite: next, min: p.fin, max: next.fin });
+    }
+  });
+  return resultat;
+}
+
+/** Heures où la borne peut se poser : début d'une phrase, et pour une fin aussi sa fin. */
+function heuresPossibles(h) {
+  const sg = etat.ep.segments;
+  const heures = h.type === 'fin' ? sg.flatMap((x) => [x[0], x[1]]) : sg.map((x) => x[0]);
+  return [...new Set(heures)]
+    .filter((x) => x > h.min + CONTACT_S && x < h.max - CONTACT_S)
+    .sort((a, b) => a - b);
+}
+
+/** Le Segment qui commence (ou finit, pour une fin) à `t`. */
+export function indexSegment(t) {
+  const sg = etat.ep?.segments || [];
+  const i = sg.findIndex((x) => Math.abs(x[0] - t) < CONTACT_S);
+  return i >= 0 ? i : sg.findIndex((x) => Math.abs(x[1] - t) < CONTACT_S);
+}
+
+const trouverPassage = (id) => etat.ep.passages.find((x) => x.id === id);
+
+function poser(h, t) {
+  // les Passages sont relus par id : un rechargement de l'état en remplace les objets
+  if (h.gauche) trouverPassage(h.gauche.id).fin = t;
+  if (h.droite) trouverPassage(h.droite.id).debut = t;
+  poignee.t = t;
+  poignee.seg = indexSegment(t);
+}
+
+export function saisirPoignee(h) {
+  if (poignee.active?.id !== h.id) {
+    validerPoignee();
+    poignee.active = { ...h, avant: { gauche: h.gauche?.fin, droite: h.droite?.debut } };
+    poignee.t = h.t;
+    poignee.seg = indexSegment(h.t);
+  }
+  poignee.glisse = true;
+}
+
+/** Pendant le glisser : la borne suit le curseur, calée sur la phrase la plus proche. */
+export function suivrePoignee(tCurseur) {
+  const h = poignee.active;
+  if (!h || !poignee.glisse) return;
+  let meilleure = null;
+  for (const x of heuresPossibles(h)) {
+    if (meilleure === null || Math.abs(x - tCurseur) < Math.abs(meilleure - tCurseur)) meilleure = x;
+  }
+  if (meilleure !== null && meilleure !== poignee.t) poser(h, meilleure);
+}
+
+/** Fin du glisser : la poignée reste sélectionnée, réglable au clavier. */
+export function lacherPoignee() {
+  poignee.glisse = false;
+}
+
+/** ← / → : la phrase précédente ou suivante. */
+export function pasPoignee(sens) {
+  const h = poignee.active;
+  if (!h) return;
+  const heures = heuresPossibles(h);
+  const t = sens > 0
+    ? heures.find((x) => x > poignee.t + CONTACT_S)
+    : [...heures].reverse().find((x) => x < poignee.t - CONTACT_S);
+  if (t !== undefined) poser(h, t);
+}
+
+function remettreEnPlace(h) {
+  if (h.gauche) trouverPassage(h.gauche.id).fin = h.avant.gauche;
+  if (h.droite) trouverPassage(h.droite.id).debut = h.avant.droite;
+}
+
+function fermerPoignee() {
+  Object.assign(poignee, { active: null, glisse: false, t: null, seg: null });
+}
+
+/** Échap : la borne revient où elle était, rien n'est enregistré. */
+export function annulerPoignee() {
+  const h = poignee.active;
+  if (!h) return;
+  remettreEnPlace(h);
+  fermerPoignee();
+}
+
+/**
+ * Entrée ou clic ailleurs : la nouvelle borne part au serveur, comme un 📍. Une frontière
+ * se règle par le début du Passage de droite (la fin de gauche suit). Refusée, elle
+ * revient où elle était.
+ */
+export async function validerPoignee() {
+  const h = poignee.active;
+  if (!h) return;
+  const t = poignee.t;
+  // l'état d'avant, pour que le journal et un refus partent de la vraie borne
+  remettreEnPlace(h);
+  fermerPoignee();
+  if (Math.abs(t - h.t) < CONTACT_S) return;
+  if (h.type === 'fin') await setFin(h.gauche.id, t);
+  else await setDebut(h.droite.id, t);
 }
 
 // --- Lecteur de page : un <audio> propre à la page, source fixée par la page ---
