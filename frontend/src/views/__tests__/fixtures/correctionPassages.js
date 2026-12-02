@@ -10,9 +10,9 @@ export const EMISSIONS = [
 ];
 
 const passage = (id, titre, debutMs, finMs, extra = {}) => ({
-  id, titre, auteur: `Auteur de ${titre}`, section: 1, livre_id: `l-${id}`,
+  id, titre, titre_resume: titre, auteur: `Auteur de ${titre}`, section: 1, livre_id: `l-${id}`,
   episode_id: EPISODE_ID, date: '2026-11-15', debut_ms: debutMs, fin_ms: finMs,
-  origine: 'auto', place_main: false, ...extra,
+  origine: 'auto', place_main: false, fige: false, ...extra,
 });
 
 // Segments [debut_ms, fin_ms, texte] ; un trou de 300 s entre B et C
@@ -35,7 +35,7 @@ export const PASSAGE_B = passage('pb', 'Paradisi Gloria', 120000, 240000);
 export const PASSAGE_C = passage('pc', 'Rouge Truite', 540000, 560000, { livre_id: null });
 
 export const LIVRE_A_PLACER = {
-  titre: 'Vivre après', auteur: 'Auteur de Vivre après', section: 2,
+  titre: 'Vivre après', titre_resume: 'Vivre après', auteur: 'Auteur de Vivre après', section: 2,
   livre_id: 'l-vivre', raison: 'non_repere',
 };
 
@@ -44,6 +44,7 @@ export function etatEmission(extra = {}) {
     segments: SEGMENTS,
     a_des_segments: true,
     valide: false,
+    statut: extra.valide ? 'valide' : 'a_verifier',
     passages: [PASSAGE_A, PASSAGE_B, PASSAGE_C],
     supprimes: [],
     sans_passage: [LIVRE_A_PLACER],

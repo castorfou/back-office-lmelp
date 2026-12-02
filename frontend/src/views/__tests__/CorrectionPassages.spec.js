@@ -2,7 +2,7 @@
  * Page « Correction des passages » (Issue #427, prototype #398/#400/#401) :
  * chaque correction part au serveur, la page affiche l'état qu'il renvoie.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import CorrectionPassages from '../CorrectionPassages.vue';
 import { emissionsService, passagesService } from '@/services/api';
@@ -17,9 +17,13 @@ vi.mock('@/services/api', () => ({
     getCorrectionEpisode: vi.fn(), getStatuts: vi.fn(),
     deplacerDebut: vi.fn(), deplacerFin: vi.fn(), supprimer: vi.fn(), restaurer: vi.fn(),
     deposer: vi.fn(), occuper: vi.fn(), remettre: vi.fn(),
-    valider: vi.fn(), retirerValidation: vi.fn(),
+    valider: vi.fn(), retirerValidation: vi.fn(), figer: vi.fn(), defiger: vi.fn(),
   },
 }));
+
+// pages montées, démontées après chaque test : sinon les écouteurs clavier de la frise
+// restent sur window et une touche ferait avancer la poignée une fois par page
+const montees = [];
 
 async function monter(query = {}) {
   const page = mount(CorrectionPassages, {
@@ -31,6 +35,7 @@ async function monter(query = {}) {
       },
     },
   });
+  montees.push(page);
   await flushPromises();
   return page;
 }
@@ -39,6 +44,10 @@ const carte = (page, p) => page.find(`[data-carte="${p.id}"]`);
 const segment = (page, texte) => page.findAll('.seg').find((s) => s.text().includes(texte));
 
 describe('CorrectionPassages', () => {
+  afterEach(() => {
+    while (montees.length) montees.pop().unmount();
+  });
+
   beforeEach(() => {
     vi.resetAllMocks();
     HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
@@ -192,7 +201,7 @@ describe('CorrectionPassages', () => {
     const page = await monter();
 
     await page.find('.puce').trigger('dragstart', { dataTransfer: { setData: vi.fn() } });
-    await page.find('.frise .trou').trigger('drop');
+    await page.find('[data-trou-frise="trou-pb"]').trigger('drop');
     await flushPromises();
 
     expect(passagesService.deposer).toHaveBeenCalledWith(EPISODE_ID, 'Vivre après', 240000, 540000);
@@ -343,8 +352,8 @@ describe('CorrectionPassages', () => {
 
     expect(carte(page, PASSAGE_C).find('.court').exists()).toBe(true);
     expect(carte(page, PASSAGE_A).find('.court').exists()).toBe(false);
-    expect(page.find('.frise .trou').classes()).toContain('long');
-    expect(page.find('.trou-entete').classes()).toContain('long');
+    expect(page.find('[data-trou-frise="trou-pb"]').classes()).toContain('long');
+    expect(page.find('[data-trou="trou-pb"]').classes()).toContain('long');
   });
 
   it("dit dans le journal qu'une correction retire la validation", async () => {
@@ -380,5 +389,217 @@ describe('CorrectionPassages', () => {
     expect(carte(page, PASSAGE_C).find('.a-valider').exists()).toBe(true);
     expect(carte(page, PASSAGE_C).find('.lien-livre').exists()).toBe(false);
     expect(carte(page, PASSAGE_A).find('.lien-livre').exists()).toBe(true);
+  });
+
+  describe('Issue #444', () => {
+    it('Précédent ouvre l\'émission plus ancienne, Suivant la plus récente', async () => {
+      const page = await monter();
+      const bouton = (texte) => page.findAll('.nav-episode-btn').find((b) => b.text().includes(texte));
+
+      // m1 (15/11) est la plus récente : pas de Suivant, Précédent mène au 08/11
+      expect(bouton('Suivant').attributes('disabled')).toBeDefined();
+      await bouton('Précédent').trigger('click');
+      await flushPromises();
+
+      expect(page.vm.emissionId).toBe('m2');
+    });
+
+    it('met une pastille 🔵 aux émissions corrigées mais pas validées', async () => {
+      passagesService.getStatuts.mockResolvedValue({ [EPISODE_ID]: 'en_cours' });
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ statut: 'en_cours' }));
+      const page = await monter();
+
+      expect(page.findAll('.dropdown-option').some((o) => o.text().startsWith('🔵'))).toBe(true);
+      expect(page.find('.form-label').text()).toContain('🔵 1 en cours');
+    });
+
+    it('une correction fait passer la pastille en 🔵', async () => {
+      passagesService.deplacerFin.mockResolvedValue(sansSegments(etatEmission({ statut: 'en_cours' })));
+      const page = await monter();
+
+      await carte(page, PASSAGE_B).find('[title^="Placer la fin"]').trigger('click');
+      await segment(page, 'Le courrier').trigger('click');
+      await flushPromises();
+
+      expect(page.findAll('.dropdown-option').some((o) => o.text().startsWith('🔵'))).toBe(true);
+    });
+
+    it("garde un trou avant le premier Passage et après le dernier, jusqu'à la fin de l'émission", async () => {
+      passagesService.deposer.mockResolvedValue(sansSegments(etatEmission()));
+      const page = await monter();
+
+      expect(page.find('[data-trou-frise="trou-debut"]').exists()).toBe(true);
+      // générique et fin d'émission : des trous normaux, jamais « un livre manque ? »
+      expect(page.find('[data-trou-frise="trou-debut"]').classes()).not.toContain('long');
+      expect(page.find('[data-trou-frise="trou-fin"]').exists()).toBe(true);
+      await page.find('.puce').trigger('dragstart', { dataTransfer: { setData: vi.fn() } });
+      await page.find('[data-trou-frise="trou-fin"]').trigger('drop');
+      await flushPromises();
+
+      expect(passagesService.deposer).toHaveBeenCalledWith(EPISODE_ID, 'Vivre après', 560000, 600000);
+    });
+
+    it("met l'auteur devant le titre, en plus discret", async () => {
+      const page = await monter();
+
+      const entete = carte(page, PASSAGE_A).find('.entete-carte');
+      expect(entete.find('.auteur').text()).toBe('Auteur de Le Fondateur');
+      expect(entete.text().indexOf('Auteur de')).toBeLessThan(entete.text().indexOf('Le Fondateur', 10));
+    });
+
+    it('remet à placer avec ⤴ et supprime avec ✕', async () => {
+      const page = await monter();
+
+      expect(carte(page, PASSAGE_B).find('[title^="Remettre à placer"]').text()).toBe('⤴');
+      expect(carte(page, PASSAGE_B).find('[title^="Supprimer"]').text()).toBe('✕');
+    });
+
+    it('▶ joue tout le Passage et devient ⏸, qui le met en pause', async () => {
+      const page = await monter();
+      const bouton = () => carte(page, PASSAGE_B).find('[data-test="lire-passage"]');
+
+      await bouton().trigger('click');
+      page.find('audio').element.dispatchEvent(new Event('play'));
+      await page.vm.$nextTick();
+
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+      expect(page.find('audio').element.currentTime).toBeCloseTo(120);
+      expect(bouton().text()).toBe('⏸');
+
+      await bouton().trigger('click');
+      expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    });
+
+    describe('figer un Passage', () => {
+      const fige = { ...PASSAGE_A, fige: true, origine: 'corrige' };
+
+      it('🔒 fige le Passage', async () => {
+        passagesService.figer.mockResolvedValue(sansSegments(etatEmission({
+          passages: [fige, PASSAGE_B, PASSAGE_C],
+        })));
+        const page = await monter();
+
+        await carte(page, PASSAGE_A).find('[title^="Figer"]').trigger('click');
+        await flushPromises();
+
+        expect(passagesService.figer).toHaveBeenCalledWith('pa');
+        expect(carte(page, PASSAGE_A).classes()).toContain('fige');
+      });
+
+      it('un Passage figé n\'a plus ni 📍, ni ⤴, ni ✕, ni poignée, ni glisser', async () => {
+        passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+          passages: [fige, PASSAGE_B, PASSAGE_C],
+        }));
+        const page = await monter();
+
+        const c = carte(page, PASSAGE_A);
+        expect(c.find('[title^="Placer le début"]').exists()).toBe(false);
+        expect(c.find('[title^="Placer la fin"]').exists()).toBe(false);
+        expect(c.find('[title^="Remettre à placer"]').exists()).toBe(false);
+        expect(c.find('[title^="Supprimer"]').exists()).toBe(false);
+        // ni sa frontière avec B, ni son début
+        expect(page.find('[data-poignee="f-pa"]').exists()).toBe(false);
+        expect(page.find('[data-poignee="d-pa"]').exists()).toBe(false);
+        expect(page.find('[data-bloc="pa"]').attributes('draggable')).toBe('false');
+        // B reste corrigeable
+        expect(page.find('[data-poignee="fin-pb"]').exists()).toBe(true);
+      });
+
+      it('à côté d\'un Passage figé, la borne du voisin libre garde sa poignée et ouvre un trou', async () => {
+        passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+          passages: [fige, PASSAGE_B, PASSAGE_C],
+        }));
+        passagesService.deplacerDebut.mockResolvedValue(sansSegments(etatEmission({
+          passages: [fige, { ...PASSAGE_B, debut_ms: 180000 }, PASSAGE_C],
+        })));
+        const page = await monter();
+
+        // la frontière A|B devient le début de B seul
+        const h = page.find('[data-poignee="d-pb"]');
+        expect(h.exists()).toBe(true);
+        expect(h.classes()).toContain('debut');
+        await h.trigger('pointerdown');
+        await h.trigger('pointerup');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        await page.vm.$nextTick();
+        // A ne suit pas : sa fin reste à 02:00
+        expect(carte(page, PASSAGE_A).text()).toContain('02:00');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await flushPromises();
+
+        expect(passagesService.deplacerDebut).toHaveBeenCalledWith('pb', 180000);
+      });
+
+      it('la poignée referme le trou jusqu\'au Passage figé, sans le dépasser', async () => {
+        passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+          passages: [fige, { ...PASSAGE_B, debut_ms: 180000 }, PASSAGE_C],
+        }));
+        passagesService.deplacerDebut.mockResolvedValue(sansSegments(etatEmission({
+          passages: [fige, PASSAGE_B, PASSAGE_C],
+        })));
+        const page = await monter();
+        const h = page.find('[data-poignee="d-pb"]');
+
+        await h.trigger('pointerdown');
+        await h.trigger('pointerup');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+        await page.vm.$nextTick();
+        // collé à la fin de A (02:00), jamais par-dessus
+        expect(carte(page, PASSAGE_B).text()).toContain('02:00');
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await flushPromises();
+
+        expect(passagesService.deplacerDebut).toHaveBeenCalledWith('pb', 120000);
+      });
+
+      it('la fin d\'un Passage avant un trou se recolle au début du suivant', async () => {
+        passagesService.deplacerFin.mockResolvedValue(sansSegments(etatEmission()));
+        const page = await monter();
+        const h = page.find('[data-poignee="fin-pb"]'); // trou B–C : 04:00 → 09:00
+
+        await h.trigger('pointerdown');
+        await h.trigger('pointerup');
+        for (let i = 0; i < 6; i += 1) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await flushPromises();
+
+        expect(passagesService.deplacerFin).toHaveBeenCalledWith('pb', 540000);
+      });
+
+      it('un voisin libre avant un Passage figé garde la poignée de sa fin', async () => {
+        passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+          passages: [PASSAGE_A, { ...PASSAGE_B, fige: true }, PASSAGE_C],
+        }));
+        const page = await monter();
+
+        expect(page.find('[data-poignee="f-pa"]').exists()).toBe(false);
+        expect(page.find('[data-poignee="fin-pa"]').classes()).toContain('fin');
+      });
+
+      it('🔓 le défige', async () => {
+        passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+          passages: [fige, PASSAGE_B, PASSAGE_C],
+        }));
+        passagesService.defiger.mockResolvedValue(sansSegments(etatEmission()));
+        const page = await monter();
+
+        await carte(page, PASSAGE_A).find('[title^="Défiger"]').trigger('click');
+        await flushPromises();
+
+        expect(passagesService.defiger).toHaveBeenCalledWith('pa');
+        expect(carte(page, PASSAGE_A).classes()).not.toContain('fige');
+      });
+    });
+
+    it('zoome la frise sur une fenêtre de 5 min, qui défile', async () => {
+      const page = await monter();
+
+      await page.findAll('.fenetres button').find((b) => b.text() === '5 min').trigger('click');
+
+      // émission de 10 min : la piste fait deux fois la largeur visible
+      expect(page.find('.piste').attributes('style')).toContain('width: 200%');
+      expect(page.find('.defilement').exists()).toBe(true);
+    });
   });
 });

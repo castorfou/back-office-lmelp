@@ -6,15 +6,23 @@
     Livre placé à la main : un clic ouvre son menu (tout / première partie / dernière partie /
     remettre à placer). Tout Passage se glisse vers « À placer » pour être redéposé ailleurs.
     Poignées : sur chaque frontière et chaque bord de trou ; on les glisse, puis ← / → passent
-    d'une phrase à l'autre, Entrée ou un clic ailleurs enregistre, Échap annule.
+    d'une phrase à l'autre, Entrée ou un clic ailleurs enregistre, Échap annule. Un Passage
+    figé n'a ni poignée ni glisser.
+    Fenêtre : la frise montre toute l'émission, ou 20, 10 ou 5 min qui défilent, pour saisir
+    un Passage court.
   -->
   <div class="frise" ref="frise">
-    <div class="graduations">
+    <div class="fenetres" title="Zoomer la frise : une fenêtre plus courte agrandit les Passages courts">
+      <button v-for="f in FENETRES" :key="f.label" :class="{ actif: fenetre === f.min }"
+        @click="choisirFenetre(f.min)">{{ f.label }}</button>
+    </div>
+    <div class="defilement" ref="defilement" @scroll="defile = $event.target.scrollLeft">
+    <div class="graduations" :style="{ width: largeur }">
       <span v-for="m in minutes" :key="m" :style="{ left: pct(m * 60) }">{{ m }}′</span>
     </div>
-    <div class="piste" ref="piste">
+    <div class="piste" ref="piste" :style="{ width: largeur }">
       <div class="tete" :style="{ left: pct(lecteur.t) }"></div>
-      <div v-for="t in trous" :key="t.id" :class="['trou', { long: t.long, depot: !!glisse, survol: survol === t.id }]"
+      <div v-for="t in trous" :key="t.id" :data-trou-frise="t.id" :class="['trou', { long: t.long, depot: !!glisse, survol: survol === t.id }]"
         :style="{ left: pct(t.debut), width: pct(t.fin - t.debut) }"
         :title="`Trou ${fmt(t.debut)}–${fmt(t.fin)} : aucun livre${t.long ? ' (plus de 2 min : un livre manque ?)' : ''}. Écouter, puis y glisser un livre « À placer »`"
         @dragover.prevent="survol = t.id" @dragleave="survol = null" @drop.prevent="deposer(t)">
@@ -22,14 +30,16 @@
         <span>?</span>
       </div>
       <div v-for="(p, i) in liste" :key="p.id" :data-bloc="p.id"
-        :class="['bloc', p.origine, { main: p.place_main, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
+        :class="['bloc', p.origine, { main: p.place_main, fige: p.fige, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
         :style="{ left: pct(p.debut), width: pct(p.fin - p.debut), top: (i % 2) * 50 + '%', background: couleur(p) }"
-        :title="p.place_main
-          ? `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · placé à la main : cliquer pour choisir sa place, ou le glisser vers « À placer »`
-          : `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · ${p.origine === 'auto' ? 'repéré auto' : 'corrigé'} · le glisser vers « À placer » pour le déplacer`"
-        draggable="true" @dragstart="reprendre(p, $event)" @dragend="finReprendre"
+        :title="p.fige
+          ? `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · figé : le défiger (🔒 de sa carte) pour le corriger`
+          : p.place_main
+            ? `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · placé à la main : cliquer pour choisir sa place, ou le glisser vers « À placer »`
+            : `${p.titre} · ${fmt(p.debut)}–${fmt(p.fin)} · ${p.origine === 'auto' ? 'repéré auto' : 'corrigé'} · le glisser vers « À placer » pour le déplacer`"
+        :draggable="p.fige ? 'false' : 'true'" @dragstart="reprendre(p, $event)" @dragend="finReprendre"
         @click="cliquer(p, $event)">
-        <span>{{ p.place_main ? '✋ ' : '' }}{{ p.titre }}</span>
+        <span>{{ p.fige ? '🔒 ' : p.place_main ? '✋ ' : '' }}{{ p.titre }}</span>
       </div>
       <div v-for="h in poignees" :key="h.id" :data-poignee="h.id"
         :class="['poignee', h.type, { active: poigneeActive && poigneeActive.id === h.id }]"
@@ -38,7 +48,8 @@
         @pointerdown.stop.prevent="saisir(h, $event)" @pointermove="glisserPoignee"
         @pointerup="lacherPoignee" @lostpointercapture="lacherPoignee"></div>
     </div>
-    <div v-if="poigneeActive" class="bulle-poignee" :style="{ left: pct(poigneeT) }">
+    </div>
+    <div v-if="poigneeActive" class="bulle-poignee" :style="{ left: bulleX }">
       <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }} <span class="touches">← →</span>
     </div>
 
@@ -56,10 +67,17 @@
 <script>
 import * as s from '../../services/correctionPassages.js';
 
+const FENETRES = [
+  { label: 'Émission', min: null },
+  { label: '20 min', min: 20 },
+  { label: '10 min', min: 10 },
+  { label: '5 min', min: 5 },
+];
+
 export default {
   name: 'FriseApercu',
   emits: ['cibler', 'ecouter-trou'],
-  data: () => ({ survol: null, menu: null, menuX: 0 }),
+  data: () => ({ survol: null, menu: null, menuX: 0, FENETRES, fenetre: null, defile: 0 }),
   computed: {
     lecteur: () => s.lecteur,
     choisi: () => s.etat.choisi,
@@ -72,7 +90,19 @@ export default {
       const sg = s.etat.ep?.segments || [];
       return Math.max(s.lecteur.duree || 0, sg.length ? sg[sg.length - 1][1] : 1);
     },
-    minutes() { return Array.from({ length: Math.ceil(this.duree / 300) }, (_, i) => i * 5); },
+    // zoomée, la piste est plus large que la frise et défile ; graduations plus serrées
+    largeur() {
+      return this.fenetre ? `${Math.max(100, (this.duree / (this.fenetre * 60)) * 100)}%` : '100%';
+    },
+    pas() { return !this.fenetre ? 5 : this.fenetre <= 10 ? 1 : 2; },
+    minutes() {
+      return Array.from({ length: Math.ceil(this.duree / (this.pas * 60)) }, (_, i) => i * this.pas);
+    },
+    bulleX() {
+      const piste = this.$refs.piste;
+      if (!this.fenetre || !piste) return this.pct(s.poignee.t);
+      return `${(s.poignee.t / this.duree) * piste.offsetWidth - this.defile}px`;
+    },
     poignees() { return s.poignees(this.liste, this.duree); },
     poigneeActive: () => s.poignee.active,
     poigneeT: () => s.poignee.t,
@@ -93,11 +123,36 @@ export default {
   },
   watch: {
     episode() { this.menu = null; }, // menu fermé quand on change d'émission
+    // zoomée, la frise amène le Passage choisi au milieu
+    choisi(id) {
+      const p = id && s.etat.ep?.passages.find((x) => x.id === id);
+      if (p) this.centrer((p.debut + p.fin) / 2);
+    },
+    // zoomée, la tête de lecture qui sort de la fenêtre la fait défiler
+    'lecteur.t'(t) {
+      const d = this.$refs.defilement;
+      if (!this.fenetre || !d || !this.$refs.piste) return;
+      const x = (t / this.duree) * this.$refs.piste.offsetWidth;
+      if (x < d.scrollLeft || x > d.scrollLeft + d.clientWidth) d.scrollLeft = x - d.clientWidth * 0.1;
+    },
   },
   methods: {
     fmt: s.fmt,
     couleur: s.couleur,
     pct(sec) { return `${(sec / this.duree) * 100}%`; },
+    choisirFenetre(min) {
+      this.fenetre = min;
+      this.$nextTick(() => {
+        const p = this.choisi && s.etat.ep?.passages.find((x) => x.id === this.choisi);
+        this.centrer(p ? (p.debut + p.fin) / 2 : s.lecteur.t);
+      });
+    },
+    centrer(t) {
+      const d = this.$refs.defilement;
+      const piste = this.$refs.piste;
+      if (!this.fenetre || !d || !piste) return;
+      d.scrollLeft = Math.max(0, (t / this.duree) * piste.offsetWidth - d.clientWidth / 2);
+    },
     titrePoignee(h) {
       const quoi = h.type === 'frontiere' ? `Frontière ${h.gauche.titre} | ${h.droite.titre}`
         : h.type === 'fin' ? `Fin de ${h.gauche.titre}` : `Début de ${h.droite.titre}`;
@@ -165,6 +220,7 @@ export default {
     },
     // n'importe quel Passage se glisse vers « À placer » pour être redéposé ailleurs
     reprendre(p, ev) {
+      if (p.fige) { ev.preventDefault?.(); return; }
       s.etat.retour = p;
       this.menu = null;
       ev.dataTransfer.effectAllowed = 'move';
@@ -187,14 +243,21 @@ export default {
   background: #212121; color: #fff; font-size: .75rem; padding: .2rem .5rem; border-radius: 4px;
   white-space: nowrap; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .touches { margin-left: .4rem; padding: 0 .3rem; border: 1px solid #888; border-radius: 3px; font-size: .7rem; }
+.fenetres { display: flex; gap: .2rem; margin-bottom: .1rem; flex: none; line-height: 1.3; }
+.fenetres button { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: 0 .4rem; font-size: .7rem;
+  color: #555; cursor: pointer; }
+.fenetres button:hover { background: #e9ecef; }
+.fenetres button.actif { background: #0d6efd; border-color: #0d6efd; color: #fff; }
+.defilement { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-x: auto; overflow-y: hidden; }
 .graduations { position: relative; height: 1rem; font-size: .68rem; color: #888; flex: none; }
 .graduations span { position: absolute; transform: translateX(-50%); }
-.piste { position: relative; flex: 1; min-height: 50px; background: #fafafa; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; }
+.piste { position: relative; flex: 1 0 auto; min-height: 50px; box-sizing: border-box; background: #fafafa; border: 1px solid #e0e0e0; border-radius: 4px; overflow: hidden; }
 .tete { position: absolute; top: 0; bottom: 0; width: 2px; background: #d32f2f; z-index: 3; pointer-events: none; }
 .bloc { position: absolute; height: 48%; margin-top: 1px; border-radius: 3px; overflow: hidden; display: flex; align-items: center;
   color: #fff; font-size: .7rem; cursor: pointer; opacity: .85; box-sizing: border-box; }
 .bloc.corrige { border: 2px solid #212121; opacity: 1; }
 .bloc.main { border: 2px dashed #212121; cursor: grab; }
+.bloc.fige { border: 2px solid #2e7d32; cursor: pointer; }
 .bloc span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 .bloc:hover { opacity: 1; }
 .bloc.autre { opacity: .45; }

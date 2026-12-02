@@ -10,6 +10,7 @@
           <span v-if="lecteur.arret != null"> · arrêt à {{ fmt(lecteur.arret) }}</span></span>
       </div>
       <span v-if="enCours" class="ee-encours">🎧 {{ enCours.titre }}</span>
+      <BoutonValidation v-if="pret" class="ee-validation" />
     </div>
     <audio ref="audio" :src="audioUrl" preload="metadata"></audio>
     <TranscriptionPassages v-if="pret" ref="tp" />
@@ -18,12 +19,13 @@
 
 <script>
 import TranscriptionPassages from './TranscriptionPassages.vue';
+import BoutonValidation from './BoutonValidation.vue';
 import * as cp from '../../services/correctionPassages.js';
 import { ecoute, passageDe } from '../../services/ecouteEmission.js';
 
 export default {
   name: 'EcouteEmission',
-  components: { TranscriptionPassages },
+  components: { TranscriptionPassages, BoutonValidation },
   computed: {
     lecteur: () => cp.lecteur,
     audioUrl() { return `/api/episodes/${ecoute.episodeId}/audio`; },
@@ -83,6 +85,7 @@ export default {
 .avance.i10 { color: #66bb6a; border-color: #a5d6a7; } .avance.i30 { color: #2e7d32; border-color: #66bb6a; }
 .btn-sm { padding: .3rem .6rem; font-size: .8rem; font-weight: 500; }
 .pos { font-family: monospace; margin-left: .3rem; }
+.ee-validation { margin-left: auto; }
 .ee-encours { flex: 1; min-width: 0; font-weight: 600; color: #0d47a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ee :deep(.ee-flash) { animation: flash 1.6s ease 2; }
 @keyframes flash { 50% { box-shadow: 0 0 0 4px #ff9800; } }

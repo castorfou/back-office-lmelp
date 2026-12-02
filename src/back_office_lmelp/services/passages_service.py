@@ -71,6 +71,13 @@ def segments_de_whisper(whisper: dict[str, Any]) -> list[dict[str, Any]]:
     return segments
 
 
+def _statut(valide: bool, corrigee: bool) -> str:
+    """Pastille d'une émission qui a des Segments."""
+    if valide:
+        return "valide"
+    return "en_cours" if corrigee else "a_verifier"
+
+
 def _sans_chevauchement(
     passage: dict[str, Any], proteges: list[dict[str, Any]]
 ) -> dict[str, Any] | None:
@@ -299,8 +306,9 @@ class PassagesService:
         }
 
     def statuts(self) -> dict[str, str]:
-        """Pastille de chaque émission qui a des Segments : `valide` (🟢) ou
-        `a_verifier` (🟠). Une émission absente n'a pas de Segments (🔴)."""
+        """Pastille de chaque émission qui a des Segments : `valide` (🟢),
+        `en_cours` (🔵, corrigée mais pas validée) ou `a_verifier` (🟠). Une
+        émission absente n'a pas de Segments (🔴)."""
         avec_segments = [
             d["episode_oid"]
             for d in self.mongodb_service.get_collection("episode_segments").find(
@@ -317,7 +325,44 @@ class PassagesService:
                 {"_id": 1},
             )
         }
-        return {o: "valide" if o in valides else "a_verifier" for o in avec_segments}
+        corrigees = set(
+            self.mongodb_service.get_collection("passages").distinct(
+                "episode_oid",
+                {"$or": [{"origine": ORIGINE_CORRIGE}, {"supprime": True}]},
+            )
+        )
+        return {o: _statut(o in valides, o in corrigees) for o in avec_segments}
+
+    def _livres_en_base(self, livre_ids: set[str]) -> dict[str, dict[str, str | None]]:
+        """Titre et auteur en base de chaque livre : la validation (Babelio) a pu
+        corriger le titre du résumé (« Le temps de l'amour » → « Le temps, le
+        temps »). Une requête par collection."""
+        ids = [ObjectId(i) for i in livre_ids if ObjectId.is_valid(i)]
+        if not ids:
+            return {}
+        livres = list(
+            self.mongodb_service.get_collection("livres").find(
+                {"_id": {"$in": ids}}, {"titre": 1, "auteur_id": 1}
+            )
+        )
+        auteur_ids = [lv["auteur_id"] for lv in livres if lv.get("auteur_id")]
+        noms = (
+            {
+                a["_id"]: a.get("nom")
+                for a in self.mongodb_service.get_collection("auteurs").find(
+                    {"_id": {"$in": auteur_ids}}, {"nom": 1}
+                )
+            }
+            if auteur_ids
+            else {}
+        )
+        return {
+            str(lv["_id"]): {
+                "titre": lv.get("titre"),
+                "auteur": noms.get(lv.get("auteur_id")),
+            }
+            for lv in livres
+        }
 
     def passages_de(
         self, episode_oid: str, avec_segments: bool = True
@@ -369,6 +414,17 @@ class PassagesService:
         def livre_id(cle: str) -> str | None:
             return None if cle.startswith("titre:") else cle
 
+        cles = {self._cle(p["titre"], p.get("livre_oid"), noms) for p in stockes}
+        en_base = self._livres_en_base(
+            {c for c in (cles | set(resume)) if not c.startswith("titre:")}
+        )
+
+        def titre(cle: str, titre_resume: str) -> str:
+            return (en_base.get(cle) or {}).get("titre") or titre_resume
+
+        def auteur(cle: str, auteur_resume: str) -> str:
+            return (en_base.get(cle) or {}).get("auteur") or auteur_resume
+
         passages = []
         avec_passage = set()
         for stocke in visibles:
@@ -380,8 +436,9 @@ class PassagesService:
             passages.append(
                 {
                     "id": str(stocke["_id"]),
-                    "titre": stocke["titre"],
-                    "auteur": livre.auteur,
+                    "titre": titre(cle, stocke["titre"]),
+                    "titre_resume": stocke["titre"],
+                    "auteur": auteur(cle, livre.auteur),
                     "section": int(livre.section),
                     "livre_id": livre_id(cle),
                     "episode_id": episode_oid,
@@ -390,16 +447,27 @@ class PassagesService:
                     "fin_ms": stocke["fin_ms"],
                     "origine": stocke.get("origine", ORIGINE_AUTO),
                     "place_main": bool(stocke.get("place_main")),
+                    "fige": bool(stocke.get("fige")),
                 }
             )
 
+        corrigee = any(
+            p.get("origine") == ORIGINE_CORRIGE or p.get("supprime") for p in stockes
+        )
         return {
             "segments": [[s["debut_ms"], s["fin_ms"], s["texte"]] for s in segments],
             "a_des_segments": a_des_segments,
             "valide": episode["valide"],
+            "statut": _statut(episode["valide"], corrigee),
             "passages": passages,
             "supprimes": [
-                {"id": str(p["_id"]), "titre": p["titre"]}
+                {
+                    "id": str(p["_id"]),
+                    "titre": titre(
+                        self._cle(p["titre"], p.get("livre_oid"), noms), p["titre"]
+                    ),
+                    "titre_resume": p["titre"],
+                }
                 for p in stockes
                 if p.get("supprime")
                 and not p.get("a_placer")
@@ -407,8 +475,9 @@ class PassagesService:
             ],
             "sans_passage": [
                 {
-                    "titre": livre.titre,
-                    "auteur": livre.auteur,
+                    "titre": titre(cle, livre.titre),
+                    "titre_resume": livre.titre,
+                    "auteur": auteur(cle, livre.auteur),
                     "section": int(livre.section),
                     "livre_id": livre_id(cle),
                     "raison": raison(cle),
@@ -484,6 +553,15 @@ class CorrectionPassages:
             raise PassageInconnuError(passage_id)
         return dict(document)
 
+    @staticmethod
+    def _non_fige(passage: dict[str, Any]) -> dict[str, Any]:
+        """Un Passage figé garde ses bornes : on le défige d'abord."""
+        if passage.get("fige"):
+            raise CorrectionRefuseeError(
+                f"« {passage['titre']} » est figé : le défiger d'abord"
+            )
+        return passage
+
     def _verifier_episode(self, episode_oid: str) -> None:
         if not ObjectId.is_valid(episode_oid) or not self._collection(
             "episodes"
@@ -502,6 +580,22 @@ class CorrectionPassages:
         """Débuts et fins des Segments de l'émission."""
         segments = self.service.segments_de(episode_oid)
         return {s["debut_ms"] for s in segments}, {s["fin_ms"] for s in segments}
+
+    def _trous(
+        self, episode_oid: str, visibles: list[dict[str, Any]]
+    ) -> list[tuple[int, int]]:
+        """Zones qu'aucun Passage ne couvre : entre deux voisins, et aussi avant
+        le premier (depuis 0) et après le dernier (jusqu'à la fin de la dernière
+        phrase), pour qu'un livre s'y dépose toujours."""
+        segments = self.service.segments_de(episode_oid)
+        fin_emission = segments[-1]["fin_ms"] if segments else 0
+        bornes = [(0, 0), *((p["debut_ms"], p["fin_ms"]) for p in visibles)]
+        bornes.append((fin_emission, fin_emission))
+        return [
+            (avant[1], apres[0])
+            for avant, apres in zip(bornes, bornes[1:], strict=False)
+            if apres[0] > avant[1]
+        ]
 
     # ----------------------------------------------------------- écritures
     def _clore_signalements(self, passage: dict[str, Any]) -> None:
@@ -547,7 +641,7 @@ class CorrectionPassages:
     def _deplacer(self, passage_id: str, cote: str, ms: int) -> dict[str, Any]:
         """Déplace le début (`cote="debut"`) ou la fin d'un Passage ; la borne
         du voisin de ce côté suit s'ils se touchaient ou se chevaucheraient."""
-        passage = self._passage(passage_id)
+        passage = self._non_fige(self._passage(passage_id))
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         debuts, fins = self._phrases(passage["episode_oid"])
@@ -581,8 +675,18 @@ class CorrectionPassages:
             voisin is not None
             and abs(voisin[borne_voisin] - passage[autre_borne]) < TOLERANCE_CONTACT_MS
         )
+        # un voisin figé ne suit jamais : s'ils se touchaient, un trou s'ouvre
+        if voisin and voisin.get("fige") and deborde:
+            raise CorrectionRefuseeError(
+                f"« {voisin['titre']} » est figé : la borne ne peut pas le chevaucher"
+            )
         self._corriger(passage, **{autre_borne: ms})
-        if voisin and voisin[borne_voisin] != ms and (se_touchaient or deborde):
+        if (
+            voisin
+            and not voisin.get("fige")
+            and voisin[borne_voisin] != ms
+            and (se_touchaient or deborde)
+        ):
             self._corriger(voisin, **{borne_voisin: ms})
         return self._devalider_et_relire(passage["episode_oid"])
 
@@ -596,7 +700,7 @@ class CorrectionPassages:
     def supprimer(self, passage_id: str) -> dict[str, Any]:
         """Retire un Passage qui n'en est pas un ; il est gardé pour qu'un
         recalcul ne le recrée pas, et peut être restauré."""
-        passage = self._passage(passage_id)
+        passage = self._non_fige(self._passage(passage_id))
         self._marquer(passage, supprime=True)
         return self._devalider_et_relire(passage["episode_oid"])
 
@@ -604,11 +708,26 @@ class CorrectionPassages:
         """Rend un Passage supprimé ; un Passage qui le chevauche s'arrête à
         son début et passe en `corrige`."""
         passage = self._passage(passage_id)
-        self._marquer(passage, supprime=False)
-        visibles = self._visibles(passage["episode_oid"])
+        visibles = sorted(
+            [*self._visibles(passage["episode_oid"]), {**passage, "supprime": False}],
+            key=lambda p: p["debut_ms"],
+        )
+        # un Passage figé garde ses bornes : c'est son voisin qui s'arrête
+        corrections = []
         for avant, apres in zip(visibles, visibles[1:], strict=False):
-            if avant["fin_ms"] > apres["debut_ms"]:
-                self._corriger(avant, fin_ms=apres["debut_ms"])
+            if avant["fin_ms"] <= apres["debut_ms"]:
+                continue
+            if not avant.get("fige"):
+                corrections.append((avant, {"fin_ms": apres["debut_ms"]}))
+            elif apres.get("fige") or avant["fin_ms"] >= apres["fin_ms"]:
+                raise CorrectionRefuseeError(
+                    f"« {passage['titre']} » chevauche un Passage figé"
+                )
+            else:
+                corrections.append((apres, {"debut_ms": avant["fin_ms"]}))
+        self._marquer(passage, supprime=False)
+        for cible, bornes in corrections:
+            self._corriger(cible, **bornes)
         return self._devalider_et_relire(passage["episode_oid"])
 
     # ------------------------------------------------------ livre sur un trou
@@ -621,24 +740,24 @@ class CorrectionPassages:
         self._verifier_episode(episode_oid)
         etat = self.service.passages_de(episode_oid, avec_segments=False)
         cible = normalize_for_matching(titre)
-        if any(normalize_for_matching(s["titre"]) == cible for s in etat["supprimes"]):
+
+        # le livre se désigne par son titre en base ou par celui du résumé
+        def designe(livre: dict[str, Any]) -> bool:
+            return cible in {
+                normalize_for_matching(livre["titre"]),
+                normalize_for_matching(livre["titre_resume"]),
+            }
+
+        if any(designe(s) for s in etat["supprimes"]):
             raise CorrectionRefuseeError(f"Le Passage de « {titre} » est à restaurer")
-        livre = next(
-            (
-                s
-                for s in etat["sans_passage"]
-                if normalize_for_matching(s["titre"]) == cible
-            ),
-            None,
-        )
+        livre = next((s for s in etat["sans_passage"] if designe(s)), None)
         if livre is None:
             raise CorrectionRefuseeError(f"« {titre} » n'est pas un livre à placer")
-        visibles = self._visibles(episode_oid)
         trou = next(
             (
-                (avant["fin_ms"], apres["debut_ms"])
-                for avant, apres in zip(visibles, visibles[1:], strict=False)
-                if avant["fin_ms"] <= debut_ms < apres["debut_ms"]
+                t
+                for t in self._trous(episode_oid, self._visibles(episode_oid))
+                if t[0] <= debut_ms < t[1]
             ),
             None,
         )
@@ -652,7 +771,7 @@ class CorrectionPassages:
                 "Un livre commence au début d'une phrase du trou"
             )
         # le Passage qu'on avait remis à placer est remplacé par celui-ci
-        anciens: list[dict[str, Any]] = [{"titre": livre["titre"]}]
+        anciens: list[dict[str, Any]] = [{"titre": livre["titre_resume"]}]
         if livre.get("livre_id"):
             anciens.append({"livre_oid": livre["livre_id"]})
         self._collection("passages").delete_many(
@@ -661,7 +780,7 @@ class CorrectionPassages:
         self._collection("passages").insert_one(
             {
                 "episode_oid": episode_oid,
-                "titre": livre["titre"],
+                "titre": livre["titre_resume"],
                 "livre_oid": livre.get("livre_id"),
                 "debut_ms": debut_ms,
                 "fin_ms": fin_ms,
@@ -688,7 +807,7 @@ class CorrectionPassages:
     def occuper(self, passage_id: str, mode: str) -> dict[str, Any]:
         """Un livre placé prend tout l'espace libre autour de lui (`tout`), ou
         sa première (`tete`) ou sa dernière (`fin`) partie, coupée à une phrase."""
-        passage = self._place_main(passage_id)
+        passage = self._non_fige(self._place_main(passage_id))
         autres = [
             p
             for p in self._visibles(passage["episode_oid"])
@@ -700,13 +819,11 @@ class CorrectionPassages:
         suivant = next(
             (p for p in autres if p["debut_ms"] >= passage["debut_ms"]), None
         )
-        debut = min(
-            precedent["fin_ms"] if precedent else passage["debut_ms"],
-            passage["debut_ms"],
-        )
-        fin = max(
-            suivant["debut_ms"] if suivant else passage["fin_ms"], passage["fin_ms"]
-        )
+        # sans voisin, l'espace libre va jusqu'au début ou à la fin de l'émission
+        segments = self.service.segments_de(passage["episode_oid"])
+        fin_emission = segments[-1]["fin_ms"] if segments else passage["fin_ms"]
+        debut = min(precedent["fin_ms"] if precedent else 0, passage["debut_ms"])
+        fin = max(suivant["debut_ms"] if suivant else fin_emission, passage["fin_ms"])
         if mode == "tete":
             fin = self._milieu(passage["episode_oid"], debut, fin)
         elif mode == "fin":
@@ -722,7 +839,7 @@ class CorrectionPassages:
         Un livre placé à la main est simplement retiré. Un Passage repéré est
         gardé comme supprimé, marqué `a_placer` : un recalcul ne le refait pas
         et l'export mobile l'ignore, jusqu'à ce que le livre soit redéposé."""
-        passage = self._passage(passage_id)
+        passage = self._non_fige(self._passage(passage_id))
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         if passage.get("place_main"):
@@ -731,6 +848,30 @@ class CorrectionPassages:
         else:
             self._marquer(passage, supprime=True, a_placer=True)
         return self._devalider_et_relire(passage["episode_oid"])
+
+    # ----------------------------------------------------------------- figer
+    def figer(self, passage_id: str) -> dict[str, Any]:
+        """Confirme les deux bornes d'un Passage : elles ne bougent plus, ni à la
+        main ni quand un voisin est corrigé. Le Passage passe en `corrige` (un
+        recalcul ne le refait plus) ; la validation de l'émission est gardée,
+        aucune borne ne changeant."""
+        return self._fixer(passage_id, fige=True)
+
+    def defiger(self, passage_id: str) -> dict[str, Any]:
+        """Rend un Passage figé de nouveau corrigeable."""
+        return self._fixer(passage_id, fige=False)
+
+    def _fixer(self, passage_id: str, fige: bool) -> dict[str, Any]:
+        passage = self._passage(passage_id)
+        if passage.get("supprime"):
+            raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
+        champs: dict[str, Any] = {"fige": fige, "updated_at": datetime.now(UTC)}
+        if fige:
+            champs["origine"] = ORIGINE_CORRIGE
+        self._collection("passages").update_one(
+            {"_id": passage["_id"]}, {"$set": champs}
+        )
+        return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation
     def valider(self, episode_oid: str) -> dict[str, Any]:

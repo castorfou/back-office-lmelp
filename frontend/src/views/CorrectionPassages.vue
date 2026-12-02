@@ -14,13 +14,15 @@
         <div v-else class="form-group">
           <label class="form-label">
             Choisir une émission ({{ emissions.length }} :
-            🟢 {{ compte.passages_valides }} validées / 🟠 {{ compte.segments_dispo }} à corriger /
+            🟢 {{ compte.passages_valides }} validées / 🔵 {{ compte.passages_en_cours }} en cours /
+            🟠 {{ compte.segments_dispo }} à corriger /
             🔴 {{ compte.segments_absents }} sans Segments)
           </label>
           <div class="ligne-selecteur">
-            <button class="nav-episode-btn" :disabled="index <= 0" @click="decaler(-1)">◀️ Précédent</button>
+            <!-- émissions de la plus récente à la plus ancienne : Précédent = plus ancienne -->
+            <button class="nav-episode-btn" :disabled="index >= emissions.length - 1" @click="decaler(1)">◀️ Précédent</button>
             <EpisodeDropdown v-model="emissionId" :episodes="options" @update:modelValue="choisir" />
-            <button class="nav-episode-btn" :disabled="index >= emissions.length - 1" @click="decaler(1)">Suivant ▶️</button>
+            <button class="nav-episode-btn" :disabled="index <= 0" @click="decaler(-1)">Suivant ▶️</button>
           </div>
         </div>
       </section>
@@ -40,11 +42,7 @@
               <span class="pos">{{ fmt(lecteur.t) }} / {{ fmt(lecteur.duree) }}
                 <span v-if="lecteur.arret != null"> · arrêt à {{ fmt(lecteur.arret) }}</span></span>
             </div>
-            <div class="actions">
-              <span class="resume">{{ nbPassages }} Passages · {{ etat.ep.livresSansPassage.length }} livre(s) sans Passage</span>
-              <button data-test="valider" :class="['btn', 'btn-sm', valide ? 'btn-secondary' : 'btn-primary']" @click="basculerValidation">
-                {{ valide ? '🟢 Passages validés (annuler)' : '✅ Valider les Passages' }}</button>
-            </div>
+            <BoutonValidation />
           </div>
           <audio ref="audio" :src="audioUrl" preload="metadata"></audio>
 
@@ -64,15 +62,16 @@
 import Navigation from '../components/Navigation.vue';
 import EpisodeDropdown from '../components/EpisodeDropdown.vue';
 import TranscriptionPassages from '../components/correction-passages/TranscriptionPassages.vue';
+import BoutonValidation from '../components/correction-passages/BoutonValidation.vue';
 import { emissionsService, passagesService } from '../services/api';
 import * as s from '../services/correctionPassages.js';
 import { arreter as arreterLecteurGlobal } from '../services/lecteurPassages.js';
 
-const PASTILLE = { valide: 'passages_valides', a_verifier: 'segments_dispo' };
+const PASTILLE = { valide: 'passages_valides', en_cours: 'passages_en_cours', a_verifier: 'segments_dispo' };
 
 export default {
   name: 'CorrectionPassages',
-  components: { Navigation, EpisodeDropdown, TranscriptionPassages },
+  components: { Navigation, EpisodeDropdown, TranscriptionPassages, BoutonValidation },
   data: () => ({ emissions: [], emissionId: null, chargement: true, erreur: null, erreurEmission: null }),
   computed: {
     etat: () => s.etat,
@@ -84,15 +83,13 @@ export default {
       }));
     },
     compte() {
-      const c = { passages_valides: 0, segments_dispo: 0, segments_absents: 0 };
+      const c = { passages_valides: 0, passages_en_cours: 0, segments_dispo: 0, segments_absents: 0 };
       for (const e of this.emissions) c[this.statut(e)] += 1;
       return c;
     },
     emission() { return this.emissions.find((e) => e.id === this.emissionId) || null; },
     index() { return this.emissions.findIndex((e) => e.id === this.emissionId); },
     audioUrl() { return this.emission ? `/api/episodes/${this.emission.episode_id}/audio` : null; },
-    valide() { return !!s.etat.ep?.valide; },
-    nbPassages() { return s.visibles().length; },
   },
   async mounted() {
     // un seul audio à la fois : le lecteur de l'application s'arrête
@@ -124,7 +121,6 @@ export default {
     fmt: s.fmt,
     avancer: s.avancer,
     basculerLecture: s.basculerLecture,
-    basculerValidation: s.basculerValidation,
     statut(e) {
       return PASTILLE[s.etat.statuts[e.episode_id]] || 'segments_absents';
     },
@@ -180,7 +176,7 @@ main { flex: 1; min-height: 0; width: 100%; max-width: 1400px; margin: 0 auto; p
 
 .barre { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem;
   padding-bottom: .6rem; margin-bottom: .6rem; border-bottom: 1px solid #eee; flex: none; }
-.lecture .btn, .actions .btn { margin-right: .3rem; }
+.lecture .btn { margin-right: .3rem; }
 .lecture .lire { min-width: 5.5rem; }
 /* sauts : fond blanc, rouge pour reculer, vert pour avancer, plus marqué quand le saut est grand */
 .saut { background: #fff; border: 1px solid; min-width: 3.6rem; }
@@ -190,7 +186,6 @@ main { flex: 1; min-height: 0; width: 100%; max-width: 1400px; margin: 0 auto; p
 .avance.i60 { color: #1b5e20; border-color: #1b5e20; border-width: 2px; }
 .recul:hover { background: #fdecea; } .avance:hover { background: #e8f5e9; }
 .pos { font-family: monospace; margin-left: .4rem; }
-.resume { color: #666; font-size: .85rem; margin-right: .6rem; }
 .vide { padding: 2rem; text-align: center; color: #555; }
 .erreur { color: #b02a37; }
 .journal { flex: none; margin-top: .5rem; font-size: .8rem; max-height: 25vh; overflow-y: auto; }

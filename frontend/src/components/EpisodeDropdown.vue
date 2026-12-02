@@ -109,6 +109,9 @@ export default {
           case 'passages_valides':
             prefix = '🟢 ';  // Passages validés
             break;
+          case 'passages_en_cours':
+            prefix = '🔵 ';  // Passages corrigés, pas encore validés
+            break;
           case 'segments_dispo':
             prefix = '🟠 ';  // Passages à vérifier
             break;
