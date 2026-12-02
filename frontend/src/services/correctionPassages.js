@@ -15,7 +15,7 @@ import { passagesService } from './api.js';
 
 export const etat = reactive({
   ep: null, // { id, segments, passages, supprimes, livresSansPassage, valide, journal }
-  statuts: {}, // episode_id -> 'valide' | 'a_verifier'
+  statuts: {}, // episode_id -> 'valide' | 'en_cours' | 'a_verifier'
   choisi: null, // id du Passage mis en avant
   glisse: null, // livre « À placer » en cours de glisser
   retour: null, // livre placé à la main glissé vers « À placer »
@@ -37,7 +37,7 @@ function appliquer(data) {
   // un livre dont le Passage est supprimé se restaure : il n'est pas « À placer »
   ep.livresSansPassage = data.sans_passage.filter((l) => l.raison === 'non_repere');
   ep.valide = data.valide;
-  etat.statuts[ep.id] = data.valide ? 'valide' : 'a_verifier';
+  etat.statuts[ep.id] = data.statut || (data.valide ? 'valide' : 'a_verifier');
   // une couleur par Passage, gardée tant que la page reste sur l'émission
   for (const p of ep.passages) {
     if (!(p.id in ep.couleurs)) ep.couleurs[p.id] = Object.keys(ep.couleurs).length;
@@ -89,17 +89,28 @@ export const visibles = () => [...(etat.ep?.passages || [])].sort((a, b) => a.de
 
 export const estCourt = (p) => p.fin - p.debut < PASSAGE_COURT_S;
 
-// Trous : zones entre deux Passages voisins qu'aucun Passage ne couvre (repérage qui a
-// manqué un livre, ou Passage supprimé). Le début et la fin de l'émission n'en sont pas.
+/** Fin de l'émission : la fin de sa dernière phrase, comme pour le serveur. */
+export const finEmission = () => {
+  const sg = etat.ep?.segments || [];
+  return sg.length ? sg[sg.length - 1][1] : 0;
+};
+
+// Trous : zones qu'aucun Passage ne couvre (repérage qui a manqué un livre, Passage
+// supprimé ou remis à placer) : entre deux voisins, et aussi avant le premier et après le
+// dernier, pour qu'un livre s'y dépose toujours, même au début ou à la fin de l'émission.
 export const trous = () => {
   const v = visibles();
   const t = [];
+  // un trou long entre deux livres trahit un livre manquant ; au début et à la fin de
+  // l'émission (générique, courrier), il est normal
+  const ajouter = (id, debut, fin, bord = false) => {
+    if (fin - debut > 0.5) t.push({ id, debut, fin, long: !bord && fin - debut > TROU_LONG_S });
+  };
+  ajouter('trou-debut', 0, v.length ? v[0].debut : finEmission(), true);
   v.forEach((p, k) => {
-    if (k + 1 < v.length && v[k + 1].debut - p.fin > 0.5) {
-      const fin = v[k + 1].debut;
-      t.push({ id: `trou-${p.id}`, debut: p.fin, fin, long: fin - p.fin > TROU_LONG_S });
-    }
+    if (k + 1 < v.length) ajouter(`trou-${p.id}`, p.fin, v[k + 1].debut);
   });
+  if (v.length) ajouter('trou-fin', v[v.length - 1].fin, finEmission(), true);
   return t;
 };
 
@@ -199,6 +210,14 @@ export function remettre(p) {
   return corriger(() => passagesService.remettre(p.id), `« ${p.titre} » remis à placer`);
 }
 
+// Figer un Passage : ses deux bornes sont confirmées, plus rien ne les déplace (ni une
+// poignée, ni un 📍, ni un voisin corrigé) jusqu'à ce qu'on le défige.
+export function basculerFige(p) {
+  return p.fige
+    ? corriger(() => passagesService.defiger(p.id), `« ${p.titre} » défigé`)
+    : corriger(() => passagesService.figer(p.id), `🔒 « ${p.titre} » figé`);
+}
+
 export function basculerValidation() {
   const id = etat.ep.id;
   return etat.ep.valide
@@ -223,16 +242,23 @@ const CONTACT_S = 0.05;
 /**
  * Poignées de la frise :
  * - `frontiere` entre deux Passages qui se touchent : fin de gauche et début de droite ;
- * - `fin` / `debut` sur le bord d'un trou (ou au début et à la fin de l'émission) : la
- *   borne de ce Passage seulement.
+ * - `fin` / `debut` sur le bord d'un trou (ou au début et à la fin de l'émission), ou contre
+ *   un Passage figé : la borne de ce Passage seulement. Un Passage figé n'a aucune poignée.
  */
 export function poignees(liste, duree) {
+  return toutesLesPoignees(liste, duree)
+    .filter((h) => !h.gauche?.fige && !h.droite?.fige);
+}
+
+function toutesLesPoignees(liste, duree) {
   const resultat = [];
   liste.forEach((p, k) => {
     const prev = liste[k - 1];
     const next = liste[k + 1];
     if (!prev) resultat.push({ id: `d-${p.id}`, type: 'debut', t: p.debut, droite: p, min: 0, max: p.fin });
-    if (next && Math.abs(next.debut - p.fin) < CONTACT_S) {
+    // contre un Passage figé, pas de frontière partagée : la borne du voisin libre garde sa
+    // poignée, comme au bord d'un trou, et ne s'écarte que vers l'extérieur (un trou s'ouvre)
+    if (next && Math.abs(next.debut - p.fin) < CONTACT_S && !p.fige && !next.fige) {
       resultat.push({ id: `f-${p.id}`, type: 'frontiere', t: p.fin, gauche: p, droite: next, min: p.debut, max: next.fin });
     } else {
       resultat.push({ id: `fin-${p.id}`, type: 'fin', t: p.fin, gauche: p, min: p.debut, max: next ? next.debut : duree });
@@ -242,12 +268,20 @@ export function poignees(liste, duree) {
   return resultat;
 }
 
-/** Heures où la borne peut se poser : début d'une phrase, et pour une fin aussi sa fin. */
+/**
+ * Heures où la borne peut se poser : début d'une phrase, et pour une fin aussi sa fin.
+ * Au bord d'un trou, la borne va jusqu'au voisin (le trou se referme), jamais au-delà :
+ * un début jusqu'à la fin du précédent, une fin jusqu'au début du suivant. Une frontière
+ * ne va pas jusqu'au bout d'un des deux Passages, qui serait vidé.
+ */
 function heuresPossibles(h) {
   const sg = etat.ep.segments;
   const heures = h.type === 'fin' ? sg.flatMap((x) => [x[0], x[1]]) : sg.map((x) => x[0]);
+  const jusquAuMin = h.type === 'debut';
+  const jusquAuMax = h.type === 'fin';
   return [...new Set(heures)]
-    .filter((x) => x > h.min + CONTACT_S && x < h.max - CONTACT_S)
+    .filter((x) => (jusquAuMin ? x >= h.min - CONTACT_S : x > h.min + CONTACT_S))
+    .filter((x) => (jusquAuMax ? x <= h.max + CONTACT_S : x < h.max - CONTACT_S))
     .sort((a, b) => a - b);
 }
 
@@ -340,7 +374,7 @@ export async function validerPoignee() {
 }
 
 // --- Lecteur de page : un <audio> propre à la page, source fixée par la page ---
-export const lecteur = reactive({ t: 0, duree: 0, enLecture: false, arret: null });
+export const lecteur = reactive({ t: 0, duree: 0, enLecture: false, arret: null, passage: null });
 let audioEl = null;
 let ecouteurs = {};
 
@@ -353,7 +387,7 @@ export function debrancherAudio() {
   }
   audioEl = null;
   ecouteurs = {};
-  Object.assign(lecteur, { t: 0, duree: 0, enLecture: false, arret: null });
+  Object.assign(lecteur, { t: 0, duree: 0, enLecture: false, arret: null, passage: null });
 }
 
 export function brancherAudio(el) {
@@ -381,7 +415,26 @@ export function jouer(de, jusqua = null) {
   if (!audioEl) return;
   audioEl.currentTime = Math.max(0, de);
   lecteur.arret = jusqua;
+  lecteur.passage = null;
   audioEl.play();
+}
+
+/** Le Passage joué par son bouton ▶ est en cours de lecture (le bouton devient ⏸). */
+export const passageEnLecture = (p) => lecteur.enLecture && lecteur.passage === p.id;
+
+/**
+ * Bouton ▶/⏸ d'un Passage : en lecture, il met en pause ; en pause dans ce Passage, il
+ * reprend jusqu'à sa fin ; sinon il joue tout le Passage.
+ */
+export function basculerPassage(p) {
+  if (!audioEl) return;
+  if (passageEnLecture(p)) {
+    audioEl.pause();
+    return;
+  }
+  const reprise = lecteur.passage === p.id && lecteur.t > p.debut && lecteur.t < p.fin;
+  jouer(reprise ? lecteur.t : p.debut, p.fin);
+  lecteur.passage = p.id;
 }
 
 export function basculerLecture() {

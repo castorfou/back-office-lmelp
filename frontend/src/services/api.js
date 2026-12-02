@@ -758,6 +758,12 @@ export const passagesService = {
   async retirerValidation(episodeId) {
     return (await api.delete(`/episodes/${episodeId}/passages/validation`)).data;
   },
+  async figer(passageId) {
+    return (await api.post(`/passages/${passageId}/figer`)).data;
+  },
+  async defiger(passageId) {
+    return (await api.post(`/passages/${passageId}/defiger`)).data;
+  },
 };
 
 /**

@@ -39,6 +39,7 @@ vi.mock('../../src/services/api.js', () => ({
   passagesService: {
     getCorrectionEpisode: vi.fn(),
     getPassagesEpisode: vi.fn(),
+    valider: vi.fn(),
   },
 }));
 
@@ -242,5 +243,18 @@ describe('LivresAuteurs - écoute des Passages (Issue #427)', () => {
 
     expect(lignes()).toHaveLength(4);
     expect(wrapper.find('.la-rond').exists()).toBe(false);
+  });
+
+  it('valide les Passages depuis la section « Écouter l\'émission » (Issue #444)', async () => {
+    passagesService.valider.mockResolvedValue({ ...ETAT, segments: [], valide: true, statut: 'valide' });
+    await monter();
+
+    const bouton = wrapper.find('[data-test="ecouter-emission"] [data-test="valider"]');
+    expect(bouton.text()).toContain('Valider les Passages');
+    await bouton.trigger('click');
+    await flushPromises();
+
+    expect(passagesService.valider).toHaveBeenCalledWith(EPISODE_OID);
+    expect(wrapper.find('[data-test="ecouter-emission"] [data-test="valider"]').text()).toContain('Passages validés');
   });
 });

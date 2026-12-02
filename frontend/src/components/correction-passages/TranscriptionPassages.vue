@@ -12,7 +12,7 @@
       <div v-for="l in livresSansPassage" :key="l.titre" class="puce" draggable="true"
         :title="`Glisser « ${l.titre} » sur un trou de la frise`"
         @dragstart="glisser(l, $event)" @dragend="finGlisser">
-        <span class="poignee">⠿</span> {{ l.titre }} <small>{{ l.auteur }}</small>
+        <span class="poignee">⠿</span> <small v-if="l.auteur" class="auteur">{{ l.auteur }}</small> {{ l.titre }}
       </div>
       <div v-if="!livresSansPassage.length && !retour" class="tous-places">
         ✓ Tous les livres sont placés
@@ -24,37 +24,44 @@
   <div class="vc">
     <aside ref="cartes">
       <div v-for="p in liste" :key="p.id" :data-carte="p.id"
-        :class="['carte', p.origine, { arme: arme && arme.id === p.id, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
+        :class="['carte', p.origine, { fige: p.fige, arme: arme && arme.id === p.id, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
         :style="{ borderLeftColor: couleur(p), '--c': couleur(p) }" @click="selectionner(p)">
         <!-- Variante B : icônes seules, infobulles -->
         <div class="entete-carte">
+          <span v-if="p.auteur" class="auteur" :title="p.auteur">{{ p.auteur }}</span>
           <span :class="['t', { 'a-valider': !p.livre_id }]" @click.stop="cibler(p)"
             :title="p.livre_id ? 'Amener le texte au début de ce Passage' : 'Titre du résumé, livre à valider · amener le texte au début de ce Passage'">{{ p.titre }}</span>
           <small v-if="!p.livre_id" class="a-valider-tag">à valider</small>
           <router-link v-else :to="`/livre/${p.livre_id}`" class="lien-livre" title="Fiche du livre" @click.stop>↗</router-link>
           <span v-if="estCourt(p)" class="court" title="Passage de moins de 30 s : borne à vérifier">⚠️</span>
           <span class="duree">{{ fmt(p.fin - p.debut) }}</span>
+          <button :class="['ico', 'figer', { actif: p.fige }]"
+            :title="p.fige ? 'Défiger : ses bornes redeviennent corrigeables' : 'Figer : ses deux bornes sont bonnes, plus rien ne les déplace (ni poignée, ni 📍, ni un voisin corrigé)'"
+            @click="basculerFige(p)">{{ p.fige ? '🔒' : '🔓' }}</button>
           <span :class="['badge', p.origine]">{{ p.origine === 'auto' ? 'repéré auto' : 'corrigé' }}</span>
         </div>
         <div class="bornes">
           <span class="borne" title="Début du Passage">⇤ {{ fmt(p.debut) }}</span>
           <button class="ico" :title="`Écouter le début (${fmt(p.debut)} → ${fmt(p.debut + ECOUTE_S)})`"
             @click="ecouter(p, p.debut, p.debut + ECOUTE_S)">🎧</button>
-          <button :class="['ico', { arme: estArme(p, 'debut') }]" title="Placer le début : puis cliquer le Segment dans le texte"
+          <button v-if="!p.fige" :class="['ico', { arme: estArme(p, 'debut') }]" title="Placer le début : puis cliquer le Segment dans le texte"
             @click="armer(p, 'debut')">📍</button>
           <span class="sep"></span>
           <span class="borne" title="Fin du Passage">⇥ {{ fmt(p.fin) }}</span>
           <button class="ico" :title="`Écouter la fin (${fmt(p.fin - ECOUTE_S)} → ${fmt(p.fin)})`"
             @click="ecouter(p, p.fin - ECOUTE_S, p.fin)">🎧</button>
-          <button :class="['ico', { arme: estArme(p, 'fin') }]" title="Placer la fin : puis cliquer le Segment dans le texte"
+          <button v-if="!p.fige" :class="['ico', { arme: estArme(p, 'fin') }]" title="Placer la fin : puis cliquer le Segment dans le texte"
             @click="armer(p, 'fin')">📍</button>
           <span class="sep"></span>
-          <button class="ico" :title="`Écouter tout le Passage (${fmt(p.debut)} → ${fmt(p.fin)})`"
-            @click="ecouter(p, p.debut, p.fin)">▶</button>
-          <button class="ico" title="Remettre à placer : retirer ce Passage pour le déposer ailleurs (par exemple s'il n'est pas dans l'ordre de l'émission)"
-            @click="remettre(p)">↩</button>
-          <button class="ico danger" title="Supprimer ce Passage (ce n'est pas un Passage)"
-            @click="confirmerSuppression(p)">🗑</button>
+          <button class="ico lire" data-test="lire-passage"
+            :title="passageEnLecture(p) ? 'Pause' : `Écouter tout le Passage (${fmt(p.debut)} → ${fmt(p.fin)})`"
+            @click="lirePassage(p)">{{ passageEnLecture(p) ? '⏸' : '▶' }}</button>
+          <template v-if="!p.fige">
+            <button class="ico" title="Remettre à placer : retirer ce Passage pour le déposer ailleurs (par exemple s'il n'est pas dans l'ordre de l'émission)"
+              @click="remettre(p)">⤴</button>
+            <button class="ico retirer" title="Supprimer ce Passage (ce n'est pas un Passage)"
+              @click="confirmerSuppression(p)">✕</button>
+          </template>
         </div>
       </div>
       <div class="manque" v-for="p in supprimes" :key="p.id" :data-supprime="p.id">🗑 {{ p.titre }} <button class="btn btn-secondary btn-sm" @click="restaurer(p.id)">Restaurer</button></div>
@@ -154,6 +161,8 @@ export default {
     jouer: s.jouer,
     restaurer: s.restaurer,
     remettre: s.remettre,
+    basculerFige: s.basculerFige,
+    passageEnLecture: s.passageEnLecture,
     debutsA(i) { return this.liste.filter((p) => this.idx[p.id]?.d === i); },
     finsA(i) { return this.liste.filter((p) => this.idx[p.id]?.f === i); },
     bandes(sg, i) {
@@ -250,8 +259,8 @@ export default {
     },
     // Boutons de lecture d'une carte : le texte part du haut, au bandeau du livre si la
     // lecture commence à son début, sinon au Segment où elle commence.
-    ecouter(p, de, jusqua) {
-      s.jouer(de, jusqua);
+    ecouter(p, de, jusqua, jouer = true) {
+      if (jouer) s.jouer(de, jusqua);
       this.$nextTick(() => {
         const t = this.$refs.texte;
         let el = de === p.debut ? t?.querySelector(`[data-borne="debut-${p.id}"]`) : null;
@@ -261,6 +270,14 @@ export default {
         }
         this.defiler(t, el, 8);
       });
+    },
+    // ▶/⏸ d'une carte : joue tout le Passage, ou le met en pause s'il est en lecture
+    lirePassage(p) {
+      const enPause = s.lecteur.passage === p.id && s.lecteur.t > p.debut && s.lecteur.t < p.fin;
+      const depuisLeDebut = !s.passageEnLecture(p) && !enPause;
+      s.basculerPassage(p);
+      // le texte part du bandeau du livre (une reprise le laisse où il est)
+      if (depuisLeDebut) this.ecouter(p, p.debut, p.fin, false);
     },
     aller(t) {
       const i = this.segments.findIndex((sg) => sg[1] > t);
@@ -274,7 +291,7 @@ export default {
 /* 4/5 édition, 1/5 aperçu */
 .edition { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }
 .vc { flex: 4; display: flex; gap: 1rem; min-height: 0; }
-.haut { flex: 1; min-height: 70px; display: flex; gap: .6rem; }
+.haut { flex: 1; min-height: 110px; display: flex; gap: .6rem; }
 .apercu { flex: 1; min-width: 0; }
 .a-placer { width: 300px; flex: none; overflow-y: auto; transition: width .15s; }
 .a-placer.vide { width: 210px; }
@@ -299,7 +316,12 @@ aside { width: 345px; flex: none; overflow-y: auto; }
   line-height: 1.2; cursor: pointer; transition: background .15s, border-color .15s; }
 .ico:hover { background: #e9ecef; border-color: #adb5bd; }
 .ico.arme { background: #007bff; border-color: #007bff; }
-.ico.danger { margin-left: auto; border-color: #f1b0b7; } .ico.danger:hover { background: #fdecea; border-color: #dc3545; }
+.ico.retirer { margin-left: auto; color: #888; } .ico.retirer:hover { color: #b02a37; background: #fdecea; border-color: #dc3545; }
+.ico.figer { opacity: .6; } .ico.figer:hover, .ico.figer.actif { opacity: 1; }
+.ico.figer { padding: 0 .2rem; font-size: .75rem; } .ico.figer.actif { background: #e8f5e9; border-color: #66bb6a; }
+.carte.fige { box-shadow: inset 0 0 0 1px #66bb6a; }
+.entete-carte .auteur { font-size: .74rem; color: #777; font-weight: normal; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 40%; flex: none; }
 .act { display: flex; gap: .25rem; margin-top: .25rem; } .manque .btn { margin-left: .3rem; }
 /* Boutons : .btn/.btn-primary globaux (style.css), variantes reprises de BabelioControl.vue */
 .btn-secondary { background: #6c757d; color: white; }
