@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 import mongomock
 import pytest
+from bson import ObjectId
 from fastapi.testclient import TestClient
 
 
@@ -522,3 +523,250 @@ def test_les_corrections_survivent_a_un_recalcul(client, episode, trou):
 
     # les Passages automatiques sont refaits (nouveaux id), les corrections restent
     assert sans_id(lire(client, episode)["passages"]) == avant
+
+
+# ------------------------------------------------ Issue #444 : imperfections UX
+
+
+def lier_au_livre(
+    db: Any, episode: str, titre_resume: str, titre: str, auteur: str
+) -> str:
+    """Un livre validé dont le titre en base diffère de celui du résumé
+    (« Le temps de l'amour » devenu « Le temps, le temps » grâce à Babelio)."""
+    auteur_id = db.auteurs.insert_one({"nom": auteur}).inserted_id
+    livre_id = db.livres.insert_one(
+        {"titre": titre, "auteur_id": auteur_id, "episodes": [episode]}
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "titre": titre_resume,
+            "book_id": livre_id,
+            "status": "mongo",
+        }
+    )
+    return str(livre_id)
+
+
+def test_un_passage_lie_a_un_livre_porte_son_titre_et_son_auteur_en_base(
+    client, db, episode
+):
+    livre_id = lier_au_livre(
+        db, episode, "Le Fondateur", "Le temps, le temps", "Martin Suter"
+    )
+
+    [lie] = [p for p in lire(client, episode)["passages"] if p["livre_id"] == livre_id]
+
+    assert lie["titre"] == "Le temps, le temps"
+    assert lie["auteur"] == "Martin Suter"
+    assert lie["titre_resume"] == "Le Fondateur"
+    # en base, le Passage garde le titre du résumé, qui l'identifie
+    assert db.passages.find_one({"_id": ObjectId(lie["id"])})["titre"] == "Le Fondateur"
+
+
+def test_un_livre_a_placer_lie_se_depose_sous_son_titre_en_base(
+    client, db, episode, trou
+):
+    livre_id = lier_au_livre(
+        db, episode, "Vivre après", "Vivre après la guerre", "Marie Dupont"
+    )
+    [a_placer] = [
+        s for s in lire(client, episode)["sans_passage"] if s["livre_id"] == livre_id
+    ]
+    assert a_placer["titre"] == "Vivre après la guerre"
+    assert a_placer["titre_resume"] == "Vivre après"
+
+    response = client.post(
+        f"/api/episodes/{episode}/passages",
+        json={"titre": "Vivre après la guerre", **trou},
+    )
+
+    assert response.status_code == 200
+    assert passage(client, episode, "Vivre après la guerre")["place_main"] is True
+    assert db.passages.find_one({"livre_oid": livre_id})["titre"] == "Vivre après"
+
+
+def test_une_emission_corrigee_non_validee_est_en_cours(client, episode):
+    assert lire(client, episode)["statut"] == "a_verifier"
+    fondateur = passage(client, episode, "Le Fondateur")
+
+    data = client.patch(
+        f"/api/passages/{fondateur['id']}/debut",
+        json={"debut_ms": phrase_apres(fondateur["debut_ms"])},
+    ).json()
+
+    assert data["statut"] == "en_cours"
+    assert client.get("/api/passages/statuts").json()[episode] == "en_cours"
+    client.post(f"/api/episodes/{episode}/passages/validation")
+    assert client.get("/api/passages/statuts").json()[episode] == "valide"
+    assert lire(client, episode)["statut"] == "valide"
+
+
+def ordre(client: TestClient, episode: str) -> list[dict[str, Any]]:
+    return sorted(lire(client, episode)["passages"], key=lambda p: p["debut_ms"])
+
+
+def fin_de_l_emission(client: TestClient, episode: str) -> int:
+    segments = client.get(f"/api/episodes/{episode}/passages").json()["segments"]
+    return int(segments[-1][1])
+
+
+def test_le_dernier_livre_remis_a_placer_laisse_un_trou_jusqu_a_la_fin(client, episode):
+    *_, avant_dernier, dernier = ordre(client, episode)
+    client.post(f"/api/passages/{dernier['id']}/remettre")
+    fin = fin_de_l_emission(client, episode)
+
+    response = client.post(
+        f"/api/episodes/{episode}/passages",
+        json={
+            "titre": dernier["titre"],
+            "debut_ms": avant_dernier["fin_ms"],
+            "fin_ms": fin,
+        },
+    )
+
+    assert response.status_code == 200
+    depose = passage(client, episode, dernier["titre"])
+    assert (depose["debut_ms"], depose["fin_ms"]) == (avant_dernier["fin_ms"], fin)
+
+
+def test_le_premier_livre_remis_a_placer_laisse_un_trou_depuis_le_debut(
+    client, episode
+):
+    premier, second, *_ = ordre(client, episode)
+    client.post(f"/api/passages/{premier['id']}/remettre")
+
+    response = client.post(
+        f"/api/episodes/{episode}/passages",
+        json={"titre": premier["titre"], "debut_ms": 0, "fin_ms": second["debut_ms"]},
+    )
+
+    assert response.status_code == 200
+    assert passage(client, episode, premier["titre"])["debut_ms"] == 0
+
+
+def test_un_livre_place_en_fin_d_emission_reprend_tout_jusqu_a_la_fin(client, episode):
+    *_, avant_dernier, dernier = ordre(client, episode)
+    client.post(f"/api/passages/{dernier['id']}/remettre")
+    fin = fin_de_l_emission(client, episode)
+    client.post(
+        f"/api/episodes/{episode}/passages",
+        json={
+            "titre": dernier["titre"],
+            "debut_ms": avant_dernier["fin_ms"],
+            "fin_ms": fin,
+        },
+    )
+    place = passage(client, episode, dernier["titre"])
+    client.patch(f"/api/passages/{place['id']}/occuper", json={"mode": "tete"})
+
+    client.patch(f"/api/passages/{place['id']}/occuper", json={"mode": "tout"})
+
+    place = passage(client, episode, dernier["titre"])
+    assert (place["debut_ms"], place["fin_ms"]) == (avant_dernier["fin_ms"], fin)
+
+
+def test_figer_un_passage_le_protege_sans_retirer_la_validation(client, episode):
+    client.post(f"/api/episodes/{episode}/passages/validation")
+    fondateur = passage(client, episode, "Le Fondateur")
+    assert fondateur["fige"] is False
+
+    data = client.post(f"/api/passages/{fondateur['id']}/figer").json()
+
+    assert data["valide"] is True
+    fondateur = passage(client, episode, "Le Fondateur")
+    assert fondateur["fige"] is True
+    assert fondateur["origine"] == "corrige"  # un recalcul ne le refait plus
+
+    client.post(f"/api/passages/{fondateur['id']}/defiger")
+    assert passage(client, episode, "Le Fondateur")["fige"] is False
+
+
+def test_un_voisin_fige_ne_suit_pas_un_trou_s_ouvre(client, episode):
+    fondateur = passage(client, episode, "Le Fondateur")
+    paradisi = passage(client, episode, "Paradisi Gloria")
+    assert fondateur["fin_ms"] == paradisi["debut_ms"]  # ils se touchent
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+
+    response = client.patch(
+        f"/api/passages/{paradisi['id']}/debut",
+        json={"debut_ms": phrase_apres(paradisi["debut_ms"], 2)},
+    )
+
+    assert response.status_code == 200
+    assert passage(client, episode, "Le Fondateur")["fin_ms"] == fondateur["fin_ms"]
+
+
+def test_une_borne_qui_chevaucherait_un_voisin_fige_est_refusee(client, episode):
+    fondateur = passage(client, episode, "Le Fondateur")
+    paradisi = passage(client, episode, "Paradisi Gloria")
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+
+    response = client.patch(
+        f"/api/passages/{paradisi['id']}/debut",
+        json={"debut_ms": phrase_avant(paradisi["debut_ms"], 2)},
+    )
+
+    assert response.status_code == 422
+    assert "figé" in response.json()["detail"]
+    assert passage(client, episode, "Le Fondateur")["fin_ms"] == fondateur["fin_ms"]
+
+
+@pytest.mark.parametrize("action", ["debut", "fin", "supprimer", "remettre"])
+def test_un_passage_fige_ne_se_corrige_pas(client, episode, action):
+    fondateur = passage(client, episode, "Le Fondateur")
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+
+    if action == "debut":
+        response = client.patch(
+            f"/api/passages/{fondateur['id']}/debut",
+            json={"debut_ms": phrase_apres(fondateur["debut_ms"])},
+        )
+    elif action == "fin":
+        response = client.patch(
+            f"/api/passages/{fondateur['id']}/fin",
+            json={"fin_ms": phrase_avant(fondateur["fin_ms"])},
+        )
+    else:
+        response = client.post(f"/api/passages/{fondateur['id']}/{action}")
+
+    assert response.status_code == 422
+    assert passage(client, episode, "Le Fondateur")["fige"] is True
+
+
+def test_restaurer_s_arrete_a_la_borne_d_un_voisin_fige(client, db, episode):
+    paradisi = passage(client, episode, "Paradisi Gloria")
+    client.post(f"/api/passages/{paradisi['id']}/supprimer")
+    fondateur = passage(client, episode, "Le Fondateur")
+    deborde = phrase_apres(paradisi["debut_ms"], 2)
+    db.passages.update_one(
+        {"titre": "Le Fondateur"}, {"$set": {"fin_ms": deborde, "fige": True}}
+    )
+
+    response = client.post(f"/api/passages/{paradisi['id']}/restaurer")
+
+    assert response.status_code == 200
+    assert passage(client, episode, "Le Fondateur")["fin_ms"] == deborde
+    assert passage(client, episode, "Paradisi Gloria")["debut_ms"] == deborde
+    assert fondateur["debut_ms"] == passage(client, episode, "Le Fondateur")["debut_ms"]
+
+
+def test_un_trou_ouvert_contre_un_passage_fige_se_referme(client, episode):
+    fondateur = passage(client, episode, "Le Fondateur")
+    paradisi = passage(client, episode, "Paradisi Gloria")
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+    client.patch(
+        f"/api/passages/{paradisi['id']}/debut",
+        json={"debut_ms": phrase_apres(paradisi["debut_ms"], 2)},
+    )
+
+    response = client.patch(
+        f"/api/passages/{paradisi['id']}/debut",
+        json={"debut_ms": fondateur["fin_ms"]},
+    )
+
+    assert response.status_code == 200
+    assert (
+        passage(client, episode, "Paradisi Gloria")["debut_ms"] == fondateur["fin_ms"]
+    )
+    assert passage(client, episode, "Le Fondateur")["fin_ms"] == fondateur["fin_ms"]

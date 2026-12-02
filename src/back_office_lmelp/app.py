@@ -4180,6 +4180,18 @@ def remettre_a_placer(passage_id: str) -> dict[str, Any]:
     return _corriger_passage(lambda: correction_passages.remettre(passage_id))
 
 
+@app.post("/api/passages/{passage_id}/figer")
+def figer_passage(passage_id: str) -> dict[str, Any]:
+    """Fige les deux bornes d'un Passage : plus rien ne les déplace."""
+    return _corriger_passage(lambda: correction_passages.figer(passage_id))
+
+
+@app.post("/api/passages/{passage_id}/defiger")
+def defiger_passage(passage_id: str) -> dict[str, Any]:
+    """Rend un Passage figé de nouveau corrigeable."""
+    return _corriger_passage(lambda: correction_passages.defiger(passage_id))
+
+
 @app.get("/api/livres/{livre_id}/passages")
 def get_passages_livre(livre_id: str) -> dict[str, Any]:
     """Les Passages d'un livre dans ses émissions, et les émissions où il n'en
