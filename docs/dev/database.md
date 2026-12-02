@@ -175,11 +175,17 @@ partir des Segments et du résumé (`avis_critiques.summary`), et recalculés pa
 | `origine` | String | `"auto"` (repéré) ou `"corrige"` (borné à la main) |
 | `supprime` | Boolean | Passage retiré à la main, conservé pour qu'un recalcul ne le recrée pas |
 | `place_main` | Boolean | Livre sans Passage déposé à la main sur un trou |
+| `fige` | Boolean | Bornes confirmées à la main : plus rien ne les déplace (ni correction directe, ni voisin corrigé) ; figer passe aussi le Passage en `corrige` |
 | `a_placer` | Boolean | Passage repéré retiré pour être redéposé ailleurs (« remettre à placer ») : gardé avec `supprime: true`, donc ni recalculé ni exporté, et son livre est listé « à placer » (raison `non_repere`) ; le dépôt du livre remplace ce document |
 
 La section (débattu ou coup de cœur) et l'auteur ne sont pas stockés : ils se lisent dans
 le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corrige` ou
 `supprime` ; un Passage `auto` voisin s'arrête aux bornes d'un Passage corrigé.
+
+À la lecture (`GET /api/episodes/{id}/passages`), un Passage ou un livre sans Passage lié à
+un livre en base porte le titre de `livres` et le nom de `auteurs` (`titre`, `auteur`), et
+le titre du résumé dans `titre_resume`. Un dépôt reconnaît le livre par l'un ou l'autre et
+stocke le titre du résumé.
 
 Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la
 validation : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
@@ -198,18 +204,26 @@ Passages voisins partagent une frontière. Déplacer le début d'un Passage dép
 précédent s'ils se touchaient ou s'ils se chevaucheraient ; un trou entre eux reste un trou
 (symétriquement pour la fin). Un début se pose au début d'un Segment, une fin au début ou à
 la fin d'un Segment ; une borne ailleurs, ou qui casserait l'ordre des Passages, est refusée,
-et un Passage supprimé ne se déplace pas. Un livre sans Passage se dépose dans un trou entre
-deux Passages : il va jusqu'à la fin du trou et commence au début du trou ou au début d'une
+et un Passage supprimé ne se déplace pas. Un livre sans Passage se dépose dans un trou : entre
+deux Passages, avant le premier (depuis 0) ou après le dernier (jusqu'à la fin du dernier
+Segment). Il va jusqu'à la fin du trou et commence au début du trou ou au début d'une
 phrase du trou. Un livre déposé à la main peut occuper tout l'espace libre autour de lui,
 ou seulement sa première ou sa dernière partie (coupure à la phrase la plus proche du
-milieu). Supprimer un Passage, le restaurer
+milieu) ; sans voisin, cet espace va jusqu'au début ou à la fin de l'émission. Un Passage
+figé (`fige`) refuse toute correction (bornes, suppression, remise à placer, occupation) ;
+un voisin figé ne suit jamais une frontière : un trou s'ouvre, et une borne qui le
+chevaucherait est refusée. Restaurer un Passage qui chevauche un Passage figé arrête le
+Passage restauré à la borne du figé. `POST /api/passages/{id}/figer` et `/defiger` ne
+retirent pas la validation. Supprimer un Passage, le restaurer
 (son voisin rogné passe alors en `corrige`) ou toute autre correction passe les Passages
 touchés en `corrige` et retire la validation de l'émission ; elle ne relance pas le
 repérage.
 
 **Validation** : `episodes.passages_valides_le` (Date) marque une émission dont les Passages
-ont été vérifiés (pastille 🟢). Une émission avec Segments sans ce champ est à vérifier (🟠),
-une émission sans Segments est 🔴.
+ont été vérifiés (pastille 🟢). Une émission avec Segments sans ce champ est en cours (🔵)
+si un de ses Passages est `corrige` ou supprimé, à vérifier (🟠) sinon ; une émission sans
+Segments est 🔴. `GET /api/passages/statuts` rend `valide`, `en_cours` ou `a_verifier`, et
+`GET /api/episodes/{id}/passages` le champ `statut`.
 
 ### Collection `signalements`
 

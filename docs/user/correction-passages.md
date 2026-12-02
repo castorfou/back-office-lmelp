@@ -13,23 +13,32 @@ Le sélecteur liste toutes les émissions, avec une pastille :
 | Pastille | Signification |
 |---|---|
 | 🟢 | Passages validés |
-| 🟠 | Passages à vérifier |
+| 🔵 | En cours : au moins une correction, pas encore validée |
+| 🟠 | Passages à vérifier, aucune correction |
 | 🔴 | Pas de Segments horodatés : rien à corriger tant que l'émission n'est pas retranscrite |
 
-Les boutons **Précédent** et **Suivant** passent d'une émission à l'autre. La page s'ouvre sur
-la première émission qui a des Segments.
+**Précédent** passe à l'émission plus ancienne, **Suivant** à la plus récente. La page s'ouvre
+sur la première émission qui a des Segments.
 
 ## Lire la page
 
 - **Lecteur** : lecture/pause, sauts de −60, −30, −10, +10, +30 et +60 s, position dans
   l'émission. Ouvrir la page arrête le lecteur fixé en bas des autres pages.
 - **Frise** (en haut) : les Passages de l'émission, dans l'ordre. Un clic sur un Passage amène
-  le texte à son début. Les **trous** (hachurés) sont des zones qu'aucun Passage ne couvre ; le
-  bouton ▶ d'un trou l'écoute. Un trou de plus de 2 min est encadré en orange : un livre manque
-  probablement.
-- **Cartes** (à gauche) : une par Passage, avec son titre, sa durée, son origine (« repéré
-  auto » ou « corrigé »), son début ⇤ et sa fin ⇥.
-  - 🎧 écoute les 15 premières ou dernières secondes, ▶ écoute tout le Passage ;
+  le texte à son début. Les **trous** (hachurés) sont des zones qu'aucun Passage ne couvre,
+  y compris avant le premier Passage et après le dernier ; le bouton ▶ d'un trou l'écoute. Un
+  trou de plus de 2 min entre deux livres est encadré en orange : un livre manque
+  probablement (le générique et la fin de l'émission ne sont jamais signalés).
+- **Fenêtre de la frise** : **Émission** montre toute l'émission ; **20 min**, **10 min** et
+  **5 min** agrandissent la frise, qui défile alors horizontalement. Un Passage court devient
+  assez large pour être saisi et glissé. La frise zoomée se centre sur le Passage choisi et
+  suit la lecture.
+- **Cartes** (à gauche) : une par Passage, avec l'auteur (en petit) devant le titre, sa durée,
+  son origine (« repéré auto » ou « corrigé »), son début ⇤ et sa fin ⇥. Pour un livre
+  validé, le titre et l'auteur sont ceux de la base, même si le résumé citait un autre titre.
+  - 🎧 écoute les 15 premières ou dernières secondes ; ▶ écoute tout le Passage et devient
+    ⏸ pendant la lecture (un clic met en pause, un nouveau clic reprend où elle s'était
+    arrêtée) ;
   - ⚠️ signale un Passage de moins de 30 s ;
   - ↗ ouvre la fiche du livre ; un titre en italique marqué « à valider » est le titre du
     résumé d'un livre pas encore validé, sans fiche.
@@ -55,7 +64,8 @@ se touchent (noire) et chaque bord de trou, ainsi que le début et la fin de l'�
   pour un réglage fin.
 - **Entrée**, ou un clic ailleurs, enregistre ; **Échap** remet la borne où elle était.
 - Une poignée de frontière déplace à la fois la fin du Passage de gauche et le début de celui de
-  droite ; une poignée de bord de trou ne déplace que sa borne.
+  droite ; une poignée de bord de trou ne déplace que sa borne, et peut aller jusqu'au Passage
+  voisin pour refermer le trou.
 
 **Avec 📍** : cliquer 📍 à côté du début ou de la fin d'une carte, puis cliquer le Segment où le livre
 commence ou finit. La borne prend l'heure exacte du Segment (son début pour un début de
@@ -64,9 +74,19 @@ Passage, sa fin pour une fin).
 Deux Passages qui se touchent partagent leur frontière : déplacer le début d'un Passage
 déplace la fin du précédent, et inversement. Un trou entre deux Passages reste un trou.
 
+### Figer un Passage
+
+Quand les deux bornes d'un Passage sont bonnes, 🔓 (en-tête de sa carte) le **fige** : 🔒.
+Plus rien ne déplace ses bornes : il n'a plus de poignée, ni 📍, ni ⤴, ni ✕, et son bloc ne se
+glisse plus. Corriger un voisin ne le fait pas bouger : si les deux se touchaient, la
+poignée du voisin ne déplace que la borne du voisin et ouvre un trou ; une borne qui
+chevaucherait le Passage figé est refusée. Un clic sur 🔒 le défige.
+
+Figer passe le Passage en « corrigé » mais ne retire pas la validation de l'émission.
+
 ### Supprimer et restaurer
 
-🗑 supprime un Passage qui n'en est pas un, après confirmation. La suppression est conservée :
+✕ supprime un Passage qui n'en est pas un, après confirmation. La suppression est conservée :
 un nouveau repérage ne le recrée pas. Le Passage apparaît sous les cartes avec un bouton
 **Restaurer**.
 
@@ -77,7 +97,7 @@ faire passer un Passage avant ou après son voisin. Si un Passage n'est pas à s
 l'ordre de l'émission, il faut d'abord le **remettre à placer**, puis le redéposer au bon
 endroit, et seulement ensuite ajuster les bornes :
 
-- bouton **↩** de sa carte, ou glisser son bloc de la frise vers la liste « À placer » ;
+- bouton **⤴** de sa carte, ou glisser son bloc de la frise vers la liste « À placer » ;
 - le Passage est retiré : un trou s'ouvre à sa place et son livre rejoint « À placer » ;
   un nouveau repérage automatique ne le recrée pas ;
 - pour ouvrir un trou au bon endroit, déplacer la borne d'un voisin qui ne touche pas un
@@ -89,7 +109,8 @@ endroit, et seulement ensuite ajuster les bornes :
 La liste **À placer** reprend les livres du résumé que le repérage n'a pas trouvés. Glisser un
 livre :
 
-- sur un trou de la frise : il prend tout le trou ;
+- sur un trou de la frise : il prend tout le trou (y compris le trou avant le premier livre
+  ou après le dernier, qui va jusqu'au bout de l'émission) ;
 - sur une phrase d'un trou dans la transcription : il commence à cette phrase et va jusqu'à
   la fin du trou.
 
@@ -104,4 +125,5 @@ livre.
 ## Valider
 
 **✅ Valider les Passages** marque l'émission comme vérifiée (🟢). Un second clic retire la
-validation. Toute correction ultérieure la retire aussi.
+validation. Toute correction ultérieure la retire aussi (🔵). Le même bouton figure dans la
+section « Écouter l'émission » de la page Livres et Auteurs.

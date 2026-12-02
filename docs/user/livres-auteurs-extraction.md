@@ -92,8 +92,8 @@ de l'audio où les critiques en parlent (voir [Correction des passages](correcti
 - Un rond **○** signale un livre sans Passage : un clic met en évidence la liste « À placer ».
 - La section **Écouter l'émission**, sous le tableau, reprend la page « Correction des
   passages » : lecteur, frise, cartes et transcription complète. Le ▶ d'une ligne y amène, sur
-  le Passage du livre. On y corrige les bornes et on y place un livre manquant sans quitter
-  la page.
+  le Passage du livre. On y corrige les bornes, on y place un livre manquant et on y valide
+  les Passages de l'émission (**✅ Valider les Passages**) sans quitter la page.
 
 Un livre validé garde son Passage et ses corrections : rien n'est recalculé.
 
