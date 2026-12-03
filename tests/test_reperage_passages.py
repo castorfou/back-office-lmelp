@@ -192,15 +192,40 @@ def test_un_nom_d_auteur_court_ou_second_d_un_duo_compte_comme_mention():
 
 def test_une_remarque_du_llm_entre_parentheses_n_est_pas_un_coup_de_coeur():
     resume = (
+        "## 1. LIVRES DISCUTÉS AU PROGRAMME\n\n"
+        "| Auteur | Titre | Éditeur | Avis |\n|---|---|---|---|\n"
+        "| Luz | Un diamant dans les gravats | Stock | … |\n\n"
         "## 2. COUPS DE CŒUR DES CRITIQUES\n\n"
         "| Auteur | Titre | Éditeur | Critique | Note |\n|---|---|---|---|---|\n"
         "| Luz | Un diamant dans les gravats | Stock | (Déjà dans le programme principal) | |\n"
         "| Franck Maubert | Sur la route du retour | Arléa | Cécile Ducommun | 9 |\n"
     )
 
-    titres = [livre.titre for livre in livres_du_resume(resume)]
+    livres = livres_du_resume(resume)
 
-    assert titres == ["Sur la route du retour"]
+    assert [(livre.section, livre.titre) for livre in livres] == [
+        (Section.DEBATTU, "Un diamant dans les gravats"),
+        (Section.COUP_DE_COEUR, "Sur la route du retour"),
+    ]
+
+
+def test_un_coup_de_coeur_au_critique_non_nomme_reste_un_livre():
+    # Émission du 06/09/2026 : le coup de cœur de l'animateur, que le LLM n'a pas
+    # su nommer, est un vrai livre (« Les Dissidents » manquait aux Passages).
+    resume = (
+        "## 2. COUPS DE CŒUR DES CRITIQUES\n\n"
+        "| Auteur | Titre | Éditeur | Critique | Note |\n|---|---|---|---|---|\n"
+        "| Derf Backderf | Les Dissidents | Ça et là | (Animateur, nom non précisé) | 8 |\n"
+        "| Pénélope Bagieu | Incendie canadaire à la rescousse | Gallimard Jeunesse "
+        "| Anna Sigalevitch | 8 |\n"
+    )
+
+    livres = livres_du_resume(resume)
+
+    assert [(livre.titre, livre.critique) for livre in livres] == [
+        ("Les Dissidents", ""),
+        ("Incendie canadaire à la rescousse", "Anna Sigalevitch"),
+    ]
 
 
 def test_le_dernier_passage_finit_a_10_s_de_l_ecoute():

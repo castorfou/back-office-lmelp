@@ -83,10 +83,12 @@ def livres_du_resume(
     """Livres débattus (section 1) et coups de cœur (section 2) du résumé.
 
     Les titres écartés (`avis_critiques.livres_ecartes`) ne sont pas des
-    livres. Une cellule Critique entre parenthèses (« (Déjà dans le programme
-    principal…) ») est une remarque du LLM, pas un coup de cœur.
+    livres. Une cellule Critique entre parenthèses est une remarque du LLM, pas
+    un critique : la ligne est sautée si son titre est déjà un livre du résumé
+    (« (Déjà dans le programme principal…) »), sinon le livre est gardé sans
+    critique (« (Animateur, nom non précisé) »).
     """
-    livres = []
+    livres: list[LivreDuResume] = []
     section: Section | None = None
     for ligne in resume.splitlines():
         if ligne.startswith("## 1."):
@@ -104,7 +106,10 @@ def livres_du_resume(
             if section == Section.COUP_DE_COEUR and len(cellules) > 3:
                 critique = cellules[3]
                 if critique.startswith("("):
-                    continue
+                    deja = normalize_for_matching(titre)
+                    if any(normalize_for_matching(lv.titre) == deja for lv in livres):
+                        continue
+                    critique = ""
             if titre and not is_titre_ecarte(titre, livres_ecartes):
                 livres.append(LivreDuResume(section, titre, auteur, editeur, critique))
     return livres
