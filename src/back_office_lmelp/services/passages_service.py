@@ -612,6 +612,13 @@ class CorrectionPassages:
         if not cle.startswith("titre:"):
             signalements_service.clore_pour_correction(episode_oid, cle)
 
+    @staticmethod
+    def _clore_signalements_de_l_emission(episode_oid: str) -> None:
+        """La validation de l'émission clôt tous ses signalements ouverts."""
+        from .signalements_service import signalements_service
+
+        signalements_service.clore_pour_validation(episode_oid)
+
     def _corriger(self, passage: dict[str, Any], **bornes: int) -> None:
         self._collection("passages").update_one(
             {"_id": passage["_id"]},
@@ -779,7 +786,7 @@ class CorrectionPassages:
         self._collection("passages").delete_many(
             {"episode_oid": episode_oid, "a_placer": True, "$or": anciens}
         )
-        depose = {
+        nouveau_passage = {
             "episode_oid": episode_oid,
             "titre": livre["titre_resume"],
             "livre_oid": livre.get("livre_id"),
@@ -790,10 +797,10 @@ class CorrectionPassages:
             "place_main": True,
             "updated_at": datetime.now(UTC),
         }
-        self._collection("passages").insert_one(depose)
+        self._collection("passages").insert_one(nouveau_passage)
         # un signalement resté ouvert (Passage disparu sans correction) est
         # traité par ce placement à la main
-        self._clore_signalements(depose)
+        self._clore_signalements(nouveau_passage)
         return self._devalider_et_relire(episode_oid)
 
     def _place_main(self, passage_id: str) -> dict[str, Any]:
@@ -869,16 +876,17 @@ class CorrectionPassages:
         passage = self._passage(passage_id)
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
-        champs: dict[str, Any] = {"fige": fige, "updated_at": datetime.now(UTC)}
+        champs: dict[str, Any] = {"fige": fige}
         if fige:
+            # figer confirme les bornes : le Passage est corrigé, ses
+            # signalements sont traités ; défiger ne corrige rien
             champs["origine"] = ORIGINE_CORRIGE
-        self._collection("passages").update_one(
-            {"_id": passage["_id"]}, {"$set": champs}
-        )
-        # figer confirme les bornes : le Passage est corrigé ; défiger ne
-        # corrige rien
-        if fige:
-            self._clore_signalements(passage)
+            self._marquer(passage, **champs)
+        else:
+            self._collection("passages").update_one(
+                {"_id": passage["_id"]},
+                {"$set": {**champs, "updated_at": datetime.now(UTC)}},
+            )
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation
@@ -890,9 +898,7 @@ class CorrectionPassages:
             {"_id": ObjectId(episode_oid)},
             {"$set": {"passages_valides_le": datetime.now(UTC)}},
         )
-        from .signalements_service import signalements_service
-
-        signalements_service.clore_pour_validation(episode_oid)
+        self._clore_signalements_de_l_emission(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     def retirer_validation(self, episode_oid: str) -> dict[str, Any]:

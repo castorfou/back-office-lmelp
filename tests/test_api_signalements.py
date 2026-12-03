@@ -296,6 +296,7 @@ def test_figer_le_passage_clot_ses_signalements(client, db, episode):
     bornes sont bonnes » est traité (Issue #461)."""
     fondateur = passage(client, episode, "Le Fondateur")
     signaler(client, episode, fondateur, motif="autre", commentaire="c'est bon")
+    assert client.get("/api/signalements/compte").json() == {"ouverts": 1}
 
     client.post(f"/api/passages/{fondateur['id']}/figer")
 
@@ -329,10 +330,10 @@ def test_valider_l_emission_clot_tous_ses_signalements(client, db, episode):
     client.post(f"/api/episodes/{episode}/passages/validation")
 
     assert client.get("/api/signalements/compte").json() == {"ouverts": 1}
-    etats = {s["episode_oid"]: set() for s in db.signalements.find()}
-    for s in db.signalements.find():
-        etats[s["episode_oid"]].add(s["etat"])
-    assert etats == {episode: {"corrige"}, "000000000000000000000000": {"ouvert"}}
+    assert {(s["episode_oid"], s["etat"]) for s in db.signalements.find()} == {
+        (episode, "corrige"),
+        ("000000000000000000000000", "ouvert"),
+    }
 
 
 def test_retirer_la_validation_ne_rouvre_pas_un_signalement(client, db, episode):
