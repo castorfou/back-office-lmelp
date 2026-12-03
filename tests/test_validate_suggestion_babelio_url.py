@@ -46,6 +46,13 @@ def _validation_request(babelio_url: str | None = BABELIO_URL) -> dict[str, Any]
 def _run_handle_book_validation(
     book_data: dict[str, Any],
 ) -> tuple[dict[str, Any], MagicMock]:
+    result, mock_mongodb, _ = _run_with_cache_mock(book_data)
+    return result, mock_mongodb
+
+
+def _run_with_cache_mock(
+    book_data: dict[str, Any],
+) -> tuple[dict[str, Any], MagicMock, MagicMock]:
     service = CollectionsManagementService()
     with (
         patch.object(service, "mongodb_service") as mock_mongodb,
@@ -58,7 +65,7 @@ def _run_handle_book_validation(
         mock_mongodb.update_book_validation.return_value = True
         mock_cache_service.is_summary_corrected.return_value = True
         result = service.handle_book_validation(book_data)
-    return result, mock_mongodb
+    return result, mock_mongodb, mock_cache_service
 
 
 class TestHandleBookValidationKeepsBabelioUrl:
@@ -85,6 +92,18 @@ class TestHandleBookValidationKeepsBabelioUrl:
         book_info = mock_mongodb.create_book_if_not_exists.call_args[0][0]
         assert book_info.get("url_babelio") is None
         mock_mongodb.update_livre_from_refresh.assert_not_called()
+
+    def test_validation_without_babelio_url_clears_the_suggested_url_in_cache(self):
+        """Issue #447 : l'utilisateur a vidé le champ URL pour écarter la page
+        Babelio d'un autre livre ; le cache ne doit plus la proposer."""
+        _, _, mock_cache = _run_with_cache_mock(_validation_request(babelio_url=None))
+
+        mock_cache.clear_babelio_suggestion.assert_called_once_with(ObjectId(CACHE_ID))
+
+    def test_validation_with_babelio_url_keeps_it_in_cache(self):
+        _, _, mock_cache = _run_with_cache_mock(_validation_request())
+
+        mock_cache.clear_babelio_suggestion.assert_not_called()
 
 
 COVER_URL = "https://www.babelio.com/couv/CVT_Les-Brebis-egarees_1234.jpg"
@@ -146,7 +165,13 @@ class TestValidateSuggestionEndpointEnrichesFromBabelioPage:
         )
 
         assert response.status_code == 200, response.text
-        mock_babelio.fetch_cover_url_from_babelio_page.assert_not_called()
+        # La page est lue pour vérifier son titre (Issue #447), la couverture
+        # existante n'est pas remplacée
+        assert not any(
+            call.args[1].get("url_cover")
+            for call in mock_mongodb.update_livre_from_refresh.call_args_list
+        )
+        mock_babelio.fetch_author_url_from_page.assert_awaited_once_with(BABELIO_URL)
 
     def test_no_babelio_request_without_babelio_url(self):
         response, mock_mongodb, mock_babelio = self._post(None)

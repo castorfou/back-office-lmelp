@@ -1823,13 +1823,13 @@ export default {
 
     /**
      * Ajoute babelio_url / babelio_publisher aux données envoyées à validate-suggestion
-     * (Issue #339). L'URL collée dans la modale est prioritaire : c'est le choix explicite
-     * de l'utilisateur. Si elle désigne un autre livre que la suggestion, l'éditeur Babelio
-     * de la suggestion ne s'applique plus (l'éditeur extrait est déjà dans le formulaire).
+     * (Issue #339). Le champ URL de la modale est la seule source : il est pré-rempli avec
+     * l'URL de la suggestion, et l'utilisateur le vide pour l'écarter (Issue #447). Si l'URL
+     * désigne un autre livre que la suggestion, l'éditeur Babelio de la suggestion ne
+     * s'applique plus (l'éditeur extrait est déjà dans le formulaire).
      */
-    addBabelioFields(validationData, book, pastedUrl) {
-      const pasted = this.isValidBabelioUrl(pastedUrl) ? pastedUrl.trim() : null;
-      const babelioUrl = pasted || book.babelio_url;
+    addBabelioFields(validationData, book, fieldUrl) {
+      const babelioUrl = this.isValidBabelioUrl(fieldUrl) ? fieldUrl.trim() : null;
       if (babelioUrl) {
         validationData.babelio_url = babelioUrl;
       }

@@ -42,8 +42,13 @@ page Babelio, et vous voyez ce que vous validez. Si le champ est vide (livre non
 suggestion venant uniquement du résumé des avis), collez vous-même l'URL de la page Babelio du livre :
 l'extraction se déclenche de la même façon.
 
+Si l'URL proposée désigne un autre livre, videz le champ avant de valider : le livre est alors créé
+sans URL Babelio, et l'URL écartée n'est plus proposée.
+
 Le livre est créé avec cette URL Babelio, sa couverture et l'URL Babelio de l'auteur. Il n'apparaît
-donc pas dans **Liaison Babelio des livres**. Il en va de même pour l'ajout manuel d'un livre
+donc pas dans **Liaison Babelio des livres**. Si la page Babelio affiche un autre titre que celui
+validé, ni la couverture ni l'URL de l'auteur ne sont reprises : l'auteur ne peut pas être fusionné
+par erreur avec celui de l'autre livre. Il en va de même pour l'ajout manuel d'un livre
 « Non trouvé » avec une URL collée.
 
 ### ❓ Non trouvé

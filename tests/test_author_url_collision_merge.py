@@ -89,6 +89,11 @@ async def _enrich(
     babelio = _app_babelio_service()
     with (
         patch.object(
+            babelio,
+            "fetch_cover_url_from_babelio_page",
+            AsyncMock(return_value="https://example.org/cover.jpg"),
+        ),
+        patch.object(
             babelio, "fetch_author_url_from_page", AsyncMock(return_value=URL)
         ),
         patch.object(
@@ -163,3 +168,104 @@ async def test_apply_refresh_with_taken_url_merges_authors(db):
 
     assert [a["_id"] for a in db.auteurs.find()] == [old_id]
     assert db.livres.find_one({"_id": new_book})["auteur_id"] == old_id
+
+
+# Issue #447 : Babelio proposait pour « Petite leçon d'astrologie… » (Marco Pesatori)
+# la page d'un autre livre de Christophe Donner. L'URL auteur lue sur cette page
+# a été posée sur Pesatori, puis la fusion l'a absorbé dans Donner.
+DONNER_URL = "https://www.babelio.com/auteur/Christophe-Donner/7319"
+EMILIO_URL = (
+    "https://www.babelio.com/livres/Donner-Emilio-ou-la-petite-lecon-de-litterature"
+    "/193347"
+)
+PESATORI_TITLE = "Petite leçon d'astrologie, avec Marilyn, Proust et les autres"
+EMILIO_MISMATCH = (
+    "TITLE_MISMATCH:Emilio ou la petite leçon de littérature|"
+    "https://www.babelio.com/couv/CVT_cvt_Emilio-ou-la-petite-lecon-de-litterature"
+    "_9561.jpg"
+)
+
+
+def _seed_pesatori(
+    db: Any, *, cover: str | None
+) -> tuple[ObjectId, ObjectId, ObjectId]:
+    """Donner (URL Babelio posée) + Pesatori tout juste créé avec son livre."""
+    donner_id, pesatori_id, book_id = ObjectId(), ObjectId(), ObjectId()
+    db.auteurs.insert_many(
+        [
+            {
+                "_id": donner_id,
+                "nom": "Christophe Donner",
+                "url_babelio": DONNER_URL,
+                "livres": [],
+                "created_at": datetime(2025, 11, 30, 18, 23, 24),
+            },
+            {
+                "_id": pesatori_id,
+                "nom": "Marco Pesatori",
+                "livres": [str(book_id)],
+                "created_at": datetime(2026, 11, 29, 20, 19, 31),
+            },
+        ]
+    )
+    livre: dict[str, Any] = {
+        "_id": book_id,
+        "titre": PESATORI_TITLE,
+        "auteur_id": pesatori_id,
+        "url_babelio": EMILIO_URL,
+    }
+    if cover:
+        livre["url_cover"] = cover
+    db.livres.insert_one(livre)
+    return donner_id, pesatori_id, book_id
+
+
+async def _enrich_pesatori(pesatori_id: ObjectId, book_id: ObjectId) -> AsyncMock:
+    babelio = _app_babelio_service()
+    fetch_author_url = AsyncMock(return_value=DONNER_URL)
+    with (
+        patch.object(
+            babelio,
+            "fetch_cover_url_from_babelio_page",
+            AsyncMock(return_value=EMILIO_MISMATCH),
+        ),
+        patch.object(babelio, "fetch_author_url_from_page", fetch_author_url),
+        patch.object(
+            babelio,
+            "fetch_author_name_from_url",
+            AsyncMock(return_value="Christophe Donner"),
+        ),
+    ):
+        await app_module._enrich_livre_from_babelio_page(
+            str(book_id), str(pesatori_id), EMILIO_URL, PESATORI_TITLE
+        )
+    return fetch_author_url
+
+
+@pytest.mark.asyncio
+async def test_page_of_another_book_does_not_merge_author(db):
+    donner_id, pesatori_id, book_id = _seed_pesatori(db, cover=None)
+
+    await _enrich_pesatori(pesatori_id, book_id)
+
+    assert {a["nom"] for a in db.auteurs.find()} == {
+        "Christophe Donner",
+        "Marco Pesatori",
+    }
+    assert db.auteurs.find_one({"_id": pesatori_id}).get("url_babelio") is None
+    livre = db.livres.find_one({"_id": book_id})
+    assert livre["auteur_id"] == pesatori_id
+    assert "url_cover" not in livre
+
+
+@pytest.mark.asyncio
+async def test_page_of_another_book_checked_even_when_book_has_a_cover(db):
+    donner_id, pesatori_id, book_id = _seed_pesatori(
+        db, cover="https://example.org/cover.jpg"
+    )
+
+    fetch_author_url = await _enrich_pesatori(pesatori_id, book_id)
+
+    fetch_author_url.assert_not_awaited()
+    assert db.auteurs.count_documents({}) == 2
+    assert db.livres.find_one({"_id": book_id})["auteur_id"] == pesatori_id
