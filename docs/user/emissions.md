@@ -111,7 +111,11 @@ Passage vérifié : l'émission est validée, ou ce Passage est figé (voir
 
 ### Un livre cité sur plusieurs lignes
 
-Quand deux critiques ont le même coup de cœur, le résumé cite ce livre sur deux lignes, une par critique, parfois avec une casse ou des accents différents (« La Déesse des petites victoires » / « La déesse des petites victoires »). Ces lignes comptent pour **un seul livre** dans « Livres cités dans l'avis critique », et chaque avis est relié au même livre en base. Seule une différence de libellé (mot ajouté, faute de frappe) fait compter deux livres.
+Quand deux critiques ont le même coup de cœur, le résumé cite ce livre sur deux lignes, une par critique, parfois avec une casse, des accents ou une espace après une apostrophe différents (« La Déesse des petites victoires » / « La déesse des petites victoires », « Jean d' Ormesson » / « Jean d'Ormesson »). Ces lignes comptent pour **un seul livre** dans « Livres cités dans l'avis critique », et chaque avis est relié au même livre en base. Seule une différence de libellé (mot ajouté, faute de frappe) fait compter deux livres.
+
+### Critique qui n'a pas noté un livre
+
+Quand le résumé indique « Note: - » pour un critique (il n'a pas lu le livre, par exemple), cette ligne ne donne pas d'avis. L'émission ne compte donc pas de note manquante, et sa pastille n'est pas rouge pour cette raison.
 
 ### Titres du résumé qui ne sont pas des livres
 
