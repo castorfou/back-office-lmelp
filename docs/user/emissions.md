@@ -102,6 +102,13 @@ Affichage formaté du résumé complet de l'émission au format Markdown, inclua
 
 Le contenu Markdown est rendu avec mise en forme (titres, listes, gras, italique).
 
+### Écouter un livre
+
+Quand l'émission a ses Passages, un rond **▶** devant le titre de chaque livre joue ce que
+les critiques en disent, dans le lecteur fixé en bas de page. Un rond rempli d'or signale un
+Passage vérifié : l'émission est validée, ou ce Passage est figé (voir
+[Correction des passages](correction-passages.md#passages-verifies)).
+
 ### Un livre cité sur plusieurs lignes
 
 Quand deux critiques ont le même coup de cœur, le résumé cite ce livre sur deux lignes, une par critique, parfois avec une casse ou des accents différents (« La Déesse des petites victoires » / « La déesse des petites victoires »). Ces lignes comptent pour **un seul livre** dans « Livres cités dans l'avis critique », et chaque avis est relié au même livre en base. Seule une différence de libellé (mot ajouté, faute de frappe) fait compter deux livres.

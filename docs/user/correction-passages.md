@@ -131,3 +131,10 @@ livre.
 **✅ Valider les Passages** marque l'émission comme vérifiée (🟢). Un second clic retire la
 validation. Toute correction ultérieure la retire aussi (🔵). Le même bouton figure dans la
 section « Écouter l'émission » de la page Livres et Auteurs.
+
+## Passages vérifiés
+
+Un Passage est **vérifié** quand son émission est validée ou qu'il est figé (🔒). Sur les
+pages Émission et Livre, son rond d'écoute **▶** est alors rempli d'or au lieu de blanc, et
+son infobulle se termine par « — Passage vérifié ». Dans le lecteur fixé en bas de page, un
+Passage vérifié affiche **✓ Passage vérifié** à la place du bouton ⚠️ de signalement.

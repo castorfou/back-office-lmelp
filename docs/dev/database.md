@@ -184,7 +184,9 @@ le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corri
 
 À la lecture (`GET /api/episodes/{id}/passages`), un Passage ou un livre sans Passage lié à
 un livre en base porte le titre de `livres` et le nom de `auteurs` (`titre`, `auteur`), et
-le titre du résumé dans `titre_resume`. Un dépôt reconnaît le livre par l'un ou l'autre et
+le titre du résumé dans `titre_resume`. Chaque Passage rendu porte aussi `verifie` : vrai
+s'il est figé ou si son émission est validée (`passages_valides_le`) ; ce champ n'est pas
+stocké. `GET /api/livres/{id}/passages` le rend aussi. Un dépôt reconnaît le livre par l'un ou l'autre et
 stocke le titre du résumé.
 
 Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la
