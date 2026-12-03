@@ -308,6 +308,28 @@ class LivresAuteursCacheService:
             print(f"Erreur lors du marquage summary_corrected pour {cache_id}: {e}")
             return False
 
+    def clear_babelio_suggestion(self, cache_id: ObjectId) -> bool:
+        """Retire l'URL et l'éditeur Babelio proposés pour une entrée (Issue #447).
+
+        Appelé quand l'utilisateur valide un livre après avoir vidé le champ URL :
+        la page Babelio proposée désignait un autre livre.
+
+        Returns:
+            True si l'entrée existe, False sinon
+        """
+        try:
+            cache_collection = self.mongodb_service.get_collection(
+                "livresauteurs_cache"
+            )
+            result = cache_collection.update_one(
+                {"_id": cache_id},
+                {"$unset": {"babelio_url": "", "babelio_publisher": ""}},
+            )
+            return bool(result.matched_count > 0)
+        except Exception as e:
+            print(f"Erreur lors du retrait de l'URL Babelio pour {cache_id}: {e}")
+            return False
+
     def is_summary_corrected(self, cache_id: ObjectId) -> bool:
         """
         Vérifie si le summary a déjà été corrigé pour cette entrée.

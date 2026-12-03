@@ -1910,20 +1910,25 @@ async def _enrich_livre_from_babelio_page(
 
     Chaque étape est indépendante et ne lève jamais : le livre est déjà créé
     avec url_babelio, un échec ici ne doit pas faire échouer la validation.
+
+    Si la page affiche un autre livre que expected_title, on s'arrête là : ni
+    couverture, ni URL auteur. Sinon l'URL de l'auteur de l'autre livre serait
+    posée sur le nôtre, et la fusion par URL absorberait notre auteur dans le sien.
     """
     try:
-        existing_livre = mongodb_service.get_livre_with_episodes(book_id)
-        if existing_livre and not existing_livre.get("url_cover"):
-            cover_url = await babelio_service.fetch_cover_url_from_babelio_page(
-                babelio_url, expected_title=expected_title
+        cover_url = await babelio_service.fetch_cover_url_from_babelio_page(
+            babelio_url, expected_title=expected_title
+        )
+        if cover_url and cover_url.startswith("TITLE_MISMATCH"):
+            logger.warning(
+                f"Page Babelio d'un autre livre pour « {expected_title} » "
+                f"({babelio_url}) : ni couverture ni URL auteur"
             )
-            if cover_url and not cover_url.startswith("TITLE_MISMATCH"):
-                mongodb_service.update_livre_from_refresh(
-                    book_id, {"url_cover": cover_url}
-                )
-                logger.info(
-                    f"🖼️ Couverture téléchargée pour {expected_title}: {cover_url}"
-                )
+            return
+        livre = mongodb_service.get_livre_with_episodes(book_id)
+        if cover_url and livre and not livre.get("url_cover"):
+            mongodb_service.update_livre_from_refresh(book_id, {"url_cover": cover_url})
+            logger.info(f"🖼️ Couverture téléchargée pour {expected_title}: {cover_url}")
     except Exception as e:
         logger.warning(f"Couverture non récupérée pour {babelio_url}: {e}")
 

@@ -381,6 +381,11 @@ class CollectionsManagementService:
                     cache_id, author_id, book_id, metadata=cache_metadata
                 )
 
+                # Sans URL Babelio, l'utilisateur a écarté celle de la suggestion
+                # (champ vidé) : elle ne doit plus être proposée depuis le cache
+                if not babelio_url:
+                    livres_auteurs_cache_service.clear_babelio_suggestion(cache_id)
+
                 # Issue #67: Mise à jour du summary dans avis_critiques
                 avis_critique_id = book_data.get("avis_critique_id")
                 # Issue #85: Déterminer s'il y a enrichissement Babelio (publisher différent)
