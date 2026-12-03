@@ -4,9 +4,9 @@
     v-if="passage"
     type="button"
     class="passage-rond"
-    :class="{ actif: enLecture }"
+    :class="{ actif: enLecture, verifie: passage.verifie }"
     :aria-label="enLecture ? 'Pause' : 'Écouter le Passage'"
-    :title="`Écouter les critiques en parler (${duree})`"
+    :title="titre"
     @click.stop.prevent="basculer(passage, liste)"
   >
     <svg v-if="enLecture" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
@@ -48,6 +48,10 @@ export default {
     duree() {
       return formaterDuree(dureeSecondes(this.passage));
     },
+    titre() {
+      const ecouter = `Écouter les critiques en parler (${this.duree})`;
+      return this.passage.verifie ? `${ecouter} — Passage vérifié` : ecouter;
+    },
     motif() {
       return MOTIFS[this.raison] || MOTIFS.non_repere;
     },
@@ -77,6 +81,15 @@ export default {
 .passage-rond.actif {
   background: #0d6efd;
   color: #fff;
+}
+/* Passage vérifié (figé, ou émission validée) : rond doré */
+.passage-rond.verifie {
+  background: #ffd700;
+}
+.passage-rond.verifie:hover,
+.passage-rond.verifie.actif {
+  background: #0d6efd;
+  color: #ffd700;
 }
 .passage-absent {
   border-color: #ccc;

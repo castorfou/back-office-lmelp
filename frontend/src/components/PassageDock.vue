@@ -52,7 +52,9 @@
     </div>
 
     <div class="dock-droite">
-      <SignalerPassage />
+      <!-- un Passage vérifié n'a plus besoin d'être signalé -->
+      <span v-if="p.verifie" class="dock-verifie" title="Bornes vérifiées à la main">✓ Passage vérifié</span>
+      <SignalerPassage v-else />
       <button type="button" class="dock-fermer" aria-label="Fermer le lecteur" @click="arreter()">✕</button>
     </div>
   </div>
@@ -160,5 +162,9 @@ export default {
 .dock-dernier { color: #777; font-size: 0.85rem; }
 .dock-erreur { color: #b02a37; }
 .dock-droite { display: flex; align-items: center; gap: .4rem; }
+.dock-verifie {
+  padding: 0.1rem 0.5rem; border: 1.5px solid #0d6efd; border-radius: 999px;
+  background: #ffd700; color: #0d6efd; font-size: 0.8rem; white-space: nowrap;
+}
 .dock-fermer { border: none; background: none; font-size: 1.1rem; color: #777; cursor: pointer; }
 </style>

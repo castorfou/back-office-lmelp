@@ -67,6 +67,16 @@ describe('PassageBouton', () => {
     expect(bouton.find('button').attributes('aria-label')).toBe('Pause');
   });
 
+  it('se remplit d\'or quand le Passage est vérifié (Issue #446)', () => {
+    const verifie = monter(PassageBouton, { passage: { ...FONDATEUR, verifie: true } });
+    const normal = monter(PassageBouton, { passage: { ...FONDATEUR, verifie: false } });
+
+    expect(verifie.find('button').classes()).toContain('verifie');
+    expect(verifie.find('button').attributes('title')).toMatch(/Passage vérifié/);
+    expect(normal.find('button').classes()).not.toContain('verifie');
+    expect(normal.find('button').attributes('title')).not.toMatch(/vérifié/);
+  });
+
   it("dit pourquoi un livre n'a pas de Passage", () => {
     const bouton = monter(PassageBouton, { passage: null, raison: 'pas_de_segments' });
 
@@ -80,6 +90,26 @@ describe('PassageBouton', () => {
 describe('PassageDock', () => {
   it("n'apparaît pas sans Passage en cours", () => {
     expect(monter(PassageDock).find('.passage-dock').exists()).toBe(false);
+  });
+
+  it('ne propose pas de signaler un Passage vérifié (Issue #446)', async () => {
+    const dock = monter(PassageDock);
+
+    await jouer({ ...FONDATEUR, verifie: true }, []);
+    await dock.vm.$nextTick();
+
+    expect(dock.find('.sig-btn').exists()).toBe(false);
+    expect(dock.find('.dock-verifie').text()).toContain('Passage vérifié');
+  });
+
+  it('propose de signaler un Passage non vérifié', async () => {
+    const dock = monter(PassageDock);
+
+    await jouer({ ...FONDATEUR, verifie: false }, []);
+    await dock.vm.$nextTick();
+
+    expect(dock.find('.sig-btn').exists()).toBe(true);
+    expect(dock.find('.dock-verifie').exists()).toBe(false);
   });
 
   it("montre le livre, son auteur et l'émission du Passage en cours", async () => {
