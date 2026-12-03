@@ -1342,6 +1342,7 @@ export default {
         if (result.processed_count > 0) {
           // Actualiser les données après traitement
           await this.loadBooksForEpisode();
+          await this.refreshEpisodeBadges();
         }
       } catch (error) {
         console.error('Erreur lors du traitement automatique:', error);
@@ -1363,6 +1364,19 @@ export default {
         console.error('Erreur lors du chargement des épisodes:', error);
       } finally {
         this.episodesLoading = false;
+      }
+    },
+
+    /**
+     * Relit la liste des épisodes pour que leur pastille suive un traitement
+     * (Issue #449), sans masquer le sélecteur pendant la requête. En cas
+     * d'erreur, la liste affichée reste celle d'avant.
+     */
+    async refreshEpisodeBadges() {
+      try {
+        this.episodesWithReviews = await livresAuteursService.getEpisodesWithReviews();
+      } catch (error) {
+        console.error('Erreur lors de la mise à jour des pastilles des épisodes:', error);
       }
     },
 
@@ -1450,6 +1464,9 @@ export default {
         for (const book of this.books) {
           if (book.status === 'verified') this.triggerAutoProcessIfPossible(this.getBookKey(book));
         }
+        // Le backend a pu passer tous les livres en base sans aucune modale :
+        // la pastille de l'épisode doit suivre (Issue #449)
+        await this.refreshEpisodeBadges();
       } catch (error) {
         this.error = error.message;
         console.error('Erreur lors de la validation Babelio:', error);
@@ -1761,8 +1778,8 @@ export default {
         // Fermer le modal et recharger les données
         this.closeValidationModal();
         await this.loadBooksForEpisode();
-        // Recharger la liste des épisodes pour mettre à jour le flag has_incomplete_books
-        await this.loadEpisodesWithReviews();
+        // Relire les épisodes pour mettre à jour leur pastille (has_incomplete_books)
+        await this.refreshEpisodeBadges();
       } catch (error) {
         console.error('❌ Erreur lors de la validation:', error);
         console.error('❌ Réponse du serveur:', error.response?.data);
@@ -1814,8 +1831,8 @@ export default {
         // Fermer le modal et recharger les données
         this.closeManualAddModal();
         await this.loadBooksForEpisode();
-        // Recharger la liste des épisodes pour mettre à jour le flag has_incomplete_books
-        await this.loadEpisodesWithReviews();
+        // Relire les épisodes pour mettre à jour leur pastille (has_incomplete_books)
+        await this.refreshEpisodeBadges();
       } catch (error) {
         console.error('Erreur lors de l\'ajout manuel:', error);
       }
@@ -2017,6 +2034,7 @@ export default {
           this.selectedEpisodeId, book.titre, book.auteur
         );
         await this.loadBooksForEpisode();
+        await this.refreshEpisodeBadges();
       } catch (error) {
         this.deleteError = `Suppression de « ${book.titre} » impossible : ${error.message}`;
       }
