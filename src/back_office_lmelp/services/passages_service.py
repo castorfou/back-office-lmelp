@@ -8,6 +8,10 @@
   est posé dès que le titre a un livre en base. Section et auteur ne sont pas
   stockés : ils se lisent dans le résumé.
 
+Un Passage partagé (`partage_avec`, `partage_rang`) vaut pour plusieurs livres :
+le suiveur recopie les bornes de sa référence (`synchroniser_partages`), pour que
+les lecteurs n'y voient qu'un Passage ordinaire.
+
 Un Passage corrigé à la main (`origine: "corrige"`) ou supprimé
 (`supprime: True`) n'est jamais refait par le repérage, et les Passages
 automatiques voisins s'arrêtent à ses bornes.
@@ -37,6 +41,9 @@ logger = logging.getLogger(__name__)
 ORIGINE_AUTO = "auto"
 ORIGINE_CORRIGE = "corrige"
 TOLERANCE_CONTACT_MS = 10  # deux bornes à moins de 10 ms se touchent
+# un Passage repéré plus court (l'appel du critique, « Michel. ») qui touche le
+# suivant est présenté avec lui : il partage son Passage
+PARTAGE_AUTO_MS = 2_000
 
 
 class CorrectionRefuseeError(ValueError):
@@ -96,6 +103,46 @@ def _sans_chevauchement(
     if fin <= debut:
         return None
     return {**passage, "debut_ms": debut, "fin_ms": fin}
+
+
+def _partager_les_appels(
+    nouveaux: list[dict[str, Any]], autres: list[dict[str, Any]]
+) -> None:
+    """Un Passage repéré de moins de `PARTAGE_AUTO_MS` qui touche le suivant
+    partage le Passage de ce suivant (ou de la référence de ce suivant) : les
+    livres présentés en rafale renvoient tous au même Passage. Une référence
+    repérée commence alors à l'appel du premier livre (sinon l'appel resterait
+    un trou) ; une référence corrigée garde ses bornes."""
+    tous = sorted([*nouveaux, *autres], key=lambda p: (p["debut_ms"], p["fin_ms"]))
+    # bornes repérées, avant qu'un partage ne les remplace
+    bornes = [(p["debut_ms"], p["fin_ms"]) for p in tous]
+    reference_de: dict[int, dict[str, Any]] = {}
+    for index in range(len(tous) - 2, -1, -1):
+        court, suivant = tous[index], tous[index + 1]
+        (debut, fin), debut_suivant = bornes[index], bornes[index + 1][0]
+        if (
+            court.get("origine") != ORIGINE_AUTO
+            or fin - debut >= PARTAGE_AUTO_MS
+            or abs(debut_suivant - fin) >= TOLERANCE_CONTACT_MS
+        ):
+            continue
+        reference: dict[str, Any] | None = reference_de.get(index + 1, suivant)
+        if reference and reference.get("partage_avec"):  # suivant lié à la main
+            titre = reference["partage_avec"]
+            reference = next(
+                (p for p in tous if p["titre"] == titre and not p.get("partage_avec")),
+                None,
+            )
+        if reference is None:
+            continue
+        reference_de[index] = reference
+        court["partage_avec"] = reference["titre"]
+        court["partage_rang"] = index  # l'ordre des livres dans l'émission
+        if reference.get("origine") == ORIGINE_AUTO:
+            reference["debut_ms"] = min(reference["debut_ms"], debut)
+    for index, reference in reference_de.items():
+        tous[index]["debut_ms"] = reference["debut_ms"]
+        tous[index]["fin_ms"] = reference["fin_ms"]
 
 
 class PassagesService:
@@ -268,6 +315,7 @@ class PassagesService:
             )
             if passage:
                 nouveaux.append(passage)
+        _partager_les_appels(nouveaux, bornes_corrigees)
 
         # les nouveaux Passages sont prêts avant de retirer les anciens
         collection.delete_many(
@@ -279,6 +327,65 @@ class PassagesService:
         )
         if nouveaux:
             collection.insert_many(nouveaux)
+        self.synchroniser_partages(episode_oid)
+
+    def _reference_de(
+        self,
+        suiveur: dict[str, Any],
+        references: list[dict[str, Any]],
+        noms: dict[str, str],
+    ) -> dict[str, Any] | None:
+        """Le Passage (visible, non suiveur) dont le suiveur partage les bornes."""
+        cible = self._cle(suiveur["partage_avec"], None, noms)
+        brute = self._cle(suiveur["partage_avec"], None, {})
+        return next(
+            (
+                r
+                for r in references
+                if self._cle(r["titre"], r.get("livre_oid"), noms) in (cible, brute)
+                or self._cle(r["titre"], None, {}) == brute
+            ),
+            None,
+        )
+
+    def synchroniser_partages(self, episode_oid: str) -> None:
+        """Recopie dans chaque suiveur les bornes (et le figeage) de sa
+        référence ; un suiveur dont la référence a disparu perd son lien et
+        garde ses dernières bornes."""
+        collection = self.mongodb_service.get_collection("passages")
+        stockes = list(collection.find({"episode_oid": episode_oid}))
+        suiveurs = [
+            p for p in stockes if p.get("partage_avec") and not p.get("supprime")
+        ]
+        if not suiveurs:
+            return
+        noms = self._noms_des_livres(episode_oid)
+        # une référence écartée du résumé n'est plus un Passage de l'émission
+        resume = {
+            self._cle(lv.titre, None, noms)
+            for lv in self._livres_du_resume(episode_oid)
+        }
+        references = [
+            p
+            for p in stockes
+            if not p.get("supprime")
+            and not p.get("partage_avec")
+            and self._cle(p["titre"], p.get("livre_oid"), noms) in resume
+        ]
+        for suiveur in suiveurs:
+            reference = self._reference_de(suiveur, references, noms)
+            if reference is None:
+                collection.update_one(
+                    {"_id": suiveur["_id"]}, {"$unset": {"partage_avec": ""}}
+                )
+                continue
+            copie = {
+                "debut_ms": reference["debut_ms"],
+                "fin_ms": reference["fin_ms"],
+                "fige": bool(reference.get("fige")),
+            }
+            if any(suiveur.get(k) != v for k, v in copie.items()):
+                collection.update_one({"_id": suiveur["_id"]}, {"$set": copie})
 
     def _a_des_segments(self, episode_oid: str) -> bool:
         return (
@@ -389,9 +496,36 @@ class PassagesService:
                 {"episode_oid": episode_oid}
             )
         )
+        # les livres qui partagent un Passage précèdent sa référence
         visibles = sorted(
-            (p for p in stockes if not p.get("supprime")), key=lambda p: p["debut_ms"]
+            (p for p in stockes if not p.get("supprime")),
+            key=lambda p: (
+                p["debut_ms"],
+                not p.get("partage_avec"),
+                p.get("partage_rang") or 0,
+            ),
         )
+        references = [p for p in visibles if not p.get("partage_avec")]
+        references_supprimees = [
+            p
+            for p in stockes
+            if p.get("supprime") and not p.get("a_placer") and not p.get("partage_avec")
+        ]
+
+        def supprime_partage_avec(stocke: dict[str, Any]) -> str | None:
+            """Livre supprimé avec le Passage partagé d'une référence supprimée :
+            un seul Passage à restaurer."""
+            if not stocke.get("partage_avec"):
+                return None
+            reference = self._reference_de(stocke, references_supprimees, noms)
+            return str(reference["_id"]) if reference else None
+
+        def partage_avec(stocke: dict[str, Any]) -> str | None:
+            if not stocke.get("partage_avec"):
+                return None
+            reference = self._reference_de(stocke, references, noms)
+            return str(reference["_id"]) if reference else None
+
         # un Passage remis à placer est gardé comme supprimé (ni le recalcul ni
         # l'export mobile ne le reprennent), mais son livre est « à placer »
         supprimes = {
@@ -448,6 +582,8 @@ class PassagesService:
                     "origine": stocke.get("origine", ORIGINE_AUTO),
                     "place_main": bool(stocke.get("place_main")),
                     "fige": bool(stocke.get("fige")),
+                    # même Passage qu'un voisin : id du Passage de référence
+                    "partage_avec": partage_avec(stocke),
                     # bornes sûres : confirmées une à une ou avec toute l'émission
                     "verifie": bool(stocke.get("fige")) or episode["valide"],
                 }
@@ -469,6 +605,7 @@ class PassagesService:
                         self._cle(p["titre"], p.get("livre_oid"), noms), p["titre"]
                     ),
                     "titre_resume": p["titre"],
+                    "partage_avec": supprime_partage_avec(p),
                 }
                 for p in stockes
                 if p.get("supprime")
@@ -571,11 +708,53 @@ class CorrectionPassages:
             raise EmissionInconnueError(episode_oid)
 
     def _visibles(self, episode_oid: str) -> list[dict[str, Any]]:
+        """Passages non supprimés, dans l'ordre ; un livre qui partage le
+        Passage d'un voisin n'en est pas un : sa référence le représente."""
         return sorted(
-            self._collection("passages").find(
-                {"episode_oid": episode_oid, "supprime": {"$ne": True}}
+            (
+                p
+                for p in self._collection("passages").find(
+                    {"episode_oid": episode_oid, "supprime": {"$ne": True}}
+                )
+                if not p.get("partage_avec")
             ),
             key=lambda p: p["debut_ms"],
+        )
+
+    def _reference(self, passage: dict[str, Any]) -> dict[str, Any]:
+        """Le Passage que corrige une action sur ce livre : celui qu'il
+        partage, ou le sien."""
+        if not passage.get("partage_avec") or passage.get("supprime"):
+            return passage
+        reference = self.service._reference_de(
+            passage,
+            self._visibles(passage["episode_oid"]),
+            self.service._noms_des_livres(passage["episode_oid"]),
+        )
+        return dict(reference) if reference else passage
+
+    def _suiveurs(
+        self, reference: dict[str, Any], supprimes: bool = False
+    ) -> list[dict[str, Any]]:
+        """Les livres qui partagent ce Passage, dans l'ordre de l'émission ;
+        `supprimes` : ceux qui ont été supprimés avec lui."""
+        if reference.get("partage_avec"):
+            return []
+        noms = self.service._noms_des_livres(reference["episode_oid"])
+        etat = {"supprime": True} if supprimes else {"supprime": {"$ne": True}}
+        suiveurs = [
+            p
+            for p in self._collection("passages").find(
+                {
+                    "episode_oid": reference["episode_oid"],
+                    **etat,
+                    "partage_avec": {"$nin": [None, ""]},
+                }
+            )
+            if self.service._reference_de(p, [reference], noms) is not None
+        ]
+        return sorted(
+            suiveurs, key=lambda p: (p.get("partage_rang") or 0, str(p["_id"]))
         )
 
     def _phrases(self, episode_oid: str) -> tuple[set[int], set[int]]:
@@ -602,15 +781,18 @@ class CorrectionPassages:
     # ----------------------------------------------------------- écritures
     def _clore_signalements(self, passage: dict[str, Any]) -> None:
         """Une correction à la main du Passage clôt les signalements ouverts de
-        son livre ; un recalcul ne passe jamais par ici."""
+        son livre, et de ceux qui partagent son Passage ; un recalcul ne passe
+        jamais par ici."""
         from .signalements_service import signalements_service
 
         episode_oid = passage["episode_oid"]
-        cle = passage.get("livre_oid") or self.service._cle(
-            passage["titre"], None, self.service._noms_des_livres(episode_oid)
-        )
-        if not cle.startswith("titre:"):
-            signalements_service.clore_pour_correction(episode_oid, cle)
+        noms = self.service._noms_des_livres(episode_oid)
+        for livre in [passage, *self._suiveurs(passage)]:
+            cle = livre.get("livre_oid") or self.service._cle(
+                livre["titre"], None, noms
+            )
+            if not cle.startswith("titre:"):
+                signalements_service.clore_pour_correction(episode_oid, cle)
 
     @staticmethod
     def _clore_signalements_de_l_emission(episode_oid: str) -> None:
@@ -644,13 +826,15 @@ class CorrectionPassages:
         self._collection("episodes").update_one(
             {"_id": ObjectId(episode_oid)}, {"$unset": {"passages_valides_le": ""}}
         )
+        self.service.synchroniser_partages(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     # ---------------------------------------------------------------- bornes
     def _deplacer(self, passage_id: str, cote: str, ms: int) -> dict[str, Any]:
         """Déplace le début (`cote="debut"`) ou la fin d'un Passage ; la borne
-        du voisin de ce côté suit s'ils se touchaient ou se chevaucheraient."""
-        passage = self._non_fige(self._passage(passage_id))
+        du voisin de ce côté suit s'ils se touchaient ou se chevaucheraient.
+        Sur un livre qui partage un Passage, c'est le Passage partagé qui bouge."""
+        passage = self._non_fige(self._reference(self._passage(passage_id)))
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         debuts, fins = self._phrases(passage["episode_oid"])
@@ -708,15 +892,41 @@ class CorrectionPassages:
     # --------------------------------------------------- supprimer, restaurer
     def supprimer(self, passage_id: str) -> dict[str, Any]:
         """Retire un Passage qui n'en est pas un ; il est gardé pour qu'un
-        recalcul ne le recrée pas, et peut être restauré."""
-        passage = self._non_fige(self._passage(passage_id))
-        self._marquer(passage, supprime=True)
+        recalcul ne le recrée pas, et peut être restauré. Un Passage partagé
+        part avec tous ses livres."""
+        passage = self._non_fige(self._reference(self._passage(passage_id)))
+        for livre in [*self._suiveurs(passage), passage]:
+            self._marquer(livre, supprime=True)
         return self._devalider_et_relire(passage["episode_oid"])
 
     def restaurer(self, passage_id: str) -> dict[str, Any]:
         """Rend un Passage supprimé ; un Passage qui le chevauche s'arrête à
         son début et passe en `corrige`."""
         passage = self._passage(passage_id)
+        if passage.get("partage_avec"):
+            # un livre supprimé avec un Passage partagé : c'est le Passage
+            # qu'on restaure, avec tous ses livres
+            reference = self.service._reference_de(
+                passage,
+                [
+                    p
+                    for p in self._collection("passages").find(
+                        {"episode_oid": passage["episode_oid"]}
+                    )
+                    if not p.get("partage_avec")
+                ],
+                self.service._noms_des_livres(passage["episode_oid"]),
+            )
+            if reference is None:  # sa référence a disparu : Passage ordinaire
+                self._collection("passages").update_one(
+                    {"_id": passage["_id"]}, {"$unset": {"partage_avec": ""}}
+                )
+                passage.pop("partage_avec")
+            elif reference.get("supprime"):
+                return self.restaurer(str(reference["_id"]))
+            else:
+                self._marquer(passage, supprime=False)
+                return self._devalider_et_relire(passage["episode_oid"])
         visibles = sorted(
             [*self._visibles(passage["episode_oid"]), {**passage, "supprime": False}],
             key=lambda p: p["debut_ms"],
@@ -735,6 +945,8 @@ class CorrectionPassages:
             else:
                 corrections.append((apres, {"debut_ms": avant["fin_ms"]}))
         self._marquer(passage, supprime=False)
+        for suiveur in self._suiveurs(passage, supprimes=True):
+            self._marquer(suiveur, supprime=False)
         for cible, bornes in corrections:
             self._corriger(cible, **bornes)
         return self._devalider_et_relire(passage["episode_oid"])
@@ -818,7 +1030,7 @@ class CorrectionPassages:
     def occuper(self, passage_id: str, mode: str) -> dict[str, Any]:
         """Un livre placé prend tout l'espace libre autour de lui (`tout`), ou
         sa première (`tete`) ou sa dernière (`fin`) partie, coupée à une phrase."""
-        passage = self._non_fige(self._place_main(passage_id))
+        passage = self._non_fige(self._reference(self._place_main(passage_id)))
         autres = [
             p
             for p in self._visibles(passage["episode_oid"])
@@ -842,23 +1054,114 @@ class CorrectionPassages:
         self._corriger(passage, debut_ms=debut, fin_ms=fin)
         return self._devalider_et_relire(passage["episode_oid"])
 
-    def remettre(self, passage_id: str) -> dict[str, Any]:
-        """Retire un Passage pour le déposer ailleurs : un trou s'ouvre et son
-        livre redevient à placer. Sert aussi à corriger l'ordre de l'émission,
-        qu'une borne ne peut pas changer.
-
-        Un livre placé à la main est simplement retiré. Un Passage repéré est
-        gardé comme supprimé, marqué `a_placer` : un recalcul ne le refait pas
-        et l'export mobile l'ignore, jusqu'à ce que le livre soit redéposé."""
-        passage = self._non_fige(self._passage(passage_id))
-        if passage.get("supprime"):
-            raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
+    def _retirer_a_placer(self, passage: dict[str, Any]) -> None:
+        """Le livre redevient à placer. Un livre placé à la main est retiré ; un
+        Passage repéré est gardé comme supprimé, marqué `a_placer` : un
+        recalcul ne le refait pas et l'export mobile l'ignore, jusqu'à ce que
+        le livre soit redéposé. Il ne partage plus aucun Passage."""
         if passage.get("place_main"):
             self._collection("passages").delete_one({"_id": passage["_id"]})
             self._clore_signalements(passage)
-        else:
-            self._marquer(passage, supprime=True, a_placer=True)
+            return
+        self._marquer(passage, supprime=True, a_placer=True, fige=False)
+        if passage.get("partage_avec"):
+            self._collection("passages").update_one(
+                {"_id": passage["_id"]}, {"$unset": {"partage_avec": ""}}
+            )
+
+    def remettre(self, passage_id: str) -> dict[str, Any]:
+        """Retire un Passage pour le déposer ailleurs : un trou s'ouvre et son
+        livre redevient à placer. Sert aussi à corriger l'ordre de l'émission,
+        qu'une borne ne peut pas changer. Un Passage partagé remet à placer
+        tous ses livres."""
+        passage = self._non_fige(self._reference(self._passage(passage_id)))
+        if passage.get("supprime"):
+            raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
+        for livre in [*self._suiveurs(passage), passage]:
+            self._retirer_a_placer(livre)
         return self._devalider_et_relire(passage["episode_oid"])
+
+    # ------------------------------------------------------- lier, délier
+    def lier(self, passage_id: str) -> dict[str, Any]:
+        """Le livre de ce Passage est présenté d'un seul tenant avec le suivant :
+        les deux livres partagent un Passage, qui va du début de celui-ci à la
+        fin du suivant. Les livres qui partageaient déjà ce Passage suivent."""
+        passage = self._non_fige(self._passage(passage_id))
+        if passage.get("supprime"):
+            raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
+        if passage.get("partage_avec"):
+            raise CorrectionRefuseeError(
+                f"« {passage['titre']} » partage déjà un Passage : le délier d'abord"
+            )
+        visibles = self._visibles(passage["episode_oid"])
+        index = next(i for i, p in enumerate(visibles) if p["_id"] == passage["_id"])
+        if index + 1 >= len(visibles):
+            raise CorrectionRefuseeError(
+                f"« {passage['titre']} » est le dernier Passage : aucun suivant"
+            )
+        reference = self._non_fige(visibles[index + 1])
+        if reference["debut_ms"] - passage["fin_ms"] >= TOLERANCE_CONTACT_MS:
+            raise CorrectionRefuseeError(
+                f"Un trou sépare « {passage['titre']} » de « {reference['titre']} » : "
+                "le combler d'abord"
+            )
+        # ordre de l'émission : livres déjà liés à celui-ci, celui-ci, puis ceux
+        # déjà liés à la référence
+        ordre = [*self._suiveurs(passage), passage, *self._suiveurs(reference)]
+        self._corriger(reference, debut_ms=passage["debut_ms"])
+        for rang, lie in enumerate(ordre):
+            self._marquer(
+                lie,
+                partage_avec=reference["titre"],
+                partage_rang=rang,
+                origine=ORIGINE_CORRIGE,
+            )
+        return self._devalider_et_relire(passage["episode_oid"])
+
+    def delier(self, passage_id: str) -> dict[str, Any]:
+        """Coupe le Passage partagé entre ce livre et le suivant du groupe : à
+        la phrase la plus proche du milieu, les deux parties se répartissent
+        le temps. Les livres au-dessus de la coupe (celui-ci compris) gardent
+        le début, ceux en dessous la fin ; le dernier de chaque côté porte son
+        Passage."""
+        passage = self._passage(passage_id)
+        referent = (
+            self._reference(passage)
+            if passage.get("partage_avec") and not passage.get("supprime")
+            else passage
+        )
+        if referent["_id"] == passage["_id"]:
+            raise CorrectionRefuseeError(
+                f"« {passage['titre']} » ne partage le Passage d'aucun livre"
+            )
+        reference = self._non_fige(referent)
+        episode_oid = passage["episode_oid"]
+        suiveurs = self._suiveurs(reference)
+        rang = next(i for i, s in enumerate(suiveurs) if s["_id"] == passage["_id"])
+        au_dessus = suiveurs[: rang + 1]
+        debut, fin = reference["debut_ms"], reference["fin_ms"]
+        coupe = self._milieu(episode_oid, debut, fin)
+        if coupe not in self._phrases(episode_oid)[0] or not debut < coupe < fin:
+            raise CorrectionRefuseeError(
+                "Passage trop court pour être coupé à une phrase : "
+                "le raccourcir d'abord"
+            )
+        # la référence garde la fin ; tous les livres sont encore liés : leurs
+        # signalements sont clos
+        self._corriger(reference, debut_ms=coupe)
+        nouvelle_reference = au_dessus[-1]
+        self._collection("passages").update_one(
+            {"_id": nouvelle_reference["_id"]},
+            {"$unset": {"partage_avec": "", "partage_rang": ""}},
+        )
+        self._corriger(nouvelle_reference, debut_ms=debut, fin_ms=coupe)
+        for livre in au_dessus[:-1]:
+            self._marquer(
+                livre,
+                partage_avec=nouvelle_reference["titre"],
+                origine=ORIGINE_CORRIGE,
+            )
+        return self._devalider_et_relire(episode_oid)
 
     # ----------------------------------------------------------------- figer
     def figer(self, passage_id: str) -> dict[str, Any]:
@@ -873,7 +1176,7 @@ class CorrectionPassages:
         return self._fixer(passage_id, fige=False)
 
     def _fixer(self, passage_id: str, fige: bool) -> dict[str, Any]:
-        passage = self._passage(passage_id)
+        passage = self._reference(self._passage(passage_id))
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         champs: dict[str, Any] = {"fige": fige}
@@ -887,6 +1190,7 @@ class CorrectionPassages:
                 {"_id": passage["_id"]},
                 {"$set": {**champs, "updated_at": datetime.now(UTC)}},
             )
+        self.service.synchroniser_partages(passage["episode_oid"])
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation

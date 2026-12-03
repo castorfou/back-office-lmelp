@@ -106,6 +106,9 @@ _Avoid_: clip, extrait audio
 La portion de l'audio d'une émission, repérée par lmelp, où les critiques parlent d'un
 livre, débat compris ; un livre a un passage par émission qui le discute. Contrairement à
 la séquence, il est tiré de l'audio de lmelp, pas publié par radiofrance.fr.
+Quand les critiques présentent deux livres d'un seul tenant, un même Passage vaut pour les
+deux (**Passage partagé**) : une seule paire de bornes, corrigée une fois ; pour tous les
+lecteurs (fiches, API mobile), chaque livre a un Passage ordinaire.
 _Avoid_: extrait, clip, séquence (comme synonyme)
 
 **Segment**:

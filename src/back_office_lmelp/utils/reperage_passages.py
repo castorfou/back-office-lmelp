@@ -19,7 +19,8 @@ Règles, validées à l'écoute (#391) puis revues sur les émissions anciennes
 - coups de cœur : contigus, chacun ouvert par l'appel de son critique
   (« Arnaud ? », « À toi, Nelly. »), sinon par sa première rafale de mentions ;
   un coup de cœur jamais cité après le précédent n'a pas de Passage ;
-- pas de recouvrement : deux Passages voisins partagent une frontière.
+- pas de recouvrement : deux Passages voisins partagent une frontière (un Passage trop
+  court qui touche le suivant est partagé avec lui par `passages_service`).
 """
 
 import re

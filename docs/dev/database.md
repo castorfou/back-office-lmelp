@@ -221,6 +221,26 @@ retirent pas la validation. Supprimer un Passage, le restaurer
 touchés en `corrige` et retire la validation de l'émission ; elle ne relance pas le
 repérage.
 
+**Passage partagé** : un livre peut renvoyer au Passage d'un voisin que les critiques
+présentent d'un seul tenant. Son document (le **suiveur**) porte `partage_avec` (titre du
+résumé du livre de référence, stable d'un recalcul à l'autre) et `partage_rang` (ordre des
+livres du groupe), et une **copie** des `debut_ms`, `fin_ms` et `fige` de la référence,
+recopiés après chaque écriture (`PassagesService.synchroniser_partages`) : l'export
+lmelp-mobile, qui lit `livre_oid` et les bornes dans MongoDB, ne voit qu'un Passage
+ordinaire. La référence est la dernière carte du groupe et n'est jamais elle-même suiveuse ;
+si elle disparaît (titre écarté, recalcul), le suiveur perd `partage_avec` et garde ses
+bornes. Le repérage partage seul un Passage repéré de moins de 2 s (`PARTAGE_AUTO_MS`) qui
+touche le suivant. `GET /api/episodes/{id}/passages` rend, pour chaque Passage,
+`partage_avec` (id de la référence, ou `null`), y compris dans `supprimes`. Les voisins,
+trous et frontières ne comptent que les références ; déplacer une borne, figer ou occuper
+sur un suiveur agit sur la référence ; supprimer, restaurer ou remettre à placer agit sur tout
+le groupe. `POST /api/passages/{id}/lier` (`id` = dernière carte du groupe du dessus) fait
+valoir le Passage du suivant pour les deux livres (union des bornes) ; il est refusé si un
+trou de `TOLERANCE_CONTACT_MS` (10 ms) ou plus les sépare, si l'un est figé ou s'il n'y a
+pas de suivant. `POST /api/passages/{id}/delier` (`id` = carte au-dessus de la coupure)
+coupe le Passage partagé en deux à la phrase la plus proche du milieu ; il est refusé si le
+Passage est figé ou trop court. Les deux répondent 404 ou 422 comme les autres corrections.
+
 **Validation** : `episodes.passages_valides_le` (Date) marque une émission dont les Passages
 ont été vérifiés (pastille 🟢). Une émission avec Segments sans ce champ est en cours (🔵)
 si un de ses Passages est `corrige` ou supprimé, à vérifier (🟠) sinon ; une émission sans

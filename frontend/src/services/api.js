@@ -764,6 +764,13 @@ export const passagesService = {
   async defiger(passageId) {
     return (await api.post(`/passages/${passageId}/defiger`)).data;
   },
+  // Passage partagé : le livre prend le Passage du suivant, ou le rend
+  async lier(passageId) {
+    return (await api.post(`/passages/${passageId}/lier`)).data;
+  },
+  async delier(passageId) {
+    return (await api.post(`/passages/${passageId}/delier`)).data;
+  },
 };
 
 /**

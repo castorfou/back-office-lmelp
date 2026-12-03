@@ -85,7 +85,37 @@ export const couleur = (p) => {
   return PALETTE[i % PALETTE.length];
 };
 
-export const visibles = () => [...(etat.ep?.passages || [])].sort((a, b) => a.debut - b.debut);
+// Un livre qui partage le Passage d'un voisin (`partage_avec`) n'a ni bloc ni carte : le
+// Passage de référence les porte tous les deux (Issue #435).
+export const visibles = () => (etat.ep?.passages || [])
+  .filter((p) => !p.partage_avec)
+  .sort((a, b) => a.debut - b.debut);
+
+/** Toutes les cartes dans l'ordre de l'émission : un livre lié précède le Passage qu'il partage. */
+export const cartes = () => [...(etat.ep?.passages || [])].sort((a, b) => a.debut - b.debut);
+
+/** Le Passage qui porte les bornes d'un livre : le sien, ou celui qu'il partage. */
+export const refDe = (p) => (p.partage_avec
+  ? etat.ep.passages.find((x) => x.id === p.partage_avec) || p
+  : p);
+
+/**
+ * Chaîne entre une carte et la suivante : liée si les deux livres partagent un Passage
+ * (la cliquer coupe le Passage en deux) ; déliée si leurs Passages se touchent (la cliquer
+ * les lie) ; absente s'il y a un trou entre les deux. Désactivée si un Passage est figé.
+ */
+export function jonction(p, suivant) {
+  const reference = refDe(p);
+  if (refDe(suivant).id === reference.id) return { lie: true, desactive: !!reference.fige };
+  if (suivant.debut - p.fin >= CONTACT_S) return null;
+  return { lie: false, desactive: !!(p.fige || refDe(suivant).fige) };
+}
+
+/** Les livres qui partagent ce Passage. */
+export const lies = (p) => (etat.ep?.passages || []).filter((x) => x.partage_avec === p.id);
+
+/** Titre d'un Passage partagé : les livres liés puis la référence. */
+export const titreBloc = (p) => [...lies(p), p].map((x) => x.titre).join(' + ');
 
 export const estCourt = (p) => p.fin - p.debut < PASSAGE_COURT_S;
 
@@ -172,9 +202,17 @@ export function supprimer(id) {
   );
 }
 
+// Un Passage partagé supprimé se restaure d'un clic, pour tous ses livres : seule sa
+// référence est listée, avec les titres des livres supprimés avec elle.
+export const supprimesAffiches = () => (etat.ep?.supprimes || []).filter((x) => !x.partage_avec);
+
+export const titreSupprime = (p) => [
+  ...(etat.ep?.supprimes || []).filter((x) => x.partage_avec === p.id), p,
+].map((x) => x.titre).join(' + ');
+
 export function restaurer(id) {
   const p = etat.ep.supprimes.find((x) => x.id === id);
-  return corriger(() => passagesService.restaurer(id), `« ${p?.titre} » restauré`);
+  return corriger(() => passagesService.restaurer(id), `« ${p ? titreSupprime(p) : ''} » restauré`);
 }
 
 // Glisser-déposer un livre sans Passage :
@@ -207,7 +245,9 @@ export function occuper(p, mode) {
 // borne ne peut pas changer.
 export function remettre(p) {
   if (etat.choisi === p.id) etat.choisi = null;
-  return corriger(() => passagesService.remettre(p.id), `« ${p.titre} » remis à placer`);
+  // un Passage partagé remet tous ses livres à placer
+  const titre = titreBloc(p);
+  return corriger(() => passagesService.remettre(p.id), `« ${titre} » remis à placer`);
 }
 
 // Figer un Passage : ses deux bornes sont confirmées, plus rien ne les déplace (ni une
@@ -216,6 +256,31 @@ export function basculerFige(p) {
   return p.fige
     ? corriger(() => passagesService.defiger(p.id), `« ${p.titre} » défigé`)
     : corriger(() => passagesService.figer(p.id), `🔒 « ${p.titre} » figé`);
+}
+
+// Passage partagé : un livre présenté d'un seul tenant avec le suivant prend son Passage
+// (du début de l'un à la fin de l'autre) ; délié, il redevient « à placer ».
+export function lier(p) {
+  const v = visibles();
+  const suivant = v[v.findIndex((x) => x.id === p.id) + 1];
+  return corriger(
+    () => passagesService.lier(p.id),
+    `🔗 « ${p.titre} » partage le Passage de « ${suivant?.titre ?? 'suivant'} »`,
+  );
+}
+
+export function delier(p) {
+  return corriger(
+    () => passagesService.delier(p.id),
+    `« ${p.titre} » délié : le Passage est coupé en deux, les livres se le partagent`,
+  );
+}
+
+/** Clic sur la chaîne entre `p` et la carte suivante : lie deux Passages, ou coupe un partagé. */
+export function basculerChaine(p, suivant) {
+  const j = jonction(p, suivant);
+  if (!j || j.desactive) return null;
+  return j.lie ? delier(p) : lier(p);
 }
 
 export function basculerValidation() {

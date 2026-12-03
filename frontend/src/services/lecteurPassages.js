@@ -88,8 +88,13 @@ export function verifierFin() {
     annuler(boucle);
     lecteur.position = finS(p);
     lecteur.statut = 'fini';
+    // un livre qui partage le même extrait (Passage partagé) ne le rejoue pas
+    const memeExtrait = (x) => x.episode_id === p.episode_id
+      && x.debut_ms === p.debut_ms && x.fin_ms === p.fin_ms;
     const index = lecteur.liste.findIndex((x) => x.id === p.id);
-    lecteur.suivant = index >= 0 ? lecteur.liste[index + 1] || null : null;
+    lecteur.suivant = index >= 0
+      ? lecteur.liste.slice(index + 1).find((x) => !memeExtrait(x)) || null
+      : null;
   }
 }
 
