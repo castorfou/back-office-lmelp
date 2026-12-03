@@ -123,17 +123,44 @@ describe('LivresAuteurs - URL Babelio transmise à la validation (Issue #339)', 
     expect(sentData().babelio_publisher).toBeUndefined();
   });
 
-  it('[Validation] sans URL collée, envoie l\'URL de la suggestion', async () => {
-    wrapper.vm.currentBookToValidate = brebis;
+  it('[Validation] l\'URL de la suggestion laissée dans le champ est envoyée', async () => {
+    wrapper.vm.currentBookToValidate = { ...brebis, babelio_publisher: 'De Noël' };
     wrapper.vm.validationForm = {
       author: 'Madeline Cash',
       title: 'Les Brebis égarées',
       publisher: 'De Noël',
     };
+    wrapper.vm.validationBabelioUrl = BREBIS_URL;
 
     await wrapper.vm.confirmValidation();
 
     expect(sentData().babelio_url).toBe(BREBIS_URL);
+    expect(sentData().babelio_publisher).toBe('De Noël');
+  });
+
+  // Issue #447 : Babelio proposait la page d'un autre livre (Donner, « Emilio ou la
+  // petite leçon de littérature ») pour « Petite leçon d'astrologie… » de Marco
+  // Pesatori. Vider le champ URL doit écarter cette URL, pas la renvoyer.
+  it('[Validation] champ URL vidé : ni l\'URL ni l\'éditeur Babelio de la suggestion', async () => {
+    wrapper.vm.currentBookToValidate = {
+      ...brebis,
+      auteur: 'Marco Pesatori',
+      titre: "Petite leçon d'astrologie, avec Marilyn, Proust et les autres",
+      babelio_url:
+        'https://www.babelio.com/livres/Donner-Emilio-ou-la-petite-lecon-de-litterature/193347',
+      babelio_publisher: "L'Ecole des loisirs",
+    };
+    wrapper.vm.validationForm = {
+      author: 'Marco Pesatori',
+      title: "Petite leçon d'astrologie, avec Marilyn, Proust et les autres",
+      publisher: 'Flammarion',
+    };
+    wrapper.vm.validationBabelioUrl = '';
+
+    await wrapper.vm.confirmValidation();
+
+    expect(sentData().babelio_url).toBeUndefined();
+    expect(sentData().babelio_publisher).toBeUndefined();
   });
 
   it('[Ajout manuel] envoie l\'URL Babelio collée dans la modale', async () => {
