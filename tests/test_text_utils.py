@@ -96,3 +96,19 @@ class TestNormalizeForCoverTitleMatching:
         assert norm_expected != norm_page
         assert norm_page not in norm_expected
         assert norm_expected not in norm_page
+
+
+class TestNormalizeForMatchingApostrophe:
+    """Une espace après une apostrophe ne change pas le texte (Issue #457)."""
+
+    def test_espace_apres_apostrophe_ignoree(self):
+        from back_office_lmelp.utils.text_utils import normalize_for_matching
+
+        assert normalize_for_matching("Jean d' Ormesson") == normalize_for_matching(
+            "Jean d'Ormesson"
+        )
+
+    def test_espace_apres_apostrophe_typographique_ignoree(self):
+        from back_office_lmelp.utils.text_utils import normalize_for_matching
+
+        assert normalize_for_matching("L’  Eternel") == "l'eternel"

@@ -165,8 +165,10 @@ def normalize_for_matching(text: str) -> str:
         text: Le texte à normaliser (ex: "L'Œuvre au noir", "Carrère")
 
     Returns:
-        Texte normalisé en minuscules, sans accents, ligatures converties.
-        Exemple: "L'Œuvre au noir" -> "l'oeuvre au noir"
+        Texte normalisé en minuscules, sans accents, ligatures converties,
+        sans espace après une apostrophe.
+        Exemple: "L'Œuvre au noir" -> "l'oeuvre au noir",
+        "Jean d' Ormesson" -> "jean d'ormesson"
     """
     import re
 
@@ -190,5 +192,8 @@ def normalize_for_matching(text: str) -> str:
     # Étape 4: Minuscules + collapse whitespace + strip
     result = result.lower().strip()
     result = re.sub(r"\s+", " ", result)
+
+    # Étape 5: Une espace après une apostrophe est une coquille (« d' Ormesson »)
+    result = result.replace("' ", "'")
 
     return result
