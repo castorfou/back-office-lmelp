@@ -607,6 +607,12 @@ cells — a missing note or publisher would shift every following column. A Crit
 between parentheses is an LLM remark (« (Déjà dans le programme principal…) »), never a
 critic: the avis extraction and `critiques_extraction_service` both skip it.
 
+**One book can fill several summary rows**: a coup de cœur of two critics is two rows,
+sometimes cased differently (« La Déesse… » / « La déesse… »). Any code that counts or
+dedups cited books keys them with `cle_titre_cite()` / `cle_livre_cite()`
+(`avis_extraction_service.py`), never the raw `livre_titre_extrait`: a raw key counts the
+book twice, and the second row finds no free book to match (« Sans match », red badge).
+
 ### A Cache Refresh Never Undoes a Book Already in the Database
 
 Only saving a new summary (`save_avis_critique` → `delete_cache_by_episode()`) may clear the

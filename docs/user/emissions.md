@@ -102,6 +102,10 @@ Affichage formaté du résumé complet de l'émission au format Markdown, inclua
 
 Le contenu Markdown est rendu avec mise en forme (titres, listes, gras, italique).
 
+### Un livre cité sur plusieurs lignes
+
+Quand deux critiques ont le même coup de cœur, le résumé cite ce livre sur deux lignes, une par critique, parfois avec une casse ou des accents différents (« La Déesse des petites victoires » / « La déesse des petites victoires »). Ces lignes comptent pour **un seul livre** dans « Livres cités dans l'avis critique », et chaque avis est relié au même livre en base. Seule une différence de libellé (mot ajouté, faute de frappe) fait compter deux livres.
+
 ### Titres du résumé qui ne sont pas des livres
 
 Le résumé contient parfois une ligne qui ne désigne pas un livre, par exemple un coup de cœur pour toute une collection (« Divers titres à l'École des loisirs »). Ce titre reste alors dans la liste **« Livres de l'avis critique sans livre correspondant en base »**, et l'émission garde un écart entre les livres cités et les livres en base.
