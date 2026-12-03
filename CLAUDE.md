@@ -1019,6 +1019,7 @@ await asyncio.sleep(5)  # 5 seconds between Babelio requests
 - **Ligatures**: œ ↔ oe, æ ↔ ae
 - **Tirets**: – (cadratin U+2013) ↔ - (simple U+002D)
 - **Apostrophes**: ' (typographique U+2019) ↔ ' (simple U+0027)
+- **Espace après une apostrophe** (`normalize_for_matching` seulement) : « d' Ormesson » ↔ « d'Ormesson »
 
 **Backend (Python) - Recherche MongoDB** :
 ```python

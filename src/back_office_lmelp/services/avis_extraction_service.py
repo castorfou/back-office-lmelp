@@ -92,7 +92,8 @@ class AvisExtractionService:
 
         for auteur, titre, editeur, entry in self._iter_section1_entries(summary):
             parsed = self._parse_section1_critic_entry(entry)
-            if parsed:
+            # « Note: - » : le critique n'a pas donné d'avis sur ce livre
+            if parsed and not parsed["sans_note"]:
                 avis_list.append(
                     {
                         "emission_oid": emission_oid,
@@ -362,7 +363,8 @@ class AvisExtractionService:
             entry: L'entrée textuelle d'un critique
 
         Returns:
-            Dictionnaire avec critique_nom_extrait, commentaire, note
+            Dictionnaire avec critique_nom_extrait, commentaire, note et
+            sans_note (« Note: - » : le critique n'a pas noté le livre),
             ou None si parsing impossible
         """
         if not entry:
@@ -417,6 +419,7 @@ class AvisExtractionService:
             "critique_nom_extrait": critique_nom,
             "commentaire": commentaire,
             "note": note,
+            "sans_note": re.search(r"Note:\s*-\s*$", rest, re.IGNORECASE) is not None,
         }
 
     def _extract_unique_books_from_avis(
