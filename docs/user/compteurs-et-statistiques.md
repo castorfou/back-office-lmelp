@@ -169,6 +169,22 @@ Un épisode compte dès qu'il a des entrées dans le cache, quel que soit le sta
 Babelio de ses livres. Un épisode pas encore traité dans Livres et Auteurs n'apparaît
 que dans « Épisodes non traités » : les deux compteurs ne se recouvrent pas.
 
+### 12. Émissions sans avis
+**Valeur:** Émissions sans avis extraits dont tous les livres sont « ✅ Traité » dans Livres et Auteurs
+**Collections:** `emissions`, `avis`, `livresauteurs_cache`
+**Formule:**
+```
+COUNT(emissions WHERE aucun avis.emission_oid = emission._id
+      AND episode_id ∈ épisodes traités)
+
+épisodes traités = DISTINCT livresauteurs_cache.episode_oid
+                 - DISTINCT livresauteurs_cache.episode_oid WHERE status ≠ "mongo"
+```
+Une émission dont l'épisode n'est pas encore traité dans Livres et Auteurs n'apparaît
+que dans « Avis critiques sans analyse » : les deux compteurs ne se recouvrent pas. Sur
+la page Émissions, elle garde sa pastille grise (⚪), qui signifie seulement qu'aucun
+avis n'a été extrait.
+
 ---
 
 ## Page Génération d'Avis Critiques
