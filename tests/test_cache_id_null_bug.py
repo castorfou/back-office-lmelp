@@ -1,4 +1,4 @@
-"""Test TDD RED: Reproduire le bug cache_id null = statut reste suggested."""
+"""cache_id null : le livre validé passe quand même en « mongo » (Issue #451)."""
 
 from unittest.mock import patch
 
@@ -15,18 +15,12 @@ class TestCacheIdNullBug:
     @patch(
         "back_office_lmelp.services.livres_auteurs_cache_service.livres_auteurs_cache_service"
     )
-    def test_manually_validate_suggestion_with_null_cache_id_should_fail_RED_PHASE(  # noqa: N802
+    def test_manually_validate_suggestion_with_null_cache_id_creates_cache_entry(
         self, mock_cache_service
     ):
-        """
-        TEST TDD RED: Ce test doit ÉCHOUER car cache_id null empêche mark_as_processed.
-
-        Problème identifié:
-        - Laurent Mauvignier a cache_id: null dans les données
-        - Code: if cache_id_str: → False quand cache_id est null
-        - Résultat: mark_as_processed n'est JAMAIS appelé
-        - Statut reste "suggested" au lieu de passer à "mongo"
-        """
+        """Sans cache_id ni entrée de cache retrouvée, la validation crée l'entrée
+        (titre du résumé) et la marque traitée : sinon le livre, créé en base,
+        restait « à valider » (Issue #451)."""
 
         # DONNÉES EXACTES du problème Laurent Mauvignier
         book_data_with_null_cache_id = {
@@ -50,6 +44,9 @@ class TestCacheIdNullBug:
             mock_mongodb.create_book_if_not_exists.return_value = book_id
             mock_mongodb.update_book_validation.return_value = True
             mock_cache_service.mark_as_processed.return_value = True
+            mock_cache_service.get_books_by_episode_oid.return_value = []
+            nouveau_cache_id = ObjectId()
+            mock_cache_service.create_cache_entry.return_value = nouveau_cache_id
 
             # Act: Appeler manually_validate_suggestion avec cache_id null
             result = collections_management_service.manually_validate_suggestion(
@@ -59,12 +56,12 @@ class TestCacheIdNullBug:
             # Assert: Le livre est créé en base (success=True)
             assert result["success"] is True
 
-            # CRITICAL: Vérifier que mark_as_processed N'A PAS été appelé !
-            # C'est ça le bug: cache_id null = pas de mise à jour cache
-            mock_cache_service.mark_as_processed.assert_not_called()
-
-            print("❌ BUG REPRODUIT: mark_as_processed pas appelé avec cache_id null")
-            print("📊 Le livre est créé en base mais le statut cache reste 'suggested'")
+            # L'entrée créée est marquée traitée (statut « mongo »)
+            mock_cache_service.create_cache_entry.assert_called_once()
+            assert (
+                mock_cache_service.mark_as_processed.call_args.args[0]
+                == nouveau_cache_id
+            )
 
     @patch(
         "back_office_lmelp.services.livres_auteurs_cache_service.livres_auteurs_cache_service"

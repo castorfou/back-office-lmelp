@@ -304,6 +304,30 @@ class CollectionsManagementService:
                     # Log l'erreur mais continuer sans cache_id
                     print(f"Erreur lors de la recherche cache_id: {e}")
 
+            # Livre du résumé sans entrée de cache (cache partiel complété par
+            # Livres et Auteurs) : sans entrée « mongo », il reviendrait « à
+            # valider ». L'entrée porte le titre du résumé, que la page compare.
+            if (
+                not cache_id_str
+                and book_data.get("episode_oid")
+                and book_data.get("avis_critique_id")
+            ):
+                cache_id_str = str(
+                    livres_auteurs_cache_service.create_cache_entry(
+                        ObjectId(book_data["avis_critique_id"]),
+                        {
+                            "episode_oid": book_data["episode_oid"],
+                            "auteur": book_data.get("auteur_resume")
+                            or book_data.get("auteur", ""),
+                            "titre": book_data.get("titre_resume")
+                            or book_data.get("titre", ""),
+                            "editeur": book_data.get("editeur") or "",
+                            "programme": bool(book_data.get("programme")),
+                            "status": "verified",
+                        },
+                    )
+                )
+
             if cache_id_str:
                 cache_id = ObjectId(cache_id_str)
 

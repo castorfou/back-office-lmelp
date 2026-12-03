@@ -383,6 +383,9 @@
                     :stored-status="book.status || null"
                     :stored-suggestion="getStoredSuggestion(book)"
                     :validating="validatingBookKey === getBookKey(book)"
+                    :babelio-usable="babelioCookieUsable"
+                    :babelio-hint="babelioCookieMissingHint"
+                    :before-validate="probeBabelioForRow"
                     @validation-status-change="handleValidationStatusChange"
                   />
                   <span v-else class="mongo-status">✅ Traité</span>
@@ -1735,6 +1738,10 @@ export default {
 
         const validationData = {
           cache_id: book.cache_id, // Utiliser le cache_id du livre
+          // livre tel qu'il est dans le résumé : titre de l'entrée de cache créée s'il n'en a pas (Issue #451)
+          titre_resume: book.titre,
+          auteur_resume: book.auteur,
+          programme: book.programme,
           episode_oid: this.selectedEpisodeId,
           avis_critique_id: selectedEpisode?.avis_critique_id,
           // Issue #159: Utiliser les données validées par l'utilisateur au lieu des données d'origine
@@ -1781,6 +1788,9 @@ export default {
 
         const validationData = {
           cache_id: book.cache_id,
+          titre_resume: book.titre,
+          auteur_resume: book.auteur,
+          programme: book.programme,
           episode_oid: this.selectedEpisodeId,
           avis_critique_id: selectedEpisode?.avis_critique_id,
           // Issue #159: Utiliser les données saisies par l'utilisateur au lieu des données d'origine
@@ -2023,6 +2033,18 @@ export default {
       } catch {
         // Statut indisponible : le badge reste « non configuré »
       }
+    },
+
+    // Bouton Babelio d'une ligne : même essai TCP que « Valider avec Babelio »,
+    // et même bandeau si l'IP est bannie (Issue #451)
+    async probeBabelioForRow() {
+      if (await this.probeBabelio()) {
+        this.babelioProbeUnreachable = false;
+        return true;
+      }
+      this.babelioProbeUnreachable = true;
+      this.babelioBlocked = true;
+      return false;
     },
 
     // Vrai si Babelio est joignable. Un échec de l'appel lui-même (backend

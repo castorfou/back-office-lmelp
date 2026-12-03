@@ -252,7 +252,11 @@ describe('LivresAuteurs - Tests simplifiés', () => {
       bookKey: '6865f995a1418e3d7c63d076-Michel Houellebecq-Les Particules élémentaires',
       storedStatus: null,
       storedSuggestion: null,
-      validating: false
+      validating: false,
+      // garde-fou Babelio de la page (Issue #451) : pas de cookie frais ici
+      babelioUsable: false,
+      babelioHint: 'Collez d\'abord un cookie Babelio frais (ci-dessous)',
+      beforeValidate: expect.any(Function)
     });
   });
 
@@ -962,6 +966,10 @@ describe('LivresAuteurs - Tests simplifiés', () => {
       // Vérifier le bon format API (Issue #159: envoyer les données validées, pas celles du cache)
       expect(livresAuteursService.validateSuggestion).toHaveBeenCalledWith({
         cache_id: '64f1234567890abcdef11111', // pragma: allowlist secret
+        // livre tel qu'il est dans le résumé (Issue #451)
+        titre_resume: 'Ramsés de Paris',
+        auteur_resume: 'Alain Mabancou',
+        programme: undefined,
         episode_oid: '64f1234567890abcdef12345', // pragma: allowlist secret
         auteur: 'Alain Mabanckou', // Données validées par l'utilisateur
         titre: 'Ramsés de Paris',
