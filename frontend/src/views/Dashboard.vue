@@ -541,7 +541,7 @@ export default {
         emissionsSansAvis: `Émissions sans avis extraits (⚪) dont tous les livres sont « ✅ Traité » dans Livres et Auteurs\nCollections: emissions, avis, livresauteurs_cache\nLes émissions pas encore traitées sont comptées dans « Avis critiques sans analyse »`,
         emissionsWithProblems: `Émissions avec pastille rouge (🔴) ou jaune (🟡)\nCollection: emissions\nRequête: emissions.find({badge_status: {$in: ["count_mismatch", "unmatched"]}})`,
         episodesSansAvis: `Formule: COUNT(episodes non masqués avec transcription) - COUNT(avis_critiques non masqués)\nCollections: episodes, avis_critiques\nFiltres: masked ≠ true, transcription non vide`,
-        avisSansAnalyse: `Formule: COUNT(avis non masqués) - COUNT(livresauteurs_cache non masqués)\nCollections: avis_critiques, livresauteurs_cache, episodes\nFiltres: masked ≠ true`,
+        avisSansAnalyse: `Épisodes avec avis critique pas (entièrement) passés par Livres et Auteurs : aucun livre dans livresauteurs_cache, ou un livre du résumé absent du cache (pastille rouge)\nCollections: avis_critiques, livresauteurs_cache, episodes\nFiltres: masked ≠ true`,
         livresSuggeres: `Livres avec statut "suggested" dans le cache\nCollection: livresauteurs_cache\nRequête: couples.status = "suggested"`,
         livresNonTrouves: `Livres avec statut "not_found" dans le cache\nCollection: livresauteurs_cache\nRequête: couples.status = "not_found"`,
         livresSansLienBabelio: `Livres sans URL Babelio et non marqués "not_found"\nCollection: livres\nFiltres: url_babelio IS NULL AND babelio_not_found ≠ true`,

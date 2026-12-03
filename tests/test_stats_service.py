@@ -555,6 +555,9 @@ Total livres traités : 14"""
             mock_cache_collection.distinct = lambda field: (
                 episodes_analyzed_str_with_masked if field == "episode_oid" else []
             )
+            # Livres du résumé hors cache (Issue #451) : aucun ici
+            mock_cache_collection.find = lambda *args, **kwargs: []
+            mock_avis_critiques_collection.find = lambda *args, **kwargs: []
 
             # Act
             stats_service = StatsService()
