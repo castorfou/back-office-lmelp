@@ -3,8 +3,8 @@
 Un auditeur, sur lmelp ou lmelp-mobile, signale un Passage de façon anonyme.
 Le Passage est désigné par `(episode_id, livre_id)`, jamais par son id, qui
 change à chaque recalcul. Un signalement reste `ouvert` jusqu'à une correction
-à la main du Passage (`corrige`) ou un rejet (`rejete`) ; un recalcul ne le
-clôt jamais.
+à la main du Passage, y compris le figer, ou la validation de son émission
+(`corrige`), ou un rejet (`rejete`) ; un recalcul ne le clôt jamais.
 """
 
 from datetime import UTC, datetime
@@ -143,6 +143,10 @@ class SignalementsService:
             {"episode_oid": episode_oid, "livre_oid": livre_oid, "etat": OUVERT},
             CORRIGE,
         )
+
+    def clore_pour_validation(self, episode_oid: str) -> None:
+        """Tous les Passages de l'émission ont été vérifiés (pastille 🟢)."""
+        self._clore({"episode_oid": episode_oid, "etat": OUVERT}, CORRIGE)
 
     def _clore(self, filtre: dict[str, Any], etat: str) -> None:
         self._signalements().update_many(

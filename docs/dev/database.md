@@ -246,9 +246,10 @@ lmelp-mobile (relayés par lmelp-streaming). Aucune donnée d'auditeur n'est sto
 | `clos_le` | Date | Date de clôture (absente tant que le signalement est ouvert) |
 
 Un signalement se clôt en `corrige` quand le Passage de son livre est corrigé à la main
-(toute correction de « Correction des passages », y compris le voisin qui suit une borne),
-et en `rejete` par `POST /api/signalements/{id}/rejeter`. Un recalcul du repérage ne le
-clôt jamais. Routes : `POST /api/signalements` (201, 400 corps invalide, 404 pas de Passage
+(toute correction de « Correction des passages », y compris le voisin qui suit une borne,
+figer le Passage et redéposer son livre sur un trou), quand l'émission est validée (tous ses
+signalements ouverts), et en `rejete` par `POST /api/signalements/{id}/rejeter`. Un recalcul du repérage ne le
+clôt jamais ; défiger ou retirer la validation ne rouvre rien. Routes : `POST /api/signalements` (201, 400 corps invalide, 404 pas de Passage
 pour cet épisode et ce livre), `GET /api/signalements` (ouverts, avec les bornes écoutées et
 les bornes actuelles), `GET /api/signalements/compte`.
 

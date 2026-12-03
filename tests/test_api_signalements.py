@@ -289,3 +289,78 @@ def test_le_livre_d_un_passage_disparu_garde_son_titre(client, db, episode):
     assert signalement["titre"] == "Le Fondateur"
     assert signalement["bornes_actuelles"] is None
     assert signalement["passage_id"] is None
+
+
+def test_figer_le_passage_clot_ses_signalements(client, db, episode):
+    """Figer confirme les bornes sans les changer : le signalement « les
+    bornes sont bonnes » est traité (Issue #461)."""
+    fondateur = passage(client, episode, "Le Fondateur")
+    signaler(client, episode, fondateur, motif="autre", commentaire="c'est bon")
+
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+
+    assert ouverts(client) == []
+    assert client.get("/api/signalements/compte").json() == {"ouverts": 0}
+    [signalement] = db.signalements.find()
+    assert signalement["etat"] == "corrige"
+    assert signalement["clos_le"] is not None
+
+
+def test_defiger_ne_clot_pas_un_signalement(client, db, episode):
+    fondateur = passage(client, episode, "Le Fondateur")
+    client.post(f"/api/passages/{fondateur['id']}/figer")
+    signaler(client, episode, fondateur)
+
+    client.post(f"/api/passages/{fondateur['id']}/defiger")
+
+    assert len(ouverts(client)) == 1
+
+
+def test_valider_l_emission_clot_tous_ses_signalements(client, db, episode):
+    """Pastille 🟢 : tous les Passages de l'émission sont vérifiés, donc ses
+    signalements ouverts sont traités (Issue #461)."""
+    signaler(client, episode, passage(client, episode, "Le Fondateur"))
+    signaler(client, episode, passage(client, episode, "Paradisi Gloria"))
+    # un signalement d'une autre émission reste ouvert
+    db.signalements.insert_one(
+        {"episode_oid": "000000000000000000000000", "livre_oid": "x", "etat": "ouvert"}
+    )
+
+    client.post(f"/api/episodes/{episode}/passages/validation")
+
+    assert client.get("/api/signalements/compte").json() == {"ouverts": 1}
+    etats = {s["episode_oid"]: set() for s in db.signalements.find()}
+    for s in db.signalements.find():
+        etats[s["episode_oid"]].add(s["etat"])
+    assert etats == {episode: {"corrige"}, "000000000000000000000000": {"ouvert"}}
+
+
+def test_retirer_la_validation_ne_rouvre_pas_un_signalement(client, db, episode):
+    signaler(client, episode, passage(client, episode, "Le Fondateur"))
+    client.post(f"/api/episodes/{episode}/passages/validation")
+
+    client.delete(f"/api/episodes/{episode}/passages/validation")
+
+    assert {s["etat"] for s in db.signalements.find()} == {"corrige"}
+
+
+def test_deposer_le_livre_d_un_passage_disparu_clot_ses_signalements(
+    client, db, episode
+):
+    """Le Passage signalé a disparu sans correction (signalement resté
+    ouvert) : redéposer son livre à la main le corrige (Issue #461)."""
+    fondateur = passage(client, episode, "Le Fondateur")
+    signaler(client, episode, fondateur)
+    db.passages.delete_one({"titre": "Le Fondateur"})
+
+    reponse = client.post(
+        f"/api/episodes/{episode}/passages",
+        json={
+            "titre": "Le Fondateur",
+            "debut_ms": fondateur["debut_ms"],
+            "fin_ms": fondateur["fin_ms"],
+        },
+    )
+
+    assert reponse.status_code == 200
+    assert ouverts(client) == []

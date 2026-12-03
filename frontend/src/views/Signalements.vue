@@ -8,8 +8,8 @@
       <div v-else-if="!signalements.length" class="sg-vide">✓ Aucun signalement ouvert.</div>
       <template v-else>
         <p class="sg-aide">
-          Un signalement se clôt quand le Passage est corrigé dans « Correction des passages », ou
-          quand on le rejette.
+          Un signalement se clôt quand le Passage est corrigé ou figé dans « Correction des
+          passages », quand l'émission y est validée, ou quand on le rejette.
         </p>
         <table class="sg-table">
           <thead>

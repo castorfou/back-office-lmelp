@@ -779,19 +779,21 @@ class CorrectionPassages:
         self._collection("passages").delete_many(
             {"episode_oid": episode_oid, "a_placer": True, "$or": anciens}
         )
-        self._collection("passages").insert_one(
-            {
-                "episode_oid": episode_oid,
-                "titre": livre["titre_resume"],
-                "livre_oid": livre.get("livre_id"),
-                "debut_ms": debut_ms,
-                "fin_ms": fin_ms,
-                "origine": ORIGINE_CORRIGE,
-                "supprime": False,
-                "place_main": True,
-                "updated_at": datetime.now(UTC),
-            }
-        )
+        depose = {
+            "episode_oid": episode_oid,
+            "titre": livre["titre_resume"],
+            "livre_oid": livre.get("livre_id"),
+            "debut_ms": debut_ms,
+            "fin_ms": fin_ms,
+            "origine": ORIGINE_CORRIGE,
+            "supprime": False,
+            "place_main": True,
+            "updated_at": datetime.now(UTC),
+        }
+        self._collection("passages").insert_one(depose)
+        # un signalement resté ouvert (Passage disparu sans correction) est
+        # traité par ce placement à la main
+        self._clore_signalements(depose)
         return self._devalider_et_relire(episode_oid)
 
     def _place_main(self, passage_id: str) -> dict[str, Any]:
@@ -873,16 +875,24 @@ class CorrectionPassages:
         self._collection("passages").update_one(
             {"_id": passage["_id"]}, {"$set": champs}
         )
+        # figer confirme les bornes : le Passage est corrigé ; défiger ne
+        # corrige rien
+        if fige:
+            self._clore_signalements(passage)
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation
     def valider(self, episode_oid: str) -> dict[str, Any]:
-        """Les Passages de l'émission sont vérifiés (pastille 🟢)."""
+        """Les Passages de l'émission sont vérifiés (pastille 🟢) : ses
+        signalements ouverts sont clos."""
         self._verifier_episode(episode_oid)
         self._collection("episodes").update_one(
             {"_id": ObjectId(episode_oid)},
             {"$set": {"passages_valides_le": datetime.now(UTC)}},
         )
+        from .signalements_service import signalements_service
+
+        signalements_service.clore_pour_validation(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     def retirer_validation(self, episode_oid: str) -> dict[str, Any]:
