@@ -50,7 +50,7 @@ Chaque épisode dans la liste déroulante affiche une pastille de couleur indiqu
 
 - **🟢 Pastille verte** : Épisode traité - tous les livres ont été validés et intégrés dans les collections MongoDB
 - **⚪ Pastille grise** : Épisode non traité - aucun livre n'a encore été analysé ou intégré
-- **🔴 Pastille rouge** : Épisode avec problèmes - certains livres ont des données incomplètes nécessitant une révision manuelle
+- **🔴 Pastille rouge** : Épisode avec problèmes - certains livres ont des données incomplètes nécessitant une révision manuelle, ou un livre du résumé n'est pas encore traité (affiché « À valider » alors que les autres sont « ✅ Traité »)
 
 La légende **Statuts des épisodes**, juste sous le sélecteur, rappelle la signification de ces pastilles.
 
@@ -117,9 +117,9 @@ La validation affiche différents statuts :
 - **✅ Validé** : Les données correspondent parfaitement à la base Babelio
 - **🔄 Suggestion** : Babelio propose une correction (ex: "Michel Houellebeck" → "Michel Houellebecq")
 - **❓ Non trouvé** : Aucune correspondance trouvée sur Babelio
-- **⚠️ Erreur** : Problème technique (possibilité de réessayer avec le bouton ↻)
+- **⚠️ Erreur** : Problème technique (bouton **↻ Réessayer**)
 - **⏳ Vérification...** : Validation en cours
-- **○ À valider** : Livre pas encore vérifié sur Babelio (bouton ↻ pour le vérifier seul)
+- **○ À valider** : Livre pas encore vérifié sur Babelio (bouton **🔍 Babelio** pour le vérifier seul)
 
 ### Validation sur demande
 
@@ -133,7 +133,7 @@ Ouvrir la page ou changer d'épisode **n'envoie aucune requête à Babelio** : c
 - **Pause de validation** : si le cookie Babelio expire en cours de route, la validation se met en pause avant d'envoyer la moindre requête (« ⏸ En pause — cookie expiré (5/9) ») et le panneau cookie s'ouvre. Dès qu'un cookie frais est enregistré, elle reprend au livre interrompu. **⏹ Arrêter** enregistre les livres déjà validés et laisse les autres « À valider ». Un vrai refus de Babelio (403) ne met pas en pause : le livre passe « Bloqué (403) »
 - **🔄 Relancer la validation** : sur la ligne du panneau **🔑 Cookie Babelio**, toujours visible ; revalide les livres de l'épisode qui ne sont pas encore en base. Les livres déjà en base (✅ Traité) gardent leur statut et ne repassent pas par Babelio : seule la génération d'un nouveau résumé peut les remettre en cause
 - **Cookie requis** : tant que le cookie Babelio n'est pas actif (absent ou périmé), ces deux boutons sont grisés. Ils se grisent d'eux-mêmes quand le cookie expire, et se réactivent dès qu'un cookie frais est enregistré. Sans cette règle, **🔄** viderait le cache de l'épisode puis échouerait en 403
-- **↻** dans une cellule : vérifie ce seul livre
+- **🔍 Babelio** dans une cellule (ou **↻ Réessayer** après une erreur) : vérifie ce seul livre. Même garde-fou que **Valider avec Babelio** : grisé sans cookie actif, et un essai d'une seconde vérifie que Babelio est joignable avant d'envoyer la requête (bandeau du ban IP sinon)
 - **Rate limiting** : le serveur espace les requêtes vers Babelio (`BABELIO_FAIR_SEC`)
 - **Suggestions** : Affichage des corrections proposées à côté des données originales
 - **Retry** : Possibilité de relancer une vérification en cas d'erreur

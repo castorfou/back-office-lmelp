@@ -45,6 +45,10 @@ sur la première émission qui a des Segments.
 - **Transcription** (à droite) : chaque Segment avec son heure, les bandeaux de début et de
   fin de chaque Passage, et le Segment en cours de lecture surligné. Un clic sur un Segment
   lance la lecture à cet endroit.
+- **Poignée** (la barre verticale entre les cartes et la transcription) : la glisser élargit
+  les cartes pour lire les titres longs ; un double-clic revient à la largeur d'origine. La
+  largeur choisie est retenue par le navigateur, pour cette page comme pour la section
+  « Écouter l'émission » de Livres et Auteurs.
 
 ## Corriger
 
