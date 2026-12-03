@@ -435,20 +435,18 @@ Total livres traités : {total_traites}"""
 
     def _count_emissions_sans_avis(self) -> int:
         """
-        Compte les émissions avec badge_status = "no_avis" (⚪).
+        Compte les émissions sans avis (⚪) passées par Livres et Auteurs (Issue #445).
 
-        Ces émissions n'ont pas encore d'avis extraits.
+        Une émission est comptée si elle n'a aucun avis extrait et si son épisode a au
+        moins une entrée livresauteurs_cache, toutes au statut "mongo" (« ✅ Traité »).
+        Une émission pas encore traitée dans Livres et Auteurs figure déjà dans
+        « Avis critiques sans analyse » : elle n'est pas comptée ici.
 
-        OPTIMIZED (Issue #194): Utilise pipeline d'aggregation MongoDB au lieu
-        d'itérer sur N émissions avec N requêtes.
-
-        Performance: 1 aggregation au lieu de ~1500 requêtes (pour 500 émissions).
-
-        IMPORTANT: emissions._id est ObjectId, mais avis.emission_oid est String.
-        Il faut convertir _id en String pour le $lookup (Issue #194 type mismatch).
+        IMPORTANT: emissions._id et emissions.episode_id sont des ObjectId, mais
+        avis.emission_oid et livresauteurs_cache.episode_oid sont des String.
 
         Returns:
-            Nombre d'émissions sans avis extraits
+            Nombre d'émissions sans avis dont tous les livres sont traités
         """
         emissions_collection = self.mongodb_service.get_collection("emissions")
 
@@ -470,12 +468,21 @@ Total livres traités : {total_traites}"""
             {"$addFields": {"avis_count": {"$size": "$avis_list"}}},
             # Step 4: Filtrer les émissions avec avis_count == 0 (condition no_avis)
             {"$match": {"avis_count": 0}},
-            # Step 5: Compter
-            {"$count": "total"},
+            {"$project": {"episode_id": 1}},
         ]
+        emissions_sans_avis = list(emissions_collection.aggregate(pipeline))
+        if not emissions_sans_avis:
+            return 0
 
-        result = list(emissions_collection.aggregate(pipeline))
-        return result[0]["total"] if result else 0
+        cache_collection = self.mongodb_service.get_collection("livresauteurs_cache")
+        episodes_traites = set(cache_collection.distinct("episode_oid")) - set(
+            cache_collection.distinct("episode_oid", {"status": {"$ne": "mongo"}})
+        )
+        return sum(
+            1
+            for emission in emissions_sans_avis
+            if str(emission.get("episode_id")) in episodes_traites
+        )
 
     def _count_emissions_with_problems(self) -> int:
         """

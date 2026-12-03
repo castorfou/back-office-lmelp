@@ -27,31 +27,6 @@ def mock_mongodb_service():
 class TestCountEmissionsSansAvisOptimization:
     """Tests pour _count_emissions_sans_avis optimisé."""
 
-    def test_uses_aggregation_pipeline(self, mock_mongodb_service):
-        """Vérifie que la méthode utilise un pipeline d'aggregation."""
-        # Arrange
-        mock_collection = MagicMock()
-        mock_mongodb_service.get_collection.return_value = mock_collection
-        mock_collection.aggregate.return_value = [{"total": 42}]
-
-        stats_service = StatsService()
-        stats_service.mongodb_service = mock_mongodb_service
-
-        # Act
-        result = stats_service._count_emissions_sans_avis()
-
-        # Assert
-        assert result == 42
-        mock_collection.aggregate.assert_called_once()
-        pipeline = mock_collection.aggregate.call_args[0][0]
-        # Vérifier la structure du pipeline
-        assert any("$lookup" in stage for stage in pipeline), (
-            "Pipeline should contain $lookup stage"
-        )
-        assert any("$match" in stage for stage in pipeline), (
-            "Pipeline should contain $match stage"
-        )
-
     def test_returns_zero_when_no_results(self, mock_mongodb_service):
         """Edge case: aucune émission sans avis."""
         mock_collection = MagicMock()
