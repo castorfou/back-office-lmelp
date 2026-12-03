@@ -538,7 +538,7 @@ export default {
         papRemises: `Émissions anciennes livrées par lmelp-pap (remises) pas encore intégrées comme épisodes\nCollections: pap_remises, episodes\nRègle: fiche pap_remises ET fichier <dossier audio>/audio_rel_filename présent ET aucun épisode avec ce pap_remise_id`,
         lastUpdate: `Date du dernier épisode en base\nCollection: episodes\nRequête: episodes.find().sort({diffusion: -1}).limit(1)`,
         episodesSansTranscription: `Épisodes non masqués sans transcription\nCollection: episodes\nRequête: episodes.find({masked: {$ne: true}, transcription: {$in: [null, ""]}})`,
-        emissionsSansAvis: `Émissions avec pastille grise (⚪)\nCollection: emissions\nRequête: emissions.find({badge_status: "no_avis"})`,
+        emissionsSansAvis: `Émissions sans avis extraits (⚪) dont tous les livres sont « ✅ Traité » dans Livres et Auteurs\nCollections: emissions, avis, livresauteurs_cache\nLes émissions pas encore traitées sont comptées dans « Avis critiques sans analyse »`,
         emissionsWithProblems: `Émissions avec pastille rouge (🔴) ou jaune (🟡)\nCollection: emissions\nRequête: emissions.find({badge_status: {$in: ["count_mismatch", "unmatched"]}})`,
         episodesSansAvis: `Formule: COUNT(episodes non masqués avec transcription) - COUNT(avis_critiques non masqués)\nCollections: episodes, avis_critiques\nFiltres: masked ≠ true, transcription non vide`,
         avisSansAnalyse: `Formule: COUNT(avis non masqués) - COUNT(livresauteurs_cache non masqués)\nCollections: avis_critiques, livresauteurs_cache, episodes\nFiltres: masked ≠ true`,
