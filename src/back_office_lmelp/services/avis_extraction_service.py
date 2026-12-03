@@ -17,6 +17,20 @@ logger = logging.getLogger(__name__)
 SIMILARITY_MIN_THRESHOLD = 0.3
 
 
+def cle_titre_cite(titre: str) -> str:
+    """Clé d'un livre cité dans un résumé, pour compter les livres d'une émission.
+
+    Deux lignes du résumé qui ne diffèrent que par la casse, les accents ou la
+    typographie (« La Déesse… » / « La déesse… ») désignent le même livre.
+    """
+    return normalize_for_matching(titre)
+
+
+def cle_livre_cite(titre: str, auteur: str) -> tuple[str, str]:
+    """Clé (titre, auteur) d'un livre cité dans un résumé (voir `cle_titre_cite`)."""
+    return (cle_titre_cite(titre), normalize_for_matching(auteur))
+
+
 class AvisExtractionService:
     """Service pour extraire les avis structurés depuis les summaries."""
 
@@ -411,7 +425,10 @@ class AvisExtractionService:
         """
         Extrait les livres uniques depuis une liste d'avis.
 
-        Utilise (titre, auteur) comme clé pour identifier les livres uniques.
+        Un livre est identifié par son titre et son auteur normalisés
+        (`cle_livre_cite()`) : un même livre cité sur deux lignes avec une
+        casse différente (coup de cœur de deux critiques) compte une fois.
+        La première graphie rencontrée représente le livre.
 
         Args:
             avis_list: Liste des avis extraits
@@ -424,7 +441,7 @@ class AvisExtractionService:
         for avis in avis_list:
             titre = avis.get("livre_titre_extrait", "")
             auteur = avis.get("auteur_nom_extrait", "")
-            key = (titre, auteur)
+            key = cle_livre_cite(titre, auteur)
 
             if key not in seen_books:
                 seen_books[key] = {
@@ -648,6 +665,11 @@ class AvisExtractionService:
             Liste des avis résolus avec livre_oid, match_phase et critique_oid
         """
         resolved_avis = []
+        # Les avis d'un même livre écrit avec une autre casse partagent son match
+        matches_par_cle = {
+            cle_livre_cite(titre, auteur): match
+            for (titre, auteur), match in livre_matches.items()
+        }
 
         for avis in avis_list:
             resolved = avis.copy()
@@ -655,11 +677,11 @@ class AvisExtractionService:
             # Clé du livre
             titre = avis.get("livre_titre_extrait", "")
             auteur = avis.get("auteur_nom_extrait", "")
-            key = (titre, auteur)
+            key = cle_livre_cite(titre, auteur)
 
             # Appliquer le match du livre (lookup simple)
-            if key in livre_matches:
-                livre_oid, match_phase = livre_matches[key]
+            if key in matches_par_cle:
+                livre_oid, match_phase = matches_par_cle[key]
                 resolved["livre_oid"] = livre_oid
                 resolved["match_phase"] = match_phase
             else:
@@ -758,7 +780,7 @@ class AvisExtractionService:
         unmatched_titles: set[str] = set()
 
         for resolved in resolved_avis:
-            titre = resolved.get("livre_titre_extrait", "")
+            titre = cle_titre_cite(resolved.get("livre_titre_extrait", ""))
             phase = resolved.get("match_phase")
             if phase == 1:
                 matched_titles_phase1.add(titre)

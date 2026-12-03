@@ -51,6 +51,7 @@ from .services.annas_archive_url_service import AnnasArchiveUrlService
 from .services.avis_critiques_generation_service import (
     avis_critiques_generation_service,
 )
+from .services.avis_extraction_service import cle_titre_cite
 from .services.babelio_cache_service import BabelioCacheService
 from .services.babelio_migration_service import BabelioMigrationService
 from .services.babelio_service import (
@@ -1408,7 +1409,7 @@ def _calculate_emission_badge_status(
     for avis in avis_list:
         titre = avis.get("livre_titre_extrait", "")
         if titre:
-            unique_titles.add(titre)
+            unique_titles.add(cle_titre_cite(titre))
             # Compter les non matchés
             if avis.get("livre_oid") is None:
                 unmatched_count += 1
@@ -5838,10 +5839,11 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
         livres_summary_sans_match: list[dict[str, str]] = []
         for avis in avis_list:
             titre = avis.get("livre_titre_extrait", "")
-            if titre and titre not in unique_titles:
+            cle = cle_titre_cite(titre)
+            if titre and cle not in unique_titles:
                 # Utiliser match_phase sauvegardé dans l'avis
-                unique_titles[titre] = avis.get("match_phase")
-                if unique_titles[titre] is None:
+                unique_titles[cle] = avis.get("match_phase")
+                if unique_titles[cle] is None:
                     livres_summary_sans_match.append(
                         {"titre": titre, "auteur": avis.get("auteur_nom_extrait", "")}
                     )

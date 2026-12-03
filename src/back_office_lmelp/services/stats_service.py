@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, TypeVar
 
+from .avis_extraction_service import cle_titre_cite
 from .livres_auteurs_cache_service import livres_auteurs_cache_service
 from .mongodb_service import mongodb_service
 
@@ -597,7 +598,7 @@ Total livres traités : {total_traites}"""
             for avis in emission_avis:
                 titre = avis.get("livre_titre_extrait", "")
                 if titre:
-                    unique_titles.add(titre)
+                    unique_titles.add(cle_titre_cite(titre))
                     if avis.get("livre_oid") is None:
                         unmatched_count += 1
                     if avis.get("note") is None:
