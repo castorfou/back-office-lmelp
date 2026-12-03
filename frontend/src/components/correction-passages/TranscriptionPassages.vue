@@ -23,24 +23,29 @@
   </div>
   <div class="vc" ref="vc">
     <aside ref="cartes" :style="{ width: largeurLivres + 'px' }">
-      <div v-for="p in liste" :key="p.id" :data-carte="p.id"
-        :class="['carte', p.origine, { fige: p.fige, arme: arme && arme.id === p.id, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
-        :style="{ borderLeftColor: couleur(p), '--c': couleur(p) }" @click="selectionner(p)">
+      <template v-for="(p, i) in lesCartes" :key="p.id">
+      <div :data-carte="p.id"
+        :class="['carte', p.origine, { suiveur: p.partage_avec, 'groupe-haut': jonctions[i]?.lie, 'groupe-bas': i > 0 && jonctions[i - 1]?.lie,
+          'chaine-apres': jonctions[i] && !jonctions[i].lie, 'chaine-avant': i > 0 && jonctions[i - 1] && !jonctions[i - 1].lie,
+          fige: p.fige, arme: arme && arme.id === p.id, choisi: choisi === refDe(p).id, autre: choisi && choisi !== refDe(p).id }]"
+        :style="{ borderLeftColor: couleur(refDe(p)), '--c': couleur(refDe(p)) }" @click="selectionner(refDe(p))">
         <!-- Variante B : icônes seules, infobulles -->
         <div class="entete-carte">
           <span v-if="p.auteur" class="auteur" :title="p.auteur">{{ p.auteur }}</span>
-          <span :class="['t', { 'a-valider': !p.livre_id }]" @click.stop="cibler(p)"
+          <span :class="['t', { 'a-valider': !p.livre_id }]" @click.stop="cibler(refDe(p))"
             :title="p.livre_id ? 'Amener le texte au début de ce Passage' : 'Titre du résumé, livre à valider · amener le texte au début de ce Passage'">{{ p.titre }}</span>
           <small v-if="!p.livre_id" class="a-valider-tag">à valider</small>
           <router-link v-else :to="`/livre/${p.livre_id}`" class="lien-livre" title="Fiche du livre" @click.stop>↗</router-link>
-          <span v-if="estCourt(p)" class="court" title="Passage de moins de 30 s : borne à vérifier">⚠️</span>
-          <span class="duree">{{ fmt(p.fin - p.debut) }}</span>
-          <button :class="['ico', 'figer', { actif: p.fige }]"
-            :title="p.fige ? 'Défiger : ses bornes redeviennent corrigeables' : 'Figer : ses deux bornes sont bonnes, plus rien ne les déplace (ni poignée, ni 📍, ni un voisin corrigé)'"
-            @click="basculerFige(p)">{{ p.fige ? '🔒' : '🔓' }}</button>
-          <span :class="['badge', p.origine]">{{ p.origine === 'auto' ? 'repéré auto' : 'corrigé' }}</span>
+          <template v-if="!p.partage_avec">
+            <span v-if="estCourt(p)" class="court" title="Passage de moins de 30 s : borne à vérifier">⚠️</span>
+            <span class="duree">{{ fmt(p.fin - p.debut) }}</span>
+            <button :class="['ico', 'figer', { actif: p.fige }]"
+              :title="p.fige ? 'Défiger : ses bornes redeviennent corrigeables' : 'Figer : ses deux bornes sont bonnes, plus rien ne les déplace (ni poignée, ni 📍, ni un voisin corrigé)'"
+              @click="basculerFige(p)">{{ p.fige ? '🔒' : '🔓' }}</button>
+            <span :class="['badge', p.origine]">{{ p.origine === 'auto' ? 'repéré auto' : 'corrigé' }}</span>
+          </template>
         </div>
-        <div class="bornes">
+        <div v-if="!p.partage_avec" class="bornes">
           <span class="borne" title="Début du Passage">⇤ {{ fmt(p.debut) }}</span>
           <button class="ico" :title="`Écouter le début (${fmt(p.debut)} → ${fmt(p.debut + ECOUTE_S)})`"
             @click="ecouter(p, p.debut, p.debut + ECOUTE_S)">🎧</button>
@@ -64,7 +69,23 @@
           </template>
         </div>
       </div>
-      <div class="manque" v-for="p in supprimes" :key="p.id" :data-supprime="p.id">🗑 {{ p.titre }} <button class="btn btn-secondary btn-sm" @click="restaurer(p.id)">Restaurer</button></div>
+      <!-- chaîne à cheval sur deux cartes qui se touchent (Issue #435) : liée = un seul Passage -->
+      <div v-if="jonctions[i]" :class="['jonction', { liee: jonctions[i].lie }]" :data-jonction="p.id">
+        <button type="button" data-test="chaine" :class="['chaine', { liee: jonctions[i].lie }]"
+          :disabled="jonctions[i].desactive" :title="titreChaine(p, lesCartes[i + 1], jonctions[i])"
+          @click.stop="basculerChaine(p, lesCartes[i + 1])">
+          <!-- pictogramme de lien (Lucide, ISC) pivoté pour être vertical : le même liée ou non, seule la couleur change -->
+          <svg class="icone-chaine" viewBox="4 -2.5 16 29" width="10" height="18" fill="none"
+            stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g transform="rotate(-45 12 12)">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </g>
+          </svg>
+        </button>
+      </div>
+      </template>
+      <div class="manque" v-for="p in supprimes" :key="p.id" :data-supprime="p.id">🗑 {{ titreSupprime(p) }} <button class="btn btn-secondary btn-sm" @click="restaurer(p.id)">Restaurer</button></div>
     </aside>
 
     <!-- poignée : élargir la liste des livres (largeur retenue, commune aux deux pages) -->
@@ -82,7 +103,7 @@
           <small v-if="glisse">déposer le livre sur la phrase où il commence</small>
         </div>
         <div v-for="p in debutsA(i)" :key="'h' + p.id" class="entete" :data-borne="`debut-${p.id}`" :style="{ background: couleur(p) }">
-          ⇤ {{ p.titre }} <small>{{ fmt(p.debut) }}</small></div>
+          ⇤ {{ titreBloc(p) }} <small>{{ fmt(p.debut) }}</small></div>
         <div :ref="'s' + i" :class="['seg', { 'sous-poignee': sousPoignee === i, courant: courant === i, cible: !!arme, transition: estTransition(sg[2]),
             'dans-choisi': dansChoisi(i), 'dans-trou': !!trouDe(i), depot: glisse && zoneDe(i), survol: survol === i }]"
           :style="{ boxShadow: bandes(sg, i) }" @click="cliquer(sg)"
@@ -90,7 +111,7 @@
           <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> {{ sg[2] }}
         </div>
         <div v-for="p in finsA(i)" :key="'f' + p.id" class="pied" :data-borne="`fin-${p.id}`" :style="{ color: couleur(p) }">
-          ⇥ fin de {{ p.titre }} <small>{{ fmt(p.fin) }}</small></div>
+          ⇥ fin de {{ titreBloc(p) }} <small>{{ fmt(p.fin) }}</small></div>
       </template>
     </div>
   </div>
@@ -132,7 +153,13 @@ export default {
       return s.trous().map((t) => ({ ...t, d: d(t.debut), f: f(t.fin) }));
     },
     liste() { return s.visibles(); },
-    supprimes() { return s.etat.ep.supprimes; },
+    // une carte par livre, et pour chaque carte la chaîne qui la relie à la suivante
+    lesCartes() { return s.cartes(); },
+    jonctions() {
+      const c = this.lesCartes;
+      return c.map((p, i) => (i + 1 < c.length ? s.jonction(p, c[i + 1]) : null));
+    },
+    supprimes() { return s.supprimesAffiches(); },
     livresSansPassage() { return s.etat.ep.livresSansPassage; },
     courant() {
       const t = s.lecteur.t;
@@ -206,6 +233,16 @@ export default {
     restaurer: s.restaurer,
     remettre: s.remettre,
     basculerFige: s.basculerFige,
+    titreBloc: s.titreBloc,
+    refDe: s.refDe,
+    basculerChaine: s.basculerChaine,
+    titreSupprime: s.titreSupprime,
+    titreChaine(p, suivant, j) {
+      const base = j.lie
+        ? `« ${p.titre} » et « ${suivant.titre} » partagent un Passage · cliquer pour le couper en deux`
+        : `Présentés d'un seul tenant ? Cliquer pour lier « ${p.titre} » et « ${suivant.titre} » : un seul Passage pour les deux`;
+      return j.desactive ? `${base} (Passage figé : le défiger d'abord)` : base;
+    },
     passageEnLecture: s.passageEnLecture,
     debutsA(i) { return this.liste.filter((p) => this.idx[p.id]?.d === i); },
     finsA(i) { return this.liste.filter((p) => this.idx[p.id]?.f === i); },
@@ -339,7 +376,7 @@ export default {
 .apercu { flex: 1; min-width: 0; }
 .a-placer { width: 300px; flex: none; overflow-y: auto; transition: width .15s; }
 .a-placer.vide { width: 210px; }
-aside { flex: none; overflow-y: auto; }
+aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /* marge : le contour de sélection des cartes déborde de 2 px */
 .separateur { flex: none; width: 6px; margin: 0 -.5rem; cursor: col-resize; border-radius: 3px;
   background: linear-gradient(to right, transparent 2px, #ced4da 2px, #ced4da 4px, transparent 4px);
   touch-action: none; transition: background-color .15s; }
@@ -356,6 +393,30 @@ aside { flex: none; overflow-y: auto; }
 .a-valider-tag { font-size: .68rem; color: #8a5a00; white-space: nowrap; }
 .lien-livre { text-decoration: none; color: #0d6efd; font-size: .8rem; }
 .court { font-size: .8rem; cursor: help; }
+/* Passage partagé : les cartes d'un groupe se touchent, la chaîne est à cheval sur leur jonction */
+.carte.groupe-haut { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.carte.groupe-bas { border-top: 1px dashed #c5cbd1; border-top-left-radius: 0; border-top-right-radius: 0; }
+/* de la place pour la chaîne, qui déborde de ~11 px sur chaque carte */
+.carte.chaine-apres { padding-bottom: .65rem; } .carte.chaine-avant { padding-top: .65rem; }
+.carte.groupe-haut { padding-bottom: .8rem; } .carte.groupe-bas { padding-top: .8rem; }
+/* Passages liés : le contour (sélection, verrou) entoure le groupe, pas chaque carte */
+.carte.choisi.groupe-haut { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c), 0 -2px 0 var(--c); }
+.carte.choisi.groupe-bas { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c), 0 2px 0 var(--c), 0 3px 10px rgba(0,0,0,.15); }
+.carte.choisi.groupe-haut.groupe-bas { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c); }
+.carte.fige.groupe-haut { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a, inset 0 1px 0 #66bb6a; }
+.carte.fige.groupe-bas { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a, inset 0 -1px 0 #66bb6a; }
+.carte.fige.groupe-haut.groupe-bas { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a; }
+.jonction { position: relative; height: 0; z-index: 3; top: -.15rem; }
+.jonction.liee { top: 0; }
+.chaine { position: absolute; left: 80%; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center;
+  padding: 2px 4px; line-height: 0; border-radius: 999px; background: #fff; cursor: pointer;
+  border: 1px solid #e1e5e9; color: #aeb6be; transition: color .15s, border-color .15s, background .15s, box-shadow .15s; }
+.chaine:hover:not(:disabled) { color: #4f5d6b; border-color: #aeb6be; }
+/* liée : pastille pleine, bien visible */
+.chaine.liee { background: #1565c0; border-color: #1565c0; color: #fff; box-shadow: 0 1px 4px rgba(21,101,192,.45); }
+.chaine.liee:hover:not(:disabled) { background: #0d47a1; border-color: #0d47a1; color: #fff; }
+.chaine:disabled { cursor: not-allowed; opacity: .5; }
+.icone-chaine { display: block; }
 .duree { font-family: monospace; font-size: .75rem; color: #555; }
 .bornes { display: flex; align-items: center; gap: .15rem; margin-top: .3rem; flex-wrap: wrap; }
 .borne { font-family: monospace; font-size: .78rem; color: #333; margin-right: .1rem; }

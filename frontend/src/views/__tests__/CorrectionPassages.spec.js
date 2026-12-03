@@ -18,6 +18,7 @@ vi.mock('@/services/api', () => ({
     deplacerDebut: vi.fn(), deplacerFin: vi.fn(), supprimer: vi.fn(), restaurer: vi.fn(),
     deposer: vi.fn(), occuper: vi.fn(), remettre: vi.fn(),
     valider: vi.fn(), retirerValidation: vi.fn(), figer: vi.fn(), defiger: vi.fn(),
+    lier: vi.fn(), delier: vi.fn(),
   },
 }));
 
@@ -600,6 +601,144 @@ describe('CorrectionPassages', () => {
       // émission de 10 min : la piste fait deux fois la largeur visible
       expect(page.find('.piste').attributes('style')).toContain('width: 200%');
       expect(page.find('.defilement').exists()).toBe(true);
+    });
+  });
+
+  describe('Issue #435 — Passage partagé', () => {
+    // « Paradisi Gloria » est présenté avec « Vivre ensemble » : un seul extrait
+    const LIE = {
+      ...PASSAGE_B, id: 'pl', titre: 'Vivre ensemble', titre_resume: 'Vivre ensemble',
+      livre_id: 'l-pl', partage_avec: 'pb',
+    };
+    const avecLie = () => etatEmission({ passages: [PASSAGE_A, LIE, PASSAGE_B, PASSAGE_C] });
+    const chaine = (page, p) => page.find(`[data-jonction="${p.id}"] [data-test="chaine"]`);
+
+    it('chaque livre a sa carte, mais les contrôles et les bornes sont sur la dernière', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(avecLie());
+      const page = await monter();
+
+      expect(page.findAll('[data-carte]')).toHaveLength(4);
+      const ordre = page.findAll('[data-carte]').map((c) => c.attributes('data-carte'));
+      expect(ordre).toEqual(['pa', 'pl', 'pb', 'pc']);
+      const lie = carte(page, LIE);
+      expect(lie.text()).toContain('Vivre ensemble');
+      expect(lie.find('.bornes').exists()).toBe(false);
+      expect(lie.find('[data-test="lire-passage"]').exists()).toBe(false);
+      const derniere = carte(page, PASSAGE_B);
+      expect(derniere.find('[data-test="lire-passage"]').exists()).toBe(true);
+      expect(derniere.find('.bornes').text()).toContain('02:00');
+      expect(derniere.find('.bornes').text()).toContain('04:00');
+    });
+
+    it('un seul bloc de la frise porte les deux livres, un par ligne', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(avecLie());
+      const page = await monter();
+
+      expect(page.find('[data-bloc="pl"]').exists()).toBe(false);
+      const lignes = page.find('[data-bloc="pb"]').findAll('.livre-bloc').map((l) => l.text());
+      expect(lignes).toEqual(['Vivre ensemble', 'Paradisi Gloria']);
+    });
+
+    it('une chaîne grise entre deux Passages qui se touchent, aucune devant un trou', async () => {
+      const page = await monter();
+
+      // A finit où B commence ; un trou sépare B de C
+      expect(chaine(page, PASSAGE_A).exists()).toBe(true);
+      expect(chaine(page, PASSAGE_A).classes()).not.toContain('liee');
+      expect(chaine(page, PASSAGE_A).find('svg').exists()).toBe(true);
+      expect(page.find(`[data-jonction="${PASSAGE_B.id}"]`).exists()).toBe(false);
+      expect(page.findAll('[data-jonction]')).toHaveLength(1);
+    });
+
+    it('la chaîne entre deux livres d\'un même Passage est liée', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(avecLie());
+      const page = await monter();
+
+      expect(chaine(page, LIE).classes()).toContain('liee');
+      expect(chaine(page, PASSAGE_A).classes()).not.toContain('liee');
+    });
+
+    it('cliquer la chaîne grise lie le livre au suivant', async () => {
+      passagesService.lier.mockResolvedValue(sansSegments(etatEmission({
+        passages: [{ ...PASSAGE_A, partage_avec: 'pb', debut_ms: 13460, fin_ms: 240000 },
+          { ...PASSAGE_B, debut_ms: 13460, origine: 'corrige' }, PASSAGE_C],
+      })));
+      const page = await monter();
+
+      await chaine(page, PASSAGE_A).trigger('click');
+      await flushPromises();
+
+      expect(passagesService.lier).toHaveBeenCalledWith('pa');
+      expect(chaine(page, { id: 'pa' }).classes()).toContain('liee');
+      const journal = page.findAll('.journal li').map((l) => l.text());
+      expect(journal.some((l) => l.includes('« Le Fondateur » partage le Passage de « Paradisi Gloria »'))).toBe(true);
+    });
+
+    it('cliquer la chaîne liée coupe le Passage en deux : les livres se le partagent', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(avecLie());
+      passagesService.delier.mockResolvedValue(sansSegments(etatEmission({
+        passages: [PASSAGE_A, { ...LIE, partage_avec: null, fin_ms: 180000, origine: 'corrige' },
+          { ...PASSAGE_B, debut_ms: 180000, origine: 'corrige' }, PASSAGE_C],
+      })));
+      const page = await monter();
+
+      await chaine(page, LIE).trigger('click');
+      await flushPromises();
+
+      expect(passagesService.delier).toHaveBeenCalledWith('pl');
+      expect(chaine(page, LIE).classes()).not.toContain('liee');
+      expect(carte(page, LIE).find('.bornes').text()).toContain('03:00');
+      const journal = page.findAll('.journal li').map((l) => l.text());
+      expect(journal.some((l) => l.includes('« Vivre ensemble » délié'))).toBe(true);
+    });
+
+    it('la chaîne est désactivée sur un Passage figé', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: [{ ...PASSAGE_A, fige: true }, PASSAGE_B, PASSAGE_C],
+      }));
+      const page = await monter();
+
+      expect(chaine(page, PASSAGE_A).attributes('disabled')).toBeDefined();
+    });
+
+    it('⤴ sur un Passage partagé remet ses deux livres à placer', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(avecLie());
+      passagesService.remettre.mockResolvedValue(sansSegments(etatEmission({
+        passages: [PASSAGE_A, PASSAGE_C],
+        sans_passage: [LIVRE_A_PLACER,
+          { ...LIVRE_A_PLACER, titre: 'Vivre ensemble', titre_resume: 'Vivre ensemble' },
+          { ...LIVRE_A_PLACER, titre: 'Paradisi Gloria', titre_resume: 'Paradisi Gloria' }],
+      })));
+      const page = await monter();
+
+      await carte(page, PASSAGE_B).find('[title^="Remettre à placer"]').trigger('click');
+      await flushPromises();
+
+      expect(passagesService.remettre).toHaveBeenCalledWith('pb');
+      expect(page.find('.a-placer').text()).toContain('Vivre ensemble');
+      expect(page.find('.a-placer').text()).toContain('Paradisi Gloria');
+      const journal = page.findAll('.journal li').map((l) => l.text());
+      expect(journal.some((l) => l.includes('« Vivre ensemble + Paradisi Gloria » remis à placer'))).toBe(true);
+    });
+
+    it('un Passage partagé supprimé se restaure d\'un clic, pour tous ses livres', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: [PASSAGE_A, PASSAGE_C],
+        supprimes: [
+          { id: 'pl', titre: 'Vivre ensemble', titre_resume: 'Vivre ensemble', partage_avec: 'pb' },
+          { id: 'pb', titre: 'Paradisi Gloria', titre_resume: 'Paradisi Gloria', partage_avec: null },
+        ],
+      }));
+      passagesService.restaurer.mockResolvedValue(sansSegments(avecLie()));
+      const page = await monter();
+
+      const supprimes = page.findAll('[data-supprime]');
+      expect(supprimes).toHaveLength(1);
+      expect(supprimes[0].text()).toContain('Vivre ensemble + Paradisi Gloria');
+      await supprimes[0].find('button').trigger('click');
+      await flushPromises();
+
+      expect(passagesService.restaurer).toHaveBeenCalledWith('pb');
     });
   });
 

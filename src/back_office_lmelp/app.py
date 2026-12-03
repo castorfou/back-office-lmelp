@@ -4195,6 +4195,18 @@ def remettre_a_placer(passage_id: str) -> dict[str, Any]:
     return _corriger_passage(lambda: correction_passages.remettre(passage_id))
 
 
+@app.post("/api/passages/{passage_id}/lier")
+def lier_passage(passage_id: str) -> dict[str, Any]:
+    """Le livre partage le Passage du suivant (présentés d'un seul tenant)."""
+    return _corriger_passage(lambda: correction_passages.lier(passage_id))
+
+
+@app.post("/api/passages/{passage_id}/delier")
+def delier_passage(passage_id: str) -> dict[str, Any]:
+    """Le livre ne partage plus de Passage : il redevient à placer."""
+    return _corriger_passage(lambda: correction_passages.delier(passage_id))
+
+
 @app.post("/api/passages/{passage_id}/figer")
 def figer_passage(passage_id: str) -> dict[str, Any]:
     """Fige les deux bornes d'un Passage : plus rien ne les déplace."""

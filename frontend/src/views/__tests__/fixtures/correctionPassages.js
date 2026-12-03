@@ -12,7 +12,7 @@ export const EMISSIONS = [
 const passage = (id, titre, debutMs, finMs, extra = {}) => ({
   id, titre, titre_resume: titre, auteur: `Auteur de ${titre}`, section: 1, livre_id: `l-${id}`,
   episode_id: EPISODE_ID, date: '2026-11-15', debut_ms: debutMs, fin_ms: finMs,
-  origine: 'auto', place_main: false, fige: false, ...extra,
+  origine: 'auto', place_main: false, fige: false, partage_avec: null, ...extra,
 });
 
 // Segments [debut_ms, fin_ms, texte] ; un trou de 300 s entre B et C

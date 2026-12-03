@@ -108,6 +108,24 @@ endroit, et seulement ensuite ajuster les bornes :
   autre Passage, ou remettre à placer ce voisin aussi ;
 - déposer ensuite le livre sur ce trou (voir ci-dessous).
 
+### Deux livres d'un seul tenant
+
+Quand les critiques présentent deux livres d'un seul tenant, ils partagent le même Passage :
+les bornes se corrigent une seule fois, et la frise montre un seul bloc avec un livre par
+ligne. Le repérage le fait seul quand un Passage repéré dure moins de 2 s et touche le suivant.
+
+Entre deux Passages qui se touchent (sans trou), une chaîne chevauche la jonction :
+
+- **chaîne grise** : les deux livres ont chacun leur Passage ; un clic les **lie** et le Passage
+  du livre suivant vaut pour les deux (union des deux Passages) ;
+- **chaîne bleue** : les livres partagent le Passage ; un clic le **coupe en deux** à la phrase
+  la plus proche du milieu, chaque livre garde sa moitié ;
+- grisée, la chaîne indique un Passage figé : il faut d'abord le défiger.
+
+Dans un groupe, les boutons de contrôle et les bornes (début et fin de l'ensemble) ne
+figurent que sur la dernière carte. ✕ supprime tous les livres du groupe, ⤴ les remet tous à
+placer, et **Restaurer** les rétablit ensemble.
+
 ### Placer un livre manquant
 
 La liste **À placer** reprend les livres du résumé que le repérage n'a pas trouvés. Glisser un

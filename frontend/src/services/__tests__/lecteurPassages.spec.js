@@ -92,6 +92,16 @@ describe('lecteur de Passages', () => {
     expect(lecteur.suivant).toEqual(PARADISI);
   });
 
+  it('ne propose pas comme suivant le même extrait, partagé par un autre livre', async () => {
+    const PARTAGE = { ...FONDATEUR, id: 'p0', titre: 'Le Fondateur, tome 2', livre_id: 'l0', partage_avec: 'p1' };
+    await jouer(PARTAGE, [PARTAGE, FONDATEUR, PARADISI]);
+
+    audio.currentTime = 813.2;
+    verifierFin();
+
+    expect(lecteur.suivant).toEqual(PARADISI);
+  });
+
   it('ne propose pas de suivant après le dernier Passage', async () => {
     await jouer(PARADISI, [FONDATEUR, PARADISI]);
 
