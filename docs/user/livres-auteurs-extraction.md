@@ -54,6 +54,10 @@ Chaque épisode dans la liste déroulante affiche une pastille de couleur indiqu
 
 La légende **Statuts des épisodes**, juste sous le sélecteur, rappelle la signification de ces pastilles.
 
+La pastille de l'épisode affiché se met à jour dès qu'une action change son état
+(**Valider avec Babelio**, validation d'une suggestion, ajout manuel, livre traité ou
+écarté), sans recharger la page.
+
 Sous la légende viennent les **Détails de l'épisode** (titre et description, repliés), puis le bloc Babelio (bouton **Valider avec Babelio** et panneau **🔑 Cookie Babelio**), juste au-dessus de la liste des livres.
 
 Ces indicateurs permettent d'identifier rapidement les épisodes nécessitant une attention particulière et de suivre la progression du traitement global des avis critiques.

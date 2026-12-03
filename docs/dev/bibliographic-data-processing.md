@@ -169,62 +169,54 @@ def handle_book_validation(self, book_data: dict[str, Any]) -> dict[str, Any]:
 
 ### Vue d'ensemble
 
-Les épisodes déjà traités (avec livres en cache) sont identifiés visuellement dans l'interface par un préfixe `*`.
+Dans le sélecteur de la page Livres et Auteurs (`EpisodeDropdown`), chaque épisode porte
+une pastille : ⚪ non traité, 🔴 traitement incomplet, 🟢 traité.
 
-### Backend : Flag has_cached_books
+### Backend : flags `has_cached_books` et `has_incomplete_books`
 
-L'endpoint `/api/episodes-with-reviews` enrichit chaque épisode :
+L'endpoint `GET /api/episodes-with-reviews` enrichit chaque épisode :
 
-```python
-# app.py
+- `has_cached_books` : au moins une entrée dans `livresauteurs_cache` pour cet `episode_oid` ;
+- `has_incomplete_books` : au moins une entrée de cache dont le statut n'est pas `mongo`,
+  ou un livre du résumé sans entrée de cache
+  (`books_extraction_service.books_missing_from_partial_cache()`).
 
-# Pour chaque épisode
-episode_dict = episode.to_summary_dict()
-
-# Vérification cache
-cached_books = livres_auteurs_cache_service.get_books_by_episode_oid(episode_oid)
-episode_dict["has_cached_books"] = len(cached_books) > 0
-```
-
-**Réponse API** :
 ```json
 {
   "id": "507f...",
   "date": "2025-01-12",
   "titre": "Les nouvelles pages du polar",
-  "has_cached_books": true
+  "avis_critique_id": "6865...",
+  "has_cached_books": true,
+  "has_incomplete_books": false
 }
 ```
 
-### Frontend : Affichage visuel
+### Frontend : pastille
 
-La fonction `formatEpisodeOption()` ajoute le préfixe :
+`EpisodeDropdown.formatEpisode()` choisit le préfixe : 🔴 si `has_incomplete_books`, sinon
+🟢 si `has_cached_books`, sinon ⚪.
 
-```javascript
-// LivresAuteurs.vue
+### Mise à jour après un traitement
 
-formatEpisodeOption(episode) {
-  const date = new Date(episode.date).toLocaleDateString('fr-FR');
-  const title = episode.titre_corrige || episode.titre;
-  const prefix = episode.has_cached_books ? '* ' : '';
-  return `${prefix}${date} - ${title}`;
-}
-```
+`LivresAuteurs.vue` lit la liste des épisodes au chargement (`loadEpisodesWithReviews()`),
+puis la relit avec `refreshEpisodeBadges()` après chaque action qui change l'état de
+l'épisode affiché :
 
-**Rendu** :
-```
-* 12/01/2025 - Les nouvelles pages du polar    ← Déjà traité
-  05/01/2025 - Littérature contemporaine        ← Nouveau
-```
+- fin de « Valider avec Babelio » (`validateWithBabelio()`) : le backend passe
+  directement en base les livres vérifiés, sans aucune modale ;
+- traitement automatique d'un livre vérifié (`autoProcessVerified()`) ;
+- livre écarté (`deleteCacheEntry()`) ;
+- validation d'une suggestion et ajout manuel (`confirmValidation()`, `submitManualAdd()`).
 
-### Logique de détection
-
-Un épisode est marqué comme traité si au moins une entrée existe dans `livresauteurs_cache` avec l'`episode_oid` correspondant.
+`refreshEpisodeBadges()` ne passe pas `episodesLoading` à `true` : le sélecteur reste
+affiché pendant la requête. En cas d'erreur, la liste affichée reste celle d'avant.
 
 ### Tests
 
-- Backend : `tests/test_episodes_with_cached_books_flag.py` - 3 tests
-- Frontend : `frontend/tests/unit/formatEpisodeOption.spec.js` - 5 tests
+- Backend : `tests/test_episodes_with_cached_books_flag.py`
+- Frontend : `frontend/tests/unit/formatEpisodeOption.spec.js`,
+  `frontend/tests/integration/LivresAuteurs.episodeBadgeRefresh.test.js`
 
 ---
 
