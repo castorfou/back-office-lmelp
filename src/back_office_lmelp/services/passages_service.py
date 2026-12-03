@@ -612,6 +612,13 @@ class CorrectionPassages:
         if not cle.startswith("titre:"):
             signalements_service.clore_pour_correction(episode_oid, cle)
 
+    @staticmethod
+    def _clore_signalements_de_l_emission(episode_oid: str) -> None:
+        """La validation de l'émission clôt tous ses signalements ouverts."""
+        from .signalements_service import signalements_service
+
+        signalements_service.clore_pour_validation(episode_oid)
+
     def _corriger(self, passage: dict[str, Any], **bornes: int) -> None:
         self._collection("passages").update_one(
             {"_id": passage["_id"]},
@@ -779,19 +786,21 @@ class CorrectionPassages:
         self._collection("passages").delete_many(
             {"episode_oid": episode_oid, "a_placer": True, "$or": anciens}
         )
-        self._collection("passages").insert_one(
-            {
-                "episode_oid": episode_oid,
-                "titre": livre["titre_resume"],
-                "livre_oid": livre.get("livre_id"),
-                "debut_ms": debut_ms,
-                "fin_ms": fin_ms,
-                "origine": ORIGINE_CORRIGE,
-                "supprime": False,
-                "place_main": True,
-                "updated_at": datetime.now(UTC),
-            }
-        )
+        nouveau_passage = {
+            "episode_oid": episode_oid,
+            "titre": livre["titre_resume"],
+            "livre_oid": livre.get("livre_id"),
+            "debut_ms": debut_ms,
+            "fin_ms": fin_ms,
+            "origine": ORIGINE_CORRIGE,
+            "supprime": False,
+            "place_main": True,
+            "updated_at": datetime.now(UTC),
+        }
+        self._collection("passages").insert_one(nouveau_passage)
+        # un signalement resté ouvert (Passage disparu sans correction) est
+        # traité par ce placement à la main
+        self._clore_signalements(nouveau_passage)
         return self._devalider_et_relire(episode_oid)
 
     def _place_main(self, passage_id: str) -> dict[str, Any]:
@@ -867,22 +876,29 @@ class CorrectionPassages:
         passage = self._passage(passage_id)
         if passage.get("supprime"):
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
-        champs: dict[str, Any] = {"fige": fige, "updated_at": datetime.now(UTC)}
+        champs: dict[str, Any] = {"fige": fige}
         if fige:
+            # figer confirme les bornes : le Passage est corrigé, ses
+            # signalements sont traités ; défiger ne corrige rien
             champs["origine"] = ORIGINE_CORRIGE
-        self._collection("passages").update_one(
-            {"_id": passage["_id"]}, {"$set": champs}
-        )
+            self._marquer(passage, **champs)
+        else:
+            self._collection("passages").update_one(
+                {"_id": passage["_id"]},
+                {"$set": {**champs, "updated_at": datetime.now(UTC)}},
+            )
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation
     def valider(self, episode_oid: str) -> dict[str, Any]:
-        """Les Passages de l'émission sont vérifiés (pastille 🟢)."""
+        """Les Passages de l'émission sont vérifiés (pastille 🟢) : ses
+        signalements ouverts sont clos."""
         self._verifier_episode(episode_oid)
         self._collection("episodes").update_one(
             {"_id": ObjectId(episode_oid)},
             {"$set": {"passages_valides_le": datetime.now(UTC)}},
         )
+        self._clore_signalements_de_l_emission(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     def retirer_validation(self, episode_oid: str) -> dict[str, Any]:

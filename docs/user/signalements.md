@@ -29,7 +29,10 @@ source (`web` ou `mobile`) et les bornes écoutées. Quand le Passage a changé 
 montre aussi ses bornes actuelles.
 
 - **Corriger** ouvre « Correction des passages » sur l'émission, le Passage mis en avant.
-  Toute correction à la main de ce Passage clôt ses signalements ouverts.
+  Toute correction à la main de ce Passage clôt ses signalements ouverts, y compris
+  **figer** le Passage sans changer ses bornes (« les bornes sont bonnes »). Valider
+  l'émission (pastille 🟢) clôt tous ses signalements ouverts.
 - **Rejeter**, après confirmation, clôt le signalement sans toucher au Passage.
 
-Un nouveau repérage automatique ne clôt jamais un signalement.
+Un nouveau repérage automatique ne clôt jamais un signalement. Défiger un Passage ou retirer
+la validation de l'émission ne rouvre ni ne clôt rien.
