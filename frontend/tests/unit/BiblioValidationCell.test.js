@@ -784,4 +784,64 @@ describe('BiblioValidationCell', () => {
       });
     });
   });
+
+  // Issue #451 : le bouton d'une ligne suit le garde-fou Babelio de la page
+  // (cookie frais, essai TCP avant l'appel), comme « Valider avec Babelio »
+  describe('garde-fou Babelio du bouton de ligne', () => {
+    async function serviceMock() {
+      const { BiblioValidationService } = await import('../../src/services/BiblioValidationService.js');
+      const service = {
+        validateBiblio: vi.fn().mockResolvedValue({
+          status: 'verified',
+          data: { original: { author: 'Michel Houellebecq', title: 'Les Particules élémentaires' }, source: 'babelio' },
+        }),
+      };
+      BiblioValidationService.mockImplementation(() => service);
+      return service;
+    }
+
+    it('ressemble aux autres boutons de la ligne', async () => {
+      await serviceMock();
+      wrapper = mount(BiblioValidationCell, { props: defaultProps });
+
+      const bouton = wrapper.find('[data-testid="validate-button"]');
+      expect(bouton.classes()).toContain('btn');
+      expect(bouton.text()).toContain('Babelio');
+    });
+
+    it('est désactivé sans cookie Babelio frais', async () => {
+      const service = await serviceMock();
+      wrapper = mount(BiblioValidationCell, { props: { ...defaultProps, babelioUsable: false } });
+
+      const bouton = wrapper.find('[data-testid="validate-button"]');
+      expect(bouton.attributes('disabled')).toBeDefined();
+      expect(bouton.attributes('title')).toContain('cookie');
+      await wrapper.vm.startValidation();
+      expect(service.validateBiblio).not.toHaveBeenCalled();
+    });
+
+    it("n'appelle pas Babelio si l'essai préalable échoue", async () => {
+      const service = await serviceMock();
+      const beforeValidate = vi.fn().mockResolvedValue(false);
+      wrapper = mount(BiblioValidationCell, { props: { ...defaultProps, beforeValidate } });
+
+      await startValidationByClick(wrapper);
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(beforeValidate).toHaveBeenCalled();
+      expect(service.validateBiblio).not.toHaveBeenCalled();
+      expect(wrapper.find('[data-testid="validation-pending"]').exists()).toBe(true);
+    });
+
+    it("appelle Babelio quand l'essai préalable réussit", async () => {
+      const service = await serviceMock();
+      const beforeValidate = vi.fn().mockResolvedValue(true);
+      wrapper = mount(BiblioValidationCell, { props: { ...defaultProps, beforeValidate } });
+
+      await startValidationByClick(wrapper);
+      await new Promise((r) => setTimeout(r, 1100)); // limite 1 req/s
+
+      expect(service.validateBiblio).toHaveBeenCalled();
+    });
+  });
 });

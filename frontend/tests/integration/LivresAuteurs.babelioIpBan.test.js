@@ -200,4 +200,25 @@ describe('LivresAuteurs - ban IP Babelio (Issue #351)', () => {
     // Un nouveau cookie (après connexion) règle le problème : panneau ouvert
     expect(wrapper.vm.cookiePanelOpen).toBe(true);
   });
+
+  // Issue #451 : le bouton Babelio d'une ligne suit le même garde-fou
+  it("le bouton Babelio d'une ligne fait l'essai et affiche le bandeau du ban IP", async () => {
+    mockAxios({ reachable: false });
+    await mountPage();
+
+    const continuer = await wrapper.vm.probeBabelioForRow();
+    await wrapper.vm.$nextTick();
+
+    expect(continuer).toBe(false);
+    expect(axios.post).toHaveBeenCalledWith('/api/babelio/probe');
+    expect(wrapper.find('[data-test="babelio-blocked-banner"]').text()).toContain(IP_BAN_TEXT);
+  });
+
+  it("le bouton Babelio d'une ligne passe quand Babelio est joignable", async () => {
+    mockAxios({ reachable: true });
+    await mountPage();
+
+    expect(await wrapper.vm.probeBabelioForRow()).toBe(true);
+    expect(wrapper.find('[data-test="babelio-blocked-banner"]').exists()).toBe(false);
+  });
 });
