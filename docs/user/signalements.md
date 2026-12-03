@@ -17,7 +17,8 @@ Un clic sur un motif envoie le signalement, avec l'instant d'écoute et les born
 raison de l'échec. Un clic ailleurs referme le menu.
 
 Le signalement est anonyme : rien sur l'auditeur n'est enregistré. Le ⚠️ n'apparaît pas sur le
-Passage d'un titre pas encore validé (sans livre en base).
+Passage d'un titre pas encore validé (sans livre en base), ni sur un Passage vérifié (émission
+validée ou Passage figé) : le lecteur affiche alors **✓ Passage vérifié**.
 
 ## Traiter les signalements
 

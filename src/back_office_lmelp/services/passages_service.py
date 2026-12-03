@@ -448,6 +448,8 @@ class PassagesService:
                     "origine": stocke.get("origine", ORIGINE_AUTO),
                     "place_main": bool(stocke.get("place_main")),
                     "fige": bool(stocke.get("fige")),
+                    # bornes sûres : confirmées une à une ou avec toute l'émission
+                    "verifie": bool(stocke.get("fige")) or episode["valide"],
                 }
             )
 

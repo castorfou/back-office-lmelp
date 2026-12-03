@@ -203,3 +203,46 @@ def test_un_livre_sans_passage_porte_son_id_quand_il_est_valide(client, db, epis
     (absent,) = data["sans_passage"]
     assert absent["livre_id"] == str(livre.inserted_id)
     assert absent["raison"] == "supprime"
+
+
+# --- Passages vérifiés (Issue #446) ------------------------------------------
+# Un Passage est vérifié s'il est figé ou si son émission est validée.
+
+
+def test_les_passages_d_une_emission_validee_sont_verifies(client, db, episode):
+    from datetime import UTC, datetime
+
+    db.episodes.update_one(
+        {"_id": ObjectId(episode)},
+        {"$set": {"passages_valides_le": datetime(2026, 11, 20, tzinfo=UTC)}},
+    )
+
+    data = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    assert data["passages"]
+    assert all(p["verifie"] is True for p in data["passages"])
+
+
+def test_seul_un_passage_fige_est_verifie_dans_une_emission_non_validee(
+    client, db, episode
+):
+    db.passages.update_one(
+        {"episode_oid": episode, "titre": "Vivre après"}, {"$set": {"fige": True}}
+    )
+
+    data = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    verifies = {p["titre_resume"] for p in data["passages"] if p["verifie"]}
+    assert verifies == {"Vivre après"}
+
+
+def test_les_passages_d_un_livre_disent_s_ils_sont_verifies(client, db, episode):
+    livre = db.livres.insert_one({"titre": "Le Fondateur", "episodes": [episode]})
+    db.passages.update_one(
+        {"episode_oid": episode, "titre": "Le Fondateur"}, {"$set": {"fige": True}}
+    )
+
+    data = client.get(f"/api/livres/{livre.inserted_id}/passages").json()
+
+    (passage,) = data["passages"]
+    assert passage["verifie"] is True
