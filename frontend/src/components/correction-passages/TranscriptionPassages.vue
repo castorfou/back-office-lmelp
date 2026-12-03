@@ -21,8 +21,8 @@
       <div v-if="retour" class="retour-aide">↩ Déposer ici pour remettre « {{ retour.titre }} » à placer</div>
     </div>
   </div>
-  <div class="vc">
-    <aside ref="cartes">
+  <div class="vc" ref="vc">
+    <aside ref="cartes" :style="{ width: largeurLivres + 'px' }">
       <div v-for="p in liste" :key="p.id" :data-carte="p.id"
         :class="['carte', p.origine, { fige: p.fige, arme: arme && arme.id === p.id, choisi: choisi === p.id, autre: choisi && choisi !== p.id }]"
         :style="{ borderLeftColor: couleur(p), '--c': couleur(p) }" @click="selectionner(p)">
@@ -67,6 +67,11 @@
       <div class="manque" v-for="p in supprimes" :key="p.id" :data-supprime="p.id">🗑 {{ p.titre }} <button class="btn btn-secondary btn-sm" @click="restaurer(p.id)">Restaurer</button></div>
     </aside>
 
+    <!-- poignée : élargir la liste des livres (largeur retenue, commune aux deux pages) -->
+    <div class="separateur" role="separator" aria-orientation="vertical" data-test="separateur"
+      title="Glisser pour élargir la liste des livres · double-clic : largeur d'origine"
+      @pointerdown.prevent="saisirSeparateur" @dblclick="largeurParDefaut"></div>
+
     <div class="texte" ref="texte">
       <p v-if="arme" class="consigne">Cliquer le Segment où {{ arme.borne === 'debut' ? 'commence' : 'finit' }}
         « {{ arme.titre }} » · <a href="#" @click.prevent="arme = null">annuler</a></p>
@@ -96,12 +101,23 @@
 import * as s from '../../services/correctionPassages.js';
 import FriseApercu from './FriseApercu.vue';
 
+// largeur de la liste des livres, retenue dans le navigateur (Issue #451)
+const CLE_LARGEUR = 'correctionPassages.largeurLivres';
+const LARGEUR_DEFAUT = 345;
+const LARGEUR_MIN = 220;
+const PART_MAX = 0.6; // de la zone livres + transcription
+
+function largeurRetenue() {
+  const v = Number(localStorage.getItem(CLE_LARGEUR));
+  return Number.isFinite(v) && v >= LARGEUR_MIN ? v : LARGEUR_DEFAUT;
+}
+
 const TRANSITION = /\bon (commence|encha[iî]ne|continue|termine|poursuit|passe|finit)\b|\bapr[eè]s (ce|cette)\b|\b[A-Z][a-zé]+ \?$/i;
 
 export default {
   name: 'TranscriptionPassages',
   components: { FriseApercu },
-  data: () => ({ arme: null, ECOUTE_S: 15, survol: null, survolRetour: false }),
+  data: () => ({ arme: null, ECOUTE_S: 15, survol: null, survolRetour: false, largeurLivres: largeurRetenue() }),
   computed: {
     segments: () => s.etat.ep.segments,
     sousPoignee: () => s.poignee.seg,
@@ -154,7 +170,35 @@ export default {
       if (r.top < c.top || r.bottom > c.bottom) this.defiler(cont, el, 8);
     },
   },
+  beforeUnmount() {
+    this.lacherSeparateur();
+  },
   methods: {
+    borneLargeur(px) {
+      const zone = this.$refs.vc?.clientWidth || 0;
+      const max = zone ? Math.max(LARGEUR_MIN, zone * PART_MAX) : Infinity;
+      return Math.round(Math.min(max, Math.max(LARGEUR_MIN, px)));
+    },
+    saisirSeparateur(e) {
+      const depart = e.clientX;
+      const largeur = this.largeurLivres;
+      this.suivreSeparateur = (m) => { this.largeurLivres = this.borneLargeur(largeur + m.clientX - depart); };
+      this.finSeparateur = () => {
+        this.lacherSeparateur();
+        localStorage.setItem(CLE_LARGEUR, String(this.largeurLivres));
+      };
+      window.addEventListener('pointermove', this.suivreSeparateur);
+      window.addEventListener('pointerup', this.finSeparateur);
+    },
+    lacherSeparateur() {
+      if (this.suivreSeparateur) window.removeEventListener('pointermove', this.suivreSeparateur);
+      if (this.finSeparateur) window.removeEventListener('pointerup', this.finSeparateur);
+      this.suivreSeparateur = this.finSeparateur = null;
+    },
+    largeurParDefaut() {
+      this.largeurLivres = LARGEUR_DEFAUT;
+      localStorage.setItem(CLE_LARGEUR, String(LARGEUR_DEFAUT));
+    },
     fmt: s.fmt,
     couleur: s.couleur,
     estCourt: s.estCourt,
@@ -295,7 +339,11 @@ export default {
 .apercu { flex: 1; min-width: 0; }
 .a-placer { width: 300px; flex: none; overflow-y: auto; transition: width .15s; }
 .a-placer.vide { width: 210px; }
-aside { width: 345px; flex: none; overflow-y: auto; }
+aside { flex: none; overflow-y: auto; }
+.separateur { flex: none; width: 6px; margin: 0 -.5rem; cursor: col-resize; border-radius: 3px;
+  background: linear-gradient(to right, transparent 2px, #ced4da 2px, #ced4da 4px, transparent 4px);
+  touch-action: none; transition: background-color .15s; }
+.separateur:hover { background-color: #e7f1ff; }
 .carte { border-left: 5px solid; padding: .25rem .5rem; margin-bottom: .3rem; background: #fafafa; border-radius: 3px; font-size: .82rem; }
 .carte.corrige { background: #fff8e1; } .carte.arme { outline: 2px dashed #000; }
 .carte { transition: opacity .2s, box-shadow .2s; }

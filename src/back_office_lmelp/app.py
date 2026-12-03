@@ -183,6 +183,11 @@ class ValidateSuggestionRequest(BaseModel):
     user_validated_publisher: str | None = None
     babelio_publisher: str | None = None  # Issue #85: Enrichissement Babelio
     babelio_url: str | None = None  # Issue #85: URL Babelio du livre
+    # Livre tel qu'il est dans le résumé : titre de l'entrée de cache créée pour
+    # un livre qui n'en a pas encore (Issue #451)
+    titre_resume: str | None = None
+    auteur_resume: str | None = None
+    programme: bool | None = None
 
 
 class AutoProcessVerifiedRequest(BaseModel):
@@ -1146,21 +1151,12 @@ async def get_livres_auteurs(
         else:
             # Cache partiel (ex: rafraîchissement qui garde les livres en base) :
             # les livres du résumé sans entrée de cache reviennent sans statut.
-            # Seulement si le résumé compte plus de livres que le cache : un
-            # cache complet dont un titre diffère du résumé (« Peau d'ours » /
-            # « Peau d'ourse ») n'a aucun livre manquant.
             try:
-                extracted = (
-                    books_extraction_service.extract_books_from_summaries_markdown(
-                        avis_critiques
+                all_books.extend(
+                    books_extraction_service.books_missing_from_partial_cache(
+                        avis_critiques, cached_books
                     )
                 )
-                if len(extracted) > len(cached_books):
-                    all_books.extend(
-                        books_extraction_service.books_missing_from_cache(
-                            extracted, cached_books
-                        )
-                    )
             except Exception as completion_error:
                 print(f"⚠️ Erreur complétion du cache: {completion_error}")
 
@@ -1331,10 +1327,23 @@ async def get_episodes_with_reviews() -> list[dict[str, Any]]:
                 episode_dict["has_cached_books"] = len(cached_books) > 0
 
                 # Ajouter le flag has_incomplete_books pour identifier les épisodes avec livres non validés
-                # (au moins un livre avec status != 'mongo')
+                # (au moins un livre avec status != 'mongo', ou un livre du résumé
+                # sans entrée de cache, que Livres et Auteurs affiche non traité)
                 has_incomplete = any(
                     book.get("status") != "mongo" for book in cached_books
                 )
+                if cached_books and not has_incomplete and avis_critique:
+                    try:
+                        has_incomplete = bool(
+                            books_extraction_service.books_missing_from_partial_cache(
+                                [avis_critique], cached_books
+                            )
+                        )
+                    except Exception as completion_error:
+                        print(
+                            f"⚠️ Livres du résumé hors cache ({episode_oid}): "
+                            f"{completion_error}"
+                        )
                 episode_dict["has_incomplete_books"] = has_incomplete
 
                 episodes_with_reviews.append(episode_dict)

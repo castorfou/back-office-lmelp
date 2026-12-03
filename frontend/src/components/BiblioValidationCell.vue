@@ -17,11 +17,12 @@
         <span class="status-text">À valider</span>
         <button
           @click="startValidation"
-          class="retry-button"
+          class="btn btn-outline-primary btn-cell"
           data-testid="validate-button"
-          title="Valider ce livre avec Babelio"
+          :disabled="!babelioUsable"
+          :title="babelioUsable ? 'Valider ce livre avec Babelio' : babelioHint"
         >
-          ↻
+          🔍 Babelio
         </button>
       </div>
     </div>
@@ -39,11 +40,12 @@
         <span class="status-text">Erreur</span>
         <button
           @click="startValidation"
-          class="retry-button"
+          class="btn btn-outline-primary btn-cell"
           data-testid="retry-button"
-          title="Réessayer la vérification"
+          :disabled="!babelioUsable"
+          :title="babelioUsable ? 'Réessayer la vérification' : babelioHint"
         >
-          ↻
+          ↻ Réessayer
         </button>
       </div>
     </div>
@@ -57,11 +59,12 @@
         <span class="status-text">Bloqué (403)</span>
         <button
           @click="startValidation"
-          class="retry-button"
+          class="btn btn-outline-primary btn-cell"
           data-testid="retry-button"
-          title="Réessayer après avoir corrigé le cookie Babelio"
+          :disabled="!babelioUsable"
+          :title="babelioUsable ? 'Réessayer après avoir corrigé le cookie Babelio' : babelioHint"
         >
-          ↻
+          ↻ Réessayer
         </button>
       </div>
     </div>
@@ -150,6 +153,21 @@ export default {
     validating: {
       type: Boolean,
       default: false
+    },
+    // Garde-fou Babelio de la page (Issue #451) : sans cookie frais, Babelio
+    // répond 403, et un 403 peut tourner au ban IP
+    babelioUsable: {
+      type: Boolean,
+      default: true
+    },
+    babelioHint: {
+      type: String,
+      default: 'Collez d’abord un cookie Babelio frais'
+    },
+    // Essai préalable (TCP) : faux = Babelio injoignable, rien n'est envoyé
+    beforeValidate: {
+      type: Function,
+      default: null
     }
   },
 
@@ -232,12 +250,17 @@ export default {
     },
 
     async startValidation() {
-      if (!this.hasValidProps) {
+      if (!this.hasValidProps || !this.babelioUsable) {
         this.isLoading = false;
         return;
       }
 
       this.isLoading = true;
+      if (this.beforeValidate && !(await this.beforeValidate())) {
+        this.isLoading = false;
+        return;
+      }
+
       this.hasError = false;
       this.errorMessage = '';
       this.validationResult = null;
@@ -483,22 +506,27 @@ export default {
 }
 
 /* Retry button */
-.retry-button {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  font-size: 1rem;
-  padding: 0.125rem;
-  border-radius: 2px;
-  margin-left: 0.25rem;
+.btn-cell {
+  align-self: flex-start; /* pas étiré sur la largeur de la cellule */
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
-.retry-button:hover {
-  background-color: rgba(255, 255, 255, 0.2);
+.btn-outline-primary {
+  background: #fff;
+  color: #0d6efd;
+  border: 1px solid #0d6efd;
 }
 
-.retry-button:active {
-  transform: scale(0.95);
+.btn-outline-primary:hover:not(:disabled) {
+  background: #0d6efd;
+  color: #fff;
 }
+
+.btn-cell:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 </style>

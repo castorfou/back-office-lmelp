@@ -242,6 +242,42 @@ class StatsService:
         # Retourner la différence
         return int(max(0, non_masked_count - episodes_with_avis_count))
 
+    def _episodes_avec_livres_hors_cache(self) -> set[str]:
+        """Épisodes analysés dont un livre du résumé n'a pas d'entrée de cache.
+
+        Livres et Auteurs affiche ces livres non traités (pastille rouge) : leur
+        épisode n'est pas entièrement passé par Livres et Auteurs. Même calcul que
+        la page (`books_missing_from_partial_cache`), titres écartés exclus.
+        Retourne des episode_oid (String).
+        """
+        from .books_extraction_service import books_extraction_service
+
+        cache_par_episode: dict[str, list[dict[str, Any]]] = {}
+        for entree in self.mongodb_service.get_collection("livresauteurs_cache").find(
+            {},
+            {"episode_oid": 1, "titre": 1, "suggested_title": 1, "validated_title": 1},
+        ):
+            if entree.get("episode_oid"):
+                cache_par_episode.setdefault(str(entree["episode_oid"]), []).append(
+                    entree
+                )
+
+        episodes: set[str] = set()
+        for avis in self.mongodb_service.get_collection("avis_critiques").find(
+            {}, {"episode_oid": 1, "summary": 1, "livres_ecartes": 1}
+        ):
+            cache = cache_par_episode.get(str(avis.get("episode_oid")))
+            if not cache:
+                continue
+            try:
+                if books_extraction_service.books_missing_from_partial_cache(
+                    [avis], cache
+                ):
+                    episodes.add(str(avis["episode_oid"]))
+            except Exception as e:
+                logger.warning(f"Livres hors cache ({avis.get('episode_oid')}): {e}")
+        return episodes
+
     def _count_avis_critiques_without_analysis(self) -> int:
         """
         Compte les épisodes non masqués avec avis critiques mais sans analyse (Issue #128, #143, #148).
@@ -295,11 +331,14 @@ class StatsService:
         # Filtrer pour ne garder que les épisodes NON masqués
         episodes_analyzed_non_masked = episodes_analyzed & non_masked_episode_ids
 
-        # Calculer la différence: épisodes avec avis mais non analysés
-        count_with_avis = len(episodes_with_avis_non_masked)
-        count_analyzed = len(episodes_analyzed_non_masked)
+        # Un épisode dont un livre du résumé n'a pas d'entrée de cache n'est
+        # que partiellement analysé (Issue #451)
+        episodes_analyzed_non_masked -= {
+            ObjectId(ep_id) for ep_id in self._episodes_avec_livres_hors_cache()
+        }
 
-        return int(max(0, count_with_avis - count_analyzed))
+        # Épisodes avec avis mais non (entièrement) analysés
+        return len(episodes_with_avis_non_masked - episodes_analyzed_non_masked)
 
     def get_detailed_breakdown(self) -> list[dict[str, Any]]:
         """
@@ -475,8 +514,14 @@ Total livres traités : {total_traites}"""
             return 0
 
         cache_collection = self.mongodb_service.get_collection("livresauteurs_cache")
-        episodes_traites = set(cache_collection.distinct("episode_oid")) - set(
-            cache_collection.distinct("episode_oid", {"status": {"$ne": "mongo"}})
+        # un livre du résumé sans entrée de cache n'est pas traité (Issue #451) :
+        # l'émission compte alors dans « Avis critiques sans analyse »
+        episodes_traites = (
+            set(cache_collection.distinct("episode_oid"))
+            - set(
+                cache_collection.distinct("episode_oid", {"status": {"$ne": "mongo"}})
+            )
+            - self._episodes_avec_livres_hors_cache()
         )
         return sum(
             1

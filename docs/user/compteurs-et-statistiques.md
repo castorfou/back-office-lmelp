@@ -100,13 +100,17 @@ db.avis_critiques.aggregate([
 **Note importante:** Le calcul utilise une aggregation avec `$lookup` pour filtrer les avis critiques dont l'épisode est masqué. Cela garantit que seuls les épisodes non masqués sont comptés.
 
 ### 5. Avis critiques sans analyse
-**Valeur:** Épisodes avec avis critique mais sans extraction des livres
+**Valeur:** Épisodes avec avis critique pas (entièrement) passés par Livres et Auteurs
 **Collections:** `avis_critiques`, `livresauteurs_cache`, `episodes`
 **Formule:**
 ```
-COUNT(DISTINCT avis_critiques.episode_oid WHERE episode.masked ≠ true)
-- COUNT(DISTINCT livresauteurs_cache.episode_oid WHERE episode.masked ≠ true)
+COUNT(DISTINCT avis_critiques.episode_oid WHERE episode.masked ≠ true
+      AND (aucune entrée livresauteurs_cache
+           OR un livre du résumé sans entrée livresauteurs_cache))
 ```
+Un livre du résumé sans entrée de cache est celui que Livres et Auteurs affiche « À
+valider » alors que les autres livres sont traités ; la pastille de l'épisode est alors
+rouge (🔴). Un titre écarté du résumé ne compte pas.
 
 ### 6. Livres suggérés
 **Valeur:** Livres avec statut "suggested" dans le cache
@@ -179,6 +183,7 @@ COUNT(emissions WHERE aucun avis.emission_oid = emission._id
 
 épisodes traités = DISTINCT livresauteurs_cache.episode_oid
                  - DISTINCT livresauteurs_cache.episode_oid WHERE status ≠ "mongo"
+                 - épisodes dont un livre du résumé n'a pas d'entrée de cache
 ```
 Une émission dont l'épisode n'est pas encore traité dans Livres et Auteurs n'apparaît
 que dans « Avis critiques sans analyse » : les deux compteurs ne se recouvrent pas. Sur

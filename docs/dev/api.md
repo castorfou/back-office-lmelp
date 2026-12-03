@@ -832,6 +832,12 @@ modale. Quand elle est présente :
   depuis la page du livre (cache disque Babelio) ;
 - un échec de cette récupération est logué, sans faire échouer la validation.
 
+`titre_resume`, `auteur_resume`, `programme` (optionnels) : le livre tel qu'il est dans le
+résumé. Un livre du résumé sans entrée de cache (sans `cache_id`, ajouté à la liste par
+`GET /api/livres-auteurs`) reçoit une entrée de cache sous ce titre, marquée `mongo` : la
+page compare les titres du résumé à ceux du cache, et le livre ne revient pas « À
+valider ».
+
 #### Réponse
 
 **200 OK**

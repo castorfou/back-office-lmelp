@@ -95,6 +95,21 @@ class BooksExtractionService:
             if normalize_for_matching(book.get("titre", "")) not in known_titles
         ]
 
+    def books_missing_from_partial_cache(
+        self, avis_critiques: list[dict[str, Any]], cached: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Livres du résumé sans entrée de cache, que Livres et Auteurs affiche
+        comme non traités.
+
+        Seulement si le résumé compte plus de livres que le cache : un cache
+        complet dont un titre diffère du résumé (« Peau d'ours » / « Peau
+        d'ourse ») n'a aucun livre manquant. Les titres écartés ne comptent pas.
+        """
+        extracted = self.extract_books_from_summaries_markdown(avis_critiques)
+        if len(extracted) <= len(cached):
+            return []
+        return self.books_missing_from_cache(extracted, cached)
+
     def _extract_books_from_single_review(
         self, avis_critique: dict[str, Any]
     ) -> list[dict[str, Any]]:

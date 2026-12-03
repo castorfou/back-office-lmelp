@@ -621,6 +621,13 @@ status (`needsBabelioValidation()`). Two consequences:
   matching against every cached episode of the local database, not only against mocks.
 - Avis matching takes its candidates from `livres.episodes` too, not only from the `mongo`
   cache entries: a book in the database stays a candidate whatever its cache status.
+- A summary book with **no cache entry** is untreated, even if every cache entry of the
+  episode is `mongo`. Anything that decides an episode is « traité » (L&A badge
+  `has_incomplete_books`, dashboard tiles) must also call
+  `books_extraction_service.books_missing_from_partial_cache()`, the same helper the page
+  uses. Validating such a book (no `cache_id`) creates its cache entry under the
+  **summary** title (`titre_resume`) in `handle_book_validation()`; otherwise the book
+  comes back « à valider ».
 
 ### Calibre SQLite File: Retry on Open, Cache on mtime, Test on a Real File
 

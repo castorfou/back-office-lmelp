@@ -602,4 +602,48 @@ describe('CorrectionPassages', () => {
       expect(page.find('.defilement').exists()).toBe(true);
     });
   });
+
+  describe('Issue #451 — poignée entre les livres et la transcription', () => {
+    const CLE = 'correctionPassages.largeurLivres';
+    const largeur = (page) => page.find('aside').attributes('style');
+    const pointeur = (type, clientX) => Object.assign(new Event(type), { clientX });
+
+    beforeEach(() => localStorage.removeItem(CLE));
+
+    it('glisser la poignée élargit la liste des livres et retient la largeur', async () => {
+      const page = await monter();
+      expect(largeur(page)).toContain('width: 345px');
+
+      await page.find('[data-test="separateur"]').trigger('pointerdown', { clientX: 400 });
+      window.dispatchEvent(pointeur('pointermove', 500));
+      window.dispatchEvent(pointeur('pointerup', 500));
+      await page.vm.$nextTick();
+
+      expect(largeur(page)).toContain('width: 445px');
+      expect(localStorage.getItem(CLE)).toBe('445');
+    });
+
+    it('reprend la largeur retenue et ne descend pas sous 220 px', async () => {
+      localStorage.setItem(CLE, '500');
+      const page = await monter();
+      expect(largeur(page)).toContain('width: 500px');
+
+      await page.find('[data-test="separateur"]').trigger('pointerdown', { clientX: 400 });
+      window.dispatchEvent(pointeur('pointermove', 0));
+      window.dispatchEvent(pointeur('pointerup', 0));
+      await page.vm.$nextTick();
+
+      expect(largeur(page)).toContain('width: 220px');
+    });
+
+    it('un double-clic remet la largeur d\'origine', async () => {
+      localStorage.setItem(CLE, '500');
+      const page = await monter();
+
+      await page.find('[data-test="separateur"]').trigger('dblclick');
+
+      expect(largeur(page)).toContain('width: 345px');
+      expect(localStorage.getItem(CLE)).toBe('345');
+    });
+  });
 });

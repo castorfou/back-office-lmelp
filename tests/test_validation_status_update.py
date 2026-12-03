@@ -14,7 +14,7 @@ class TestValidationStatusUpdate:
     """Tests TDD pour s'assurer que la validation met à jour le status vers 'mongo'."""
 
     @patch(
-        "back_office_lmelp.services.collections_management_service.livres_auteurs_cache_service"
+        "back_office_lmelp.services.livres_auteurs_cache_service.livres_auteurs_cache_service"
     )
     @patch(
         "back_office_lmelp.services.collections_management_service.collections_management_service.mongodb_service"
@@ -30,6 +30,8 @@ class TestValidationStatusUpdate:
         # Mock des services
         mock_mongodb_service.create_author_if_not_exists.return_value = mock_author_id
         mock_mongodb_service.create_book_if_not_exists.return_value = mock_book_id
+        mock_cache_service.get_books_by_episode_oid.return_value = []
+        mock_cache_service.create_cache_entry.return_value = ObjectId()
 
         book_data = {
             "cache_id": None,  # Pas de cache pour cette suggestion
