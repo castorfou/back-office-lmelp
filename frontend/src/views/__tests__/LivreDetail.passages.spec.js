@@ -106,6 +106,29 @@ describe('LivreDetail - écoute des Passages', () => {
     expect(autre.find('[data-test="corriger-passages"]').exists()).toBe(true);
   });
 
+  it('ne propose « Corriger » que si ni l\'émission ni le Passage ne sont validés', async () => {
+    const reponse = axios.get.getMockImplementation();
+    axios.get.mockImplementation((url) => {
+      if (url.endsWith('/passages')) {
+        return Promise.resolve({
+          data: {
+            // émission e1 non validée, mais son Passage est figé (vérifié)
+            passages: [{ ...PASSAGE, fige: true, verifie: true }],
+            sans_passage: [{ episode_id: 'e2', raison: 'non_repere' }],
+            episodes_valides: [],
+          },
+        });
+      }
+      return reponse(url);
+    });
+    const fiche = monter();
+    await flushPromises();
+
+    const [passageValide, sansPassage] = fiche.findAll('[data-test="emission-item"]');
+    expect(passageValide.find('[data-test="corriger-passages"]').exists()).toBe(false);
+    expect(sansPassage.find('[data-test="corriger-passages"]').exists()).toBe(true);
+  });
+
   it('garde la fiche quand les Passages ne se chargent pas', async () => {
     axios.get.mockImplementation((url) => {
       if (url.endsWith('/passages')) return Promise.reject(new Error('réseau'));
