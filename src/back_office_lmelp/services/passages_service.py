@@ -660,6 +660,35 @@ class PassagesService:
             "sans_passage": sans_passage,
         }
 
+    def passages_des_livres(self, livre_oids: list[str]) -> dict[str, list[Any]]:
+        """Les Passages de plusieurs livres, par date, sans segments.
+
+        Chaque livre demandé a sa clé, avec une liste vide s'il n'a aucun
+        Passage. Une émission n'est lue qu'une fois, même si plusieurs livres
+        demandés y ont été présentés.
+        """
+        ids = list(dict.fromkeys(i for i in livre_oids if ObjectId.is_valid(i)))
+        resultat: dict[str, list[Any]] = {i: [] for i in ids}
+        if not ids:
+            return resultat
+        livres = self.mongodb_service.get_collection("livres").find(
+            {"_id": {"$in": [ObjectId(i) for i in ids]}}, {"episodes": 1}
+        )
+        livres_par_episode: dict[str, set[str]] = {}
+        for livre in livres:
+            for episode_oid in livre.get("episodes") or []:
+                livres_par_episode.setdefault(str(episode_oid), set()).add(
+                    str(livre["_id"])
+                )
+        for episode_oid, demandes in livres_par_episode.items():
+            emission = self.passages_de(episode_oid, avec_segments=False)
+            for passage in emission["passages"]:
+                if passage["livre_id"] in demandes:
+                    resultat[passage["livre_id"]].append(passage)
+        for passages in resultat.values():
+            passages.sort(key=lambda p: p["date"] or "")
+        return resultat
+
 
 class CorrectionPassages:
     """Corrections à la main des Passages d'une émission.

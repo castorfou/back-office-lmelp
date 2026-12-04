@@ -1,13 +1,14 @@
 <template>
   <!-- Rond devant le titre d'un livre : lit son Passage dans le lecteur du bas -->
+  <template v-if="vide" />
   <button
-    v-if="passage"
+    v-else-if="lePassage"
     type="button"
     class="passage-rond"
-    :class="{ actif: enLecture, verifie: passage.verifie }"
+    :class="{ actif: enLecture, verifie: estVerifie }"
     :aria-label="enLecture ? 'Pause' : 'Écouter le Passage'"
     :title="titre"
-    @click.stop.prevent="basculer(passage, liste)"
+    @click.stop.prevent="basculer(lePassage, laListe)"
   >
     <svg v-if="enLecture" viewBox="0 0 10 10" width="9" height="9" aria-hidden="true">
       <rect x="1.5" y="1" width="2.5" height="8" fill="currentColor" />
@@ -38,19 +39,42 @@ export default {
     passage: { type: Object, default: null },
     /** Les Passages du contexte, dans l'ordre : le suivant est proposé à la fin. */
     liste: { type: Array, default: () => [] },
+    /**
+     * Tous les Passages d'un livre hors contexte d'émission (Palmarès, OnKindle,
+     * Mes recommandations, Auteur) : le premier est lu, les autres le suivent.
+     * Une liste vide n'affiche rien.
+     */
+    passagesLivre: { type: Array, default: null },
     /** Pourquoi il n'y a pas de Passage : pas_de_segments, supprime, non_repere. */
     raison: { type: String, default: 'non_repere' },
   },
   computed: {
+    vide() {
+      return Array.isArray(this.passagesLivre) && this.passagesLivre.length === 0;
+    },
+    lePassage() {
+      return this.passagesLivre ? this.passagesLivre[0] : this.passage;
+    },
+    laListe() {
+      return this.passagesLivre || this.liste;
+    },
+    /** Doré quand tous les Passages du livre sont vérifiés. */
+    estVerifie() {
+      return this.passagesLivre
+        ? this.passagesLivre.every((p) => p.verifie)
+        : Boolean(this.passage.verifie);
+    },
     enLecture() {
-      return enCours(this.passage) && lecteur.statut === 'lecture';
+      return enCours(this.lePassage) && lecteur.statut === 'lecture';
     },
     duree() {
-      return formaterDuree(dureeSecondes(this.passage));
+      return formaterDuree(dureeSecondes(this.lePassage));
     },
     titre() {
+      const nombre = this.passagesLivre ? this.passagesLivre.length : 1;
       const ecouter = `Écouter les critiques en parler (${this.duree})`;
-      return this.passage.verifie ? `${ecouter} — Passage vérifié` : ecouter;
+      const plusieurs = nombre > 1 ? ` — ${nombre} Passages à la suite` : '';
+      return this.estVerifie ? `${ecouter}${plusieurs} — Passage vérifié` : ecouter + plusieurs;
     },
     motif() {
       return MOTIFS[this.raison] || MOTIFS.non_repere;

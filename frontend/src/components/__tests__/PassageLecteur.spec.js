@@ -77,6 +77,46 @@ describe('PassageBouton', () => {
     expect(normal.find('button').attributes('title')).not.toMatch(/vérifié/);
   });
 
+  describe('livre présenté dans plusieurs émissions (Issue #464)', () => {
+    const RECENT = { ...FONDATEUR, id: 'p3', episode_id: 'e2', date: '2026-11-22' };
+
+    it('lance le premier Passage avec tous ceux du livre à la suite', async () => {
+      const bouton = monter(PassageBouton, { passagesLivre: [FONDATEUR, RECENT] });
+
+      await bouton.find('button').trigger('click');
+
+      expect(lecteur.passage).toEqual(FONDATEUR);
+      expect(lecteur.liste).toEqual([FONDATEUR, RECENT]);
+    });
+
+    it('indique le nombre de Passages quand il y en a plusieurs', () => {
+      const plusieurs = monter(PassageBouton, { passagesLivre: [FONDATEUR, RECENT] });
+      const un = monter(PassageBouton, { passagesLivre: [FONDATEUR] });
+
+      expect(plusieurs.find('button').attributes('title')).toMatch(/2 Passages/);
+      expect(un.find('button').attributes('title')).not.toMatch(/Passages/);
+    });
+
+    it("n'est doré que si tous les Passages sont vérifiés", () => {
+      const tous = monter(PassageBouton, {
+        passagesLivre: [{ ...FONDATEUR, verifie: true }, { ...RECENT, verifie: true }],
+      });
+      const un_seul = monter(PassageBouton, {
+        passagesLivre: [{ ...FONDATEUR, verifie: true }, { ...RECENT, verifie: false }],
+      });
+
+      expect(tous.find('button').classes()).toContain('verifie');
+      expect(un_seul.find('button').classes()).not.toContain('verifie');
+    });
+
+    it("n'affiche rien quand le livre n'a aucun Passage", () => {
+      const bouton = monter(PassageBouton, { passagesLivre: [] });
+
+      expect(bouton.find('button').exists()).toBe(false);
+      expect(bouton.find('.passage-absent').exists()).toBe(false);
+    });
+  });
+
   it("dit pourquoi un livre n'a pas de Passage", () => {
     const bouton = monter(PassageBouton, { passage: null, raison: 'pas_de_segments' });
 

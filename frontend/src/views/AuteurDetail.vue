@@ -70,6 +70,7 @@
           >
             <div class="livre-info">
               <div class="livre-title-row">
+                <PassageBouton :passages-livre="passagesDe(livre.livre_id)" />
                 <router-link
                   :to="`/livre/${livre.livre_id}`"
                   class="livre-title-link"
@@ -118,12 +119,16 @@
 <script>
 import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
+import PassageBouton from '../components/PassageBouton.vue';
+import { passagesLivresMixin } from '../utils/passagesLivres.js';
 
 export default {
   name: 'AuteurDetail',
   components: {
-    Navigation
+    Navigation,
+    PassageBouton,
   },
+  mixins: [passagesLivresMixin],
   data() {
     return {
       auteur: null,
@@ -144,6 +149,7 @@ export default {
         // Issue #103: Utiliser une URL relative pour bénéficier du proxy Vite
         const response = await axios.get(`/api/auteur/${auteurId}`);
         this.auteur = response.data;
+        this.chargerPassagesLivres((this.auteur.livres || []).map((l) => l.livre_id));
       } catch (err) {
         console.error('Erreur lors du chargement de l\'auteur:', err);
         if (err.response?.status === 404) {

@@ -99,6 +99,7 @@
 
               <!-- Titre -->
               <td class="col-titre">
+                <PassageBouton :passages-livre="passagesDe(book.mongo_livre_id)" />
                 <router-link
                   v-if="book.mongo_livre_id"
                   :to="`/livre/${book.mongo_livre_id}`"
@@ -198,13 +199,18 @@
 <script>
 import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
+import PassageBouton from '../components/PassageBouton.vue';
+import { passagesLivresMixin } from '../utils/passagesLivres.js';
 
 export default {
   name: 'OnKindle',
 
   components: {
     Navigation,
+    PassageBouton,
   },
+
+  mixins: [passagesLivresMixin],
 
   data() {
     return {
@@ -319,6 +325,8 @@ export default {
 
         const response = await axios.get('/api/calibre/onkindle');
         this.books = response.data.books || [];
+        // Un livre hors base (mongo_livre_id null) n'a pas de Passage : ignoré
+        this.chargerPassagesLivres(this.books.map((b) => b.mongo_livre_id));
       } catch (err) {
         if (err.response && err.response.status === 503) {
           this.calibreUnavailable = true;

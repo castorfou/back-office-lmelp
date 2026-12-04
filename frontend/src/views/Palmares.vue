@@ -78,6 +78,7 @@
                 {{ index + 1 }}
               </td>
               <td class="col-title">
+                <PassageBouton :passages-livre="passagesDe(item.livre_id)" />
                 <router-link
                   :to="`/livre/${item.livre_id}`"
                   class="livre-link"
@@ -143,6 +144,8 @@
 import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
 import CalibrePossessionCell from '../components/CalibrePossessionCell.vue';
+import PassageBouton from '../components/PassageBouton.vue';
+import { passagesLivresMixin } from '../utils/passagesLivres.js';
 
 export default {
   name: 'Palmares',
@@ -150,7 +153,10 @@ export default {
   components: {
     Navigation,
     CalibrePossessionCell,
+    PassageBouton,
   },
+
+  mixins: [passagesLivresMixin],
 
   data() {
     const saved = (() => {
@@ -241,6 +247,7 @@ export default {
         this.total = data.total;
         this.currentPage = data.page;
         this.totalPages = data.total_pages;
+        this.chargerPassagesLivres(data.items.map((item) => item.livre_id));
       } catch (err) {
         console.error('Erreur lors du chargement du palmarès:', err);
         if (this.items.length === 0) {

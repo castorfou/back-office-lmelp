@@ -38,7 +38,7 @@ from bson import ObjectId
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 from thefuzz import process
 
@@ -4217,6 +4217,20 @@ def figer_passage(passage_id: str) -> dict[str, Any]:
 def defiger_passage(passage_id: str) -> dict[str, Any]:
     """Rend un Passage figé de nouveau corrigeable."""
     return _corriger_passage(lambda: correction_passages.defiger(passage_id))
+
+
+class PassagesResumeRequest(BaseModel):
+    livre_ids: list[str] = Field(max_length=1000)
+
+
+@app.post("/api/livres/passages-resume")
+def post_passages_resume(request: PassagesResumeRequest) -> dict[str, list[Any]]:
+    """Les Passages de plusieurs livres en un appel, par date (liste vide si un
+    livre n'en a pas). Déclarée avant les routes paramétriques `/api/livres/{id}`."""
+    try:
+        return passages_service.passages_des_livres(request.livre_ids)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
 
 
 @app.get("/api/livres/{livre_id}/passages")
