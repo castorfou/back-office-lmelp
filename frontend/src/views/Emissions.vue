@@ -312,13 +312,22 @@
               <span v-if="passagesEmission.valide" class="passages-valides" data-test="passages-valides">
                 ✅ Passages validés
               </span>
+              <!-- 🔴 sans Segments : aucun Passage à corriger, il faut d'abord transcrire -->
+              <router-link
+                v-else-if="passagesEmission.a_des_segments === false"
+                class="passages-non-valides"
+                data-test="passages-sans-segments"
+                to="/transcription-pgx"
+              >
+                🔴 Pas de transcription horodatée — à transcrire
+              </router-link>
               <router-link
                 v-else
                 class="passages-non-valides"
                 data-test="passages-non-valides"
                 :to="{ path: '/correction-passages', query: { episode: selectedEmissionDetails.emission?.episode_id } }"
               >
-                ⚠️ Passages non validés — corriger
+                ⚠️ Transcription non validée — à corriger
               </router-link>
             </div>
 

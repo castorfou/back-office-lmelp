@@ -93,4 +93,17 @@ describe('Emissions.vue - écoute des Passages', () => {
     expect(lien.exists()).toBe(true);
     expect(lien.attributes('href')).toBe('/correction-passages?episode=e1');
   });
+
+  it("envoie vers la transcription PGX quand l'émission n'a pas de Segments (🔴)", async () => {
+    passagesService.getPassagesEpisode.mockResolvedValue({
+      a_des_segments: false, valide: false, passages: [], sans_passage: [],
+    });
+    const fiche = await monterLaFiche();
+    const lien = fiche.find('[data-test="passages-sans-segments"]');
+    expect(lien.exists()).toBe(true);
+    expect(lien.attributes('href')).toBe('/transcription-pgx');
+    expect(lien.text()).toMatch(/transcri/i);
+    expect(fiche.find('[data-test="passages-non-valides"]').exists()).toBe(false);
+    expect(fiche.find('[data-test="passages-valides"]').exists()).toBe(false);
+  });
 });
