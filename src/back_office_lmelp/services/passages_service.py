@@ -686,7 +686,7 @@ class PassagesService:
                 if passage["livre_id"] in demandes:
                     resultat[passage["livre_id"]].append(passage)
         for passages in resultat.values():
-            passages.sort(key=lambda p: p["date"] or "")
+            passages.sort(key=lambda p: (p["date"] or "", p["debut_ms"]))
         return resultat
 
 

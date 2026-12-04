@@ -136,3 +136,20 @@ def test_une_liste_trop_longue_est_refusee(client):
 
 def test_un_corps_absent_est_refuse(client):
     assert client.post(URL).status_code == 422
+
+
+def test_les_livres_sont_cherches_par_objectid(client, db):
+    """`livres._id` est un ObjectId : les ids reçus (chaînes) sont convertis."""
+    from back_office_lmelp.services.mongodb_service import mongodb_service
+
+    livre = db.livres.insert_one({"titre": "Le Fondateur", "episodes": []})
+    vue = mongodb_service.get_collection("livres")
+
+    with patch.object(
+        type(vue), "find", autospec=True, side_effect=type(vue).find
+    ) as find:
+        client.post(URL, json={"livre_ids": [str(livre.inserted_id)]})
+
+    filtre = find.call_args.args[1]
+    assert filtre == {"_id": {"$in": [livre.inserted_id]}}
+    assert all(isinstance(i, ObjectId) for i in filtre["_id"]["$in"])
