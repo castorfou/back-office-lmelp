@@ -843,10 +843,6 @@ export default {
       this.$router.push('/correction-passages');
     },
 
-    navigateToCorrectionPassages() {
-      this.$router.push('/correction-passages');
-    },
-
     navigateToPgxTranscription() {
       this.$router.push('/transcription-pgx');
     },
