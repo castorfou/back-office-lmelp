@@ -627,15 +627,18 @@ class PassagesService:
         }
 
     def passages_du_livre(self, livre_oid: str) -> dict[str, Any]:
-        """Les Passages d'un livre dans ses émissions, par date, et les émissions
-        où il n'en a pas, avec la raison."""
+        """Les Passages d'un livre dans ses émissions, par date, les émissions
+        où il n'en a pas, avec la raison, et celles dont les Passages sont validés."""
         livre = self.mongodb_service.get_collection("livres").find_one(
             {"_id": ObjectId(livre_oid)}, {"episodes": 1}
         )
         passages: list[dict[str, Any]] = []
         sans_passage: list[dict[str, Any]] = []
+        episodes_valides: list[str] = []
         for episode_oid in (livre or {}).get("episodes") or []:
             emission = self.passages_de(str(episode_oid), avec_segments=False)
+            if emission["valide"]:
+                episodes_valides.append(str(episode_oid))
             trouves = [p for p in emission["passages"] if p["livre_id"] == livre_oid]
             passages += trouves
             if not trouves:
@@ -658,6 +661,7 @@ class PassagesService:
         return {
             "passages": sorted(passages, key=lambda p: p["date"] or ""),
             "sans_passage": sans_passage,
+            "episodes_valides": episodes_valides,
         }
 
     def passages_des_livres(self, livre_oids: list[str]) -> dict[str, list[Any]]:

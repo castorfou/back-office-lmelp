@@ -208,6 +208,7 @@
               <p class="emission-avis-count">{{ emission.nombre_avis }} avis</p>
             </div>
             <router-link
+              v-if="!passagesValides(emission)"
               class="btn-corriger-passages"
               data-test="corriger-passages"
               :to="lienCorrection(emission)"
@@ -423,6 +424,10 @@ export default {
     },
     passageDe(emission) {
       return this.passages.passages.find((p) => p.episode_id === emission.episode_id) || null;
+    },
+    /** Émission dont tous les Passages sont validés : rien à corriger. */
+    passagesValides(emission) {
+      return (this.passages?.episodes_valides || []).includes(emission.episode_id);
     },
     /** Page de correction sur l'émission de la ligne (et son Passage s'il est connu). */
     lienCorrection(emission) {
