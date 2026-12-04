@@ -30,6 +30,8 @@ DASHBOARD_WATCHED_COLLECTIONS = frozenset(
         "avis",
         "livresauteurs_cache",
         "episodes",
+        "passages",
+        "episode_segments",
     }
 )
 

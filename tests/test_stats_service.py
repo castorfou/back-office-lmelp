@@ -34,7 +34,11 @@ class TestStatsService:
             patch(
                 "back_office_lmelp.services.stats_service.mongodb_service"
             ) as mock_mongodb,
+            patch(
+                "back_office_lmelp.services.passages_service.passages_service"
+            ) as mock_passages,
         ):
+            mock_passages.statuts.return_value = {}
             mock_cache.get_statistics_from_cache.return_value = mock_cache_stats
             # Mock MongoDB count_documents pour Issue #124
             mock_mongodb.get_collection.return_value.count_documents.return_value = 0
@@ -61,6 +65,8 @@ class TestStatsService:
                 "emissions_sans_avis": 0,
                 "emissions_with_problems": 0,
                 "episodes_without_transcription_count": 0,
+                "passages_a_traiter_count": 0,
+                "emissions_sans_segment_count": 0,
             }
             assert result == expected_result
             mock_cache.get_statistics_from_cache.assert_called_once()
@@ -707,3 +713,33 @@ Total livres traités : 14"""
                 }
             )
             assert result == 1
+
+
+class TestCompteEmissionsPassages:
+    """Émissions à traiter (🔵+🟠) et sans Segments (🔴) pour la correction."""
+
+    def test_compte_a_traiter_et_sans_segment(self):
+        ids = [ObjectId() for _ in range(5)]
+        statuts = {
+            str(ids[0]): "valide",
+            str(ids[1]): "en_cours",
+            str(ids[2]): "a_verifier",
+            str(ids[3]): "a_verifier",
+        }  # ids[4] absent : sans Segments
+        with (
+            patch(
+                "back_office_lmelp.services.stats_service.mongodb_service"
+            ) as mock_mongodb,
+            patch(
+                "back_office_lmelp.services.passages_service.passages_service"
+            ) as mock_passages,
+        ):
+            mock_passages.statuts.return_value = statuts
+            mock_mongodb.get_collection.return_value.find.return_value = [
+                {"episode_id": i} for i in ids
+            ]
+            service = StatsService()
+            assert service._count_emissions_passages() == {
+                "a_traiter": 3,
+                "sans_segment": 1,
+            }

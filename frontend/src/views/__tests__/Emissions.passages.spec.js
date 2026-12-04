@@ -78,4 +78,19 @@ describe('Emissions.vue - écoute des Passages', () => {
     expect(fiche.findComponent(AvisTable).exists()).toBe(true);
     expect(fiche.find('.passage-rond').exists()).toBe(false);
   });
+
+  it("dit « validés » quand tous les Passages le sont, sans lien", async () => {
+    passagesService.getPassagesEpisode.mockResolvedValue({ ...PASSAGES, valide: true });
+    const fiche = await monterLaFiche();
+    expect(fiche.find('[data-test="passages-valides"]').exists()).toBe(true);
+    expect(fiche.find('[data-test="passages-non-valides"]').exists()).toBe(false);
+  });
+
+  it("propose de corriger l'émission quand ses Passages ne sont pas validés", async () => {
+    passagesService.getPassagesEpisode.mockResolvedValue({ ...PASSAGES, valide: false });
+    const fiche = await monterLaFiche();
+    const lien = fiche.find('[data-test="passages-non-valides"]');
+    expect(lien.exists()).toBe(true);
+    expect(lien.attributes('href')).toBe('/correction-passages?episode=e1');
+  });
 });

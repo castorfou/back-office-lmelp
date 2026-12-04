@@ -307,6 +307,21 @@
               {{ avisError }}
             </div>
 
+            <!-- Validation des Passages de l'émission (Issue #466) -->
+            <div v-if="passagesEmission" class="validation-passages">
+              <span v-if="passagesEmission.valide" class="passages-valides" data-test="passages-valides">
+                ✅ Passages validés
+              </span>
+              <router-link
+                v-else
+                class="passages-non-valides"
+                data-test="passages-non-valides"
+                :to="{ path: '/correction-passages', query: { episode: selectedEmissionDetails.emission?.episode_id } }"
+              >
+                ⚠️ Passages non validés — corriger
+              </router-link>
+            </div>
+
             <!-- Tableau des avis structurés -->
             <AvisTable
               v-if="!avisLoading && !avisError"
@@ -1643,4 +1658,11 @@ main {
 .collapsible-content li {
   padding: 0.25rem 0;
 }
+.validation-passages {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+.passages-valides { color: #2e7d32; }
+.passages-non-valides { color: #b45309; font-weight: 600; text-decoration: none; }
+.passages-non-valides:hover { text-decoration: underline; }
 </style>

@@ -110,7 +110,7 @@ export default {
     // un lien (signalement) peut désigner l'émission et le Passage à ouvrir
     const { episode, passage } = this.$route?.query || {};
     const premier = (episode && this.emissions.find((e) => e.episode_id === episode))
-      || this.emissions.find((e) => s.etat.statuts[e.episode_id]) || this.emissions[0];
+      || this.parDefaut();
     if (premier) await this.choisir(premier.id, passage);
   },
   beforeUnmount() {
@@ -121,6 +121,12 @@ export default {
     fmt: s.fmt,
     avancer: s.avancer,
     basculerLecture: s.basculerLecture,
+    /** Émission à traiter en priorité : la plus récente 🔵, sinon la plus récente 🟠,
+     *  sinon la plus récente (les émissions sont de la plus récente à la plus ancienne). */
+    parDefaut() {
+      const de = (pastille) => this.emissions.find((e) => this.statut(e) === pastille);
+      return de('passages_en_cours') || de('segments_dispo') || this.emissions[0];
+    },
     statut(e) {
       return PASTILLE[s.etat.statuts[e.episode_id]] || 'segments_absents';
     },

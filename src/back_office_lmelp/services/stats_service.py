@@ -93,7 +93,34 @@ class StatsService:
             self._count_episodes_without_transcription,
         )
 
+        # Issue #466: émissions à traiter dans la correction des Passages
+        passages = self._safe("emissions_passages", self._count_emissions_passages)
+        stats["passages_a_traiter_count"] = passages["a_traiter"] if passages else None
+        stats["emissions_sans_segment_count"] = (
+            passages["sans_segment"] if passages else None
+        )
+
         return stats
+
+    def _count_emissions_passages(self) -> dict[str, int]:
+        """Émissions 🔵 + 🟠 (à traiter) et 🔴 (sans Segments), Issue #466.
+
+        `statuts()` est indexé par `episode_oid` (String) ; `emissions.episode_id`
+        est un ObjectId : conversion explicite.
+        """
+        from .passages_service import passages_service
+
+        statuts = passages_service.statuts()
+        a_traiter = sans_segment = 0
+        for e in self.mongodb_service.get_collection("emissions").find(
+            {}, {"episode_id": 1}
+        ):
+            statut = statuts.get(str(e.get("episode_id")))
+            if statut is None:
+                sans_segment += 1
+            elif statut != "valide":
+                a_traiter += 1
+        return {"a_traiter": a_traiter, "sans_segment": sans_segment}
 
     def _count_books_without_url_babelio(self) -> int:
         """

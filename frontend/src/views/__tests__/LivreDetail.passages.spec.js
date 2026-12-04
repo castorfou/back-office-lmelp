@@ -74,6 +74,16 @@ describe('LivreDetail - écoute des Passages', () => {
     );
   });
 
+  it("met un lien de correction par émission, avec le Passage s'il est connu", async () => {
+    const fiche = monter();
+    await flushPromises();
+    // le stub de router-link expose la cible dans la propriété `to`
+    const cibles = fiche.findAllComponents('[data-test="corriger-passages"]').map((c) => c.props('to'));
+    expect(cibles).toHaveLength(2);
+    expect(cibles[0]).toEqual({ path: '/correction-passages', query: { episode: 'e1', passage: 'p1' } });
+    expect(cibles[1]).toEqual({ path: '/correction-passages', query: { episode: 'e2' } });
+  });
+
   it('garde la fiche quand les Passages ne se chargent pas', async () => {
     axios.get.mockImplementation((url) => {
       if (url.endsWith('/passages')) return Promise.reject(new Error('réseau'));
