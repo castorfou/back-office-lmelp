@@ -246,3 +246,23 @@ def test_les_passages_d_un_livre_disent_s_ils_sont_verifies(client, db, episode)
 
     (passage,) = data["passages"]
     assert passage["verifie"] is True
+
+
+def test_un_livre_liste_les_emissions_dont_les_passages_sont_valides(
+    client, db, episode
+):
+    """La fiche livre masque « Corriger » sur une émission validée."""
+    from datetime import UTC, datetime
+
+    non_validee = ajouter_episode(db)
+    livre = db.livres.insert_one(
+        {"titre": "Le Fondateur", "episodes": [episode, non_validee]}
+    )
+    db.episodes.update_one(
+        {"_id": ObjectId(episode)},
+        {"$set": {"passages_valides_le": datetime(2026, 11, 20, tzinfo=UTC)}},
+    )
+
+    data = client.get(f"/api/livres/{livre.inserted_id}/passages").json()
+
+    assert data["episodes_valides"] == [episode]

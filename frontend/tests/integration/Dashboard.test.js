@@ -56,7 +56,9 @@ describe('Dashboard - Tests d\'intégration', () => {
     last_episode_date: '2024-12-10T20:00:00',
     books_without_url_babelio: 5,
     authors_without_url_babelio: 3,
-    episodes_without_transcription_count: 0
+    episodes_without_transcription_count: 0,
+    passages_a_traiter_count: 0,
+    emissions_sans_segment_count: 0
   };
 
   function buildDashboardStatsPayload(overrides = {}) {
@@ -1203,5 +1205,41 @@ describe('Dashboard - Tuile "Émissions anciennes à intégrer"', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
 
     expect(wrapper.find('[data-test="pap-remises-card"] .stat-value').text()).toBe('4');
+  });
+
+  describe('Issue #466: tuiles Passages', () => {
+    async function monterAvec(collections) {
+      axios.get.mockImplementation((url) => {
+        if (url === '/api/dashboard/stats') {
+          return Promise.resolve({ data: {
+            ...dashboardPayload(0),
+            collections_statistics: { last_episode_date: '2024-12-10T20:00:00', ...collections },
+          } });
+        }
+        if (url === '/api/version') return Promise.resolve({ data: {} });
+        return Promise.reject(new Error(`URL non mockée: ${url}`));
+      });
+      wrapper = mount(Dashboard, { global: { plugins: [router] } });
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+
+    it('masque les deux tuiles à 0', async () => {
+      await monterAvec({ passages_a_traiter_count: 0, emissions_sans_segment_count: 0 });
+      expect(wrapper.find('[data-test="passages-a-traiter-card"]').exists()).toBe(false);
+      expect(wrapper.find('[data-test="sans-segment-card"]').exists()).toBe(false);
+    });
+
+    it('affiche les nombres et ouvre la bonne page au clic', async () => {
+      await monterAvec({ passages_a_traiter_count: 7, emissions_sans_segment_count: 2 });
+      const push = vi.spyOn(router, 'push');
+      const traiter = wrapper.find('[data-test="passages-a-traiter-card"]');
+      const sans = wrapper.find('[data-test="sans-segment-card"]');
+      expect(traiter.find('.stat-value').text()).toBe('7');
+      expect(sans.find('.stat-value').text()).toBe('2');
+      await traiter.trigger('click');
+      expect(push).toHaveBeenLastCalledWith('/correction-passages');
+      await sans.trigger('click');
+      expect(push).toHaveBeenLastCalledWith('/transcription-pgx');
+    });
   });
 });

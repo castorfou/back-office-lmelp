@@ -55,6 +55,26 @@
             <div class="stat-label">Épisodes sans transcription</div>
           </div>
           <div
+            v-if="collectionsStatistics && collectionsStatistics.passages_a_traiter_count !== 0"
+            class="stat-card clickable-stat"
+            data-test="passages-a-traiter-card"
+            @click="navigateToCorrectionPassages"
+            :title="tooltips.passagesATraiter"
+          >
+            <div class="stat-value">{{ (collectionsStatistics && collectionsStatistics.passages_a_traiter_count != null) ? collectionsStatistics.passages_a_traiter_count : '...' }}</div>
+            <div class="stat-label">Passages à traiter</div>
+          </div>
+          <div
+            v-if="collectionsStatistics && collectionsStatistics.emissions_sans_segment_count !== 0"
+            class="stat-card clickable-stat"
+            data-test="sans-segment-card"
+            @click="navigateToPgxTranscription"
+            :title="tooltips.sansSegment"
+          >
+            <div class="stat-value">{{ (collectionsStatistics && collectionsStatistics.emissions_sans_segment_count != null) ? collectionsStatistics.emissions_sans_segment_count : '...' }}</div>
+            <div class="stat-label">Sans segment</div>
+          </div>
+          <div
             v-if="collectionsStatistics && collectionsStatistics.emissions_sans_avis !== 0"
             class="stat-card clickable-stat"
             @click="navigateToEmissions"
@@ -537,6 +557,8 @@ export default {
       tooltips: {
         papRemises: `Émissions anciennes livrées par lmelp-pap (remises) pas encore intégrées comme épisodes\nCollections: pap_remises, episodes\nRègle: fiche pap_remises ET fichier <dossier audio>/audio_rel_filename présent ET aucun épisode avec ce pap_remise_id`,
         lastUpdate: `Date du dernier épisode en base\nCollection: episodes\nRequête: episodes.find().sort({diffusion: -1}).limit(1)`,
+        passagesATraiter: `Émissions à traiter dans la correction des Passages (🔵 corrigées non validées + 🟠 à corriger)\nCollections: passages, episodes, episode_segments`,
+        sansSegment: `Émissions sans Segments horodatés (🔴), pas encore transcrites\nCollection: episode_segments`,
         episodesSansTranscription: `Épisodes non masqués sans transcription\nCollection: episodes\nRequête: episodes.find({masked: {$ne: true}, transcription: {$in: [null, ""]}})`,
         emissionsSansAvis: `Émissions sans avis extraits (⚪) dont tous les livres sont « ✅ Traité » dans Livres et Auteurs\nCollections: emissions, avis, livresauteurs_cache\nLes émissions pas encore traitées sont comptées dans « Avis critiques sans analyse »`,
         emissionsWithProblems: `Émissions avec pastille rouge (🔴) ou jaune (🟡)\nCollection: emissions\nRequête: emissions.find({badge_status: {$in: ["count_mismatch", "unmatched"]}})`,
@@ -714,6 +736,8 @@ export default {
           couples_suggested_pas_en_base: '--',
           couples_not_found_pas_en_base: '--',
           episodes_without_transcription_count: null,
+          passages_a_traiter_count: null,
+          emissions_sans_segment_count: null,
           emissions_sans_avis: null,
           emissions_with_problems: null,
           episodes_without_avis_critiques: null,

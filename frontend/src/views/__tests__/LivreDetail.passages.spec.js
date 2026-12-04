@@ -74,6 +74,61 @@ describe('LivreDetail - écoute des Passages', () => {
     );
   });
 
+  it("met un lien de correction par émission, avec le Passage s'il est connu", async () => {
+    const fiche = monter();
+    await flushPromises();
+    // le stub de router-link expose la cible dans la propriété `to`
+    const cibles = fiche.findAllComponents('[data-test="corriger-passages"]').map((c) => c.props('to'));
+    expect(cibles).toHaveLength(2);
+    expect(cibles[0]).toEqual({ path: '/correction-passages', query: { episode: 'e1', passage: 'p1' } });
+    expect(cibles[1]).toEqual({ path: '/correction-passages', query: { episode: 'e2' } });
+  });
+
+  it('ne propose pas « Corriger » sur une émission dont les Passages sont validés', async () => {
+    const reponse = axios.get.getMockImplementation();
+    axios.get.mockImplementation((url) => {
+      if (url.endsWith('/passages')) {
+        return Promise.resolve({
+          data: {
+            passages: [PASSAGE],
+            sans_passage: [{ episode_id: 'e2', raison: 'pas_de_segments' }],
+            episodes_valides: ['e1'],
+          },
+        });
+      }
+      return reponse(url);
+    });
+    const fiche = monter();
+    await flushPromises();
+
+    const [validee, autre] = fiche.findAll('[data-test="emission-item"]');
+    expect(validee.find('[data-test="corriger-passages"]').exists()).toBe(false);
+    expect(autre.find('[data-test="corriger-passages"]').exists()).toBe(true);
+  });
+
+  it('ne propose « Corriger » que si ni l\'émission ni le Passage ne sont validés', async () => {
+    const reponse = axios.get.getMockImplementation();
+    axios.get.mockImplementation((url) => {
+      if (url.endsWith('/passages')) {
+        return Promise.resolve({
+          data: {
+            // émission e1 non validée, mais son Passage est figé (vérifié)
+            passages: [{ ...PASSAGE, fige: true, verifie: true }],
+            sans_passage: [{ episode_id: 'e2', raison: 'non_repere' }],
+            episodes_valides: [],
+          },
+        });
+      }
+      return reponse(url);
+    });
+    const fiche = monter();
+    await flushPromises();
+
+    const [passageValide, sansPassage] = fiche.findAll('[data-test="emission-item"]');
+    expect(passageValide.find('[data-test="corriger-passages"]').exists()).toBe(false);
+    expect(sansPassage.find('[data-test="corriger-passages"]').exists()).toBe(true);
+  });
+
   it('garde la fiche quand les Passages ne se chargent pas', async () => {
     axios.get.mockImplementation((url) => {
       if (url.endsWith('/passages')) return Promise.reject(new Error('réseau'));

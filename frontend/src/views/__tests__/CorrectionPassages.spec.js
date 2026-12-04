@@ -86,6 +86,40 @@ describe('CorrectionPassages', () => {
     expect(carte(page, PASSAGE_B).classes()).toContain('choisi');
   });
 
+  describe('émission ouverte par défaut (sans ?episode=)', () => {
+    // de la plus récente à la plus ancienne, comme l'API
+    const em = (n) => ({
+      id: `m${n}`, date: `2026-11-${30 - n}T09:12:40`, episode_id: `e${n}`, episode: { titre: `E${n}` },
+    });
+    async function ouverte(statuts, query = {}) {
+      emissionsService.getAllEmissions.mockResolvedValue([em(1), em(2), em(3), em(4)]);
+      passagesService.getStatuts.mockResolvedValue(statuts);
+      await monter(query);
+      return passagesService.getCorrectionEpisode.mock.calls.map((c) => c[0]);
+    }
+
+    it('une bleue : elle passe avant une orange plus récente', async () => {
+      expect(await ouverte({ e1: 'a_verifier', e2: 'valide', e3: 'en_cours' })).toEqual(['e3']);
+    });
+    it('plusieurs bleues : la plus récente', async () => {
+      expect(await ouverte({ e1: 'a_verifier', e2: 'en_cours', e3: 'en_cours' })).toEqual(['e2']);
+    });
+    it('aucune bleue : la plus récente orange, pas une verte ni une rouge', async () => {
+      expect(await ouverte({ e2: 'valide', e3: 'a_verifier', e4: 'a_verifier' })).toEqual(['e3']);
+    });
+    it('ni bleue ni orange : la plus récente émission', async () => {
+      emissionsService.getAllEmissions.mockResolvedValue([em(1), em(2)]);
+      passagesService.getStatuts.mockResolvedValue({ e2: 'valide' });
+      const page = await monter();
+      // e1 est rouge (sans Segments) : rien à charger, mais elle est ouverte
+      expect(passagesService.getCorrectionEpisode).not.toHaveBeenCalled();
+      expect(page.text()).toContain('Pas de Segments horodatés');
+    });
+    it('?episode= garde la priorité', async () => {
+      expect(await ouverte({ e1: 'en_cours', e3: 'a_verifier' }, { episode: 'e3' })).toEqual(['e3']);
+    });
+  });
+
   it("dit qu'il n'y a rien à corriger sur une émission sans Segments", async () => {
     const page = await monter();
 

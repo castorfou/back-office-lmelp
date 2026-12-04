@@ -207,6 +207,15 @@
               </router-link>
               <p class="emission-avis-count">{{ emission.nombre_avis }} avis</p>
             </div>
+            <router-link
+              v-if="peutCorriger(emission)"
+              class="btn-corriger-passages"
+              data-test="corriger-passages"
+              :to="lienCorrection(emission)"
+              title="Corriger les Passages de cette émission"
+            >
+              ✏️ Corriger
+            </router-link>
             <span
               v-if="emission.note_moyenne != null"
               class="note-badge"
@@ -415,6 +424,20 @@ export default {
     },
     passageDe(emission) {
       return this.passages.passages.find((p) => p.episode_id === emission.episode_id) || null;
+    },
+    /** Rien à corriger si l'émission est validée ou si le Passage de la ligne est vérifié
+     *  (figé à la main) : le lien n'est proposé que si ni l'un ni l'autre n'est validé. */
+    peutCorriger(emission) {
+      const emissionValidee = (this.passages?.episodes_valides || []).includes(emission.episode_id);
+      const passage = this.passages ? this.passageDe(emission) : null;
+      return !emissionValidee && !passage?.verifie;
+    },
+    /** Page de correction sur l'émission de la ligne (et son Passage s'il est connu). */
+    lienCorrection(emission) {
+      const query = { episode: emission.episode_id };
+      const passage = this.passages ? this.passageDe(emission) : null;
+      if (passage) query.passage = passage.id;
+      return { path: '/correction-passages', query };
     },
     raisonDe(emission) {
       const absent = (this.passages.sans_passage || []).find(
@@ -1158,4 +1181,12 @@ export default {
 .toast-error {
   background: #d32f2f;
 }
+.btn-corriger-passages {
+  margin-left: 0.75rem;
+  font-size: 0.85rem;
+  color: #2e7d32;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn-corriger-passages:hover { text-decoration: underline; }
 </style>
