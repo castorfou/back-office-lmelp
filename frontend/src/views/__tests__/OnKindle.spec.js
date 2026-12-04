@@ -128,6 +128,28 @@ describe('OnKindle.vue', () => {
     return wrapper;
   }
 
+  describe('Bouton de lecture de Passage (Issue #464)', () => {
+    const PASSAGE = {
+      id: 'p1', titre: 'Le Lambeau', livre_id: 'abc123',
+      debut_ms: 1000, fin_ms: 61000, episode_id: 'e1', date: '2026-11-15',
+    };
+
+    it("demande les Passages des seuls livres en base et montre le bouton quand il y en a", async () => {
+      axios.post.mockResolvedValueOnce({ data: { abc123: [PASSAGE], def456: [] } });
+
+      await mountWithData();
+
+      expect(axios.post).toHaveBeenCalledWith('/api/livres/passages-resume', {
+        livre_ids: ['abc123', 'def456'],
+      });
+      const ligne = (titre) => wrapper.findAll('tbody tr').find((tr) => tr.text().includes(titre));
+      expect(ligne('Le Lambeau').find('button.passage-rond').exists()).toBe(true);
+      // def456 : aucun Passage ; livre hors base (mongo_livre_id null) : pas de bouton
+      expect(ligne('La Serpe').find('.passage-rond').exists()).toBe(false);
+      expect(ligne('Livre Non MongoDB').find('.passage-rond').exists()).toBe(false);
+    });
+  });
+
   describe('Page structure', () => {
     it('renders a table with auteur, titre, note, babelio columns in that order', async () => {
       await mountWithData();

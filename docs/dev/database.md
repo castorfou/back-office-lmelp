@@ -186,7 +186,11 @@ le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corri
 un livre en base porte le titre de `livres` et le nom de `auteurs` (`titre`, `auteur`), et
 le titre du résumé dans `titre_resume`. Chaque Passage rendu porte aussi `verifie` : vrai
 s'il est figé ou si son émission est validée (`passages_valides_le`) ; ce champ n'est pas
-stocké. `GET /api/livres/{id}/passages` le rend aussi. Un dépôt reconnaît le livre par l'un ou l'autre et
+stocké. `GET /api/livres/{id}/passages` le rend aussi, et `POST /api/livres/passages-resume`
+(`{"livre_ids": [...]}`, 1000 ids au plus) rend d'un coup tous les Passages de plusieurs livres,
+par date, sans segments : `{livre_id: [Passage, ...]}`, liste vide pour un livre sans Passage.
+Chaque émission n'y est lue qu'une fois. Les pages sans contexte d'émission (Palmarès,
+OnKindle, Mes recommandations, Auteur) s'en servent pour le bouton de lecture. Un dépôt reconnaît le livre par l'un ou l'autre et
 stocke le titre du résumé.
 
 Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la

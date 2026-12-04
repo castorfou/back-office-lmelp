@@ -127,3 +127,45 @@ describe('Recommendations.vue — colonne possession', () => {
     );
   });
 });
+
+describe('Recommendations.vue — bouton de lecture de Passage (Issue #464)', () => {
+  it('montre le bouton des livres qui ont un Passage, en un seul appel groupé', async () => {
+    vi.resetAllMocks();
+    const ids = mockRecommendations.map((r) => r.livre_id);
+    axios.get.mockImplementation((url) => Promise.resolve({
+      data: url === '/api/recommendations/me' ? mockRecommendations : { url: 'https://x' },
+    }));
+    axios.post.mockResolvedValueOnce({
+      data: {
+        [ids[0]]: [{
+          id: 'p1', titre: 'x', livre_id: ids[0],
+          debut_ms: 1000, fin_ms: 61000, episode_id: 'e1', date: '2026-11-15',
+        }],
+        [ids[1]]: [],
+        [ids[2]]: [],
+      },
+    });
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/recommendations', component: Recommendations },
+        { path: '/livre/:id', component: { template: '<div />' } },
+        { path: '/auteur/:id', component: { template: '<div />' } },
+      ],
+    });
+    await router.push('/recommendations');
+    await router.isReady();
+
+    const wrapper = mount(Recommendations, {
+      global: { plugins: [router], stubs: { Navigation: true } },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    await wrapper.vm.$nextTick();
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(axios.post).toHaveBeenCalledWith('/api/livres/passages-resume', { livre_ids: ids });
+    const lignes = wrapper.findAll('[data-test="recommendation-row"]');
+    expect(lignes[0].find('button.passage-rond').exists()).toBe(true);
+    expect(lignes[1].find('.passage-rond').exists()).toBe(false);
+  });
+});

@@ -89,6 +89,7 @@
             >
               <td class="col-rank">{{ item.rank }}</td>
               <td class="col-title">
+                <PassageBouton :passages-livre="passagesDe(item.livre_id)" />
                 <router-link
                   :to="`/livre/${item.livre_id}`"
                   class="livre-link"
@@ -134,12 +135,16 @@
 import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
 import CalibrePossessionCell from '../components/CalibrePossessionCell.vue';
+import PassageBouton from '../components/PassageBouton.vue';
+import { passagesLivresMixin } from '../utils/passagesLivres.js';
 
 const RECOMMENDATIONS_TIMEOUT = 60000; // 60 secondes pour calcul SVD
 
 export default {
   name: 'Recommendations',
-  components: { Navigation, CalibrePossessionCell },
+  components: { Navigation, CalibrePossessionCell, PassageBouton },
+
+  mixins: [passagesLivresMixin],
 
   data() {
     return {
@@ -174,6 +179,7 @@ export default {
           timeout: RECOMMENDATIONS_TIMEOUT,
         });
         this.recommendations = response.data;
+        this.chargerPassagesLivres(this.recommendations.map((r) => r.livre_id));
       } catch (err) {
         this.error = err.response?.data?.detail || err.message || 'Erreur inconnue';
       } finally {

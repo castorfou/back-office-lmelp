@@ -106,6 +106,30 @@ describe('Palmares.vue', () => {
     await wrapper.vm.$nextTick();
   }
 
+  describe('Bouton de lecture de Passage (Issue #464)', () => {
+    const [premier, deuxieme, troisieme] = mockPalmaresData.items.map((i) => i.livre_id);
+    const PASSAGE = {
+      id: 'p1', titre: 'Le Lambeau', livre_id: premier,
+      debut_ms: 1000, fin_ms: 61000, episode_id: 'e1', date: '2026-11-15',
+    };
+
+    it('charge les Passages des livres en un appel et montre un bouton par livre qui en a', async () => {
+      axios.post.mockResolvedValueOnce({
+        data: { [premier]: [PASSAGE], [deuxieme]: [], [troisieme]: [] },
+      });
+
+      await mountPalmares();
+
+      expect(axios.post).toHaveBeenCalledTimes(1);
+      expect(axios.post).toHaveBeenCalledWith('/api/livres/passages-resume', {
+        livre_ids: [premier, deuxieme, troisieme],
+      });
+      const rows = wrapper.findAll('[data-test="palmares-row"]');
+      expect(rows[0].find('button.passage-rond').exists()).toBe(true);
+      expect(rows[1].find('.passage-rond').exists()).toBe(false);
+    });
+  });
+
   describe('Loading and display', () => {
     it('should display books from API response', async () => {
       await mountPalmares();
