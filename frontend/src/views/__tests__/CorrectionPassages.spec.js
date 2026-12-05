@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import CorrectionPassages from '../CorrectionPassages.vue';
 import { emissionsService, passagesService } from '@/services/api';
+import { actualiser } from '@/services/correctionPassages';
 import {
   EPISODE_ID, EMISSIONS, PASSAGE_A, PASSAGE_B, PASSAGE_C, LIVRE_A_PLACER,
   etatEmission, sansSegments,
@@ -840,6 +841,76 @@ describe('CorrectionPassages', () => {
 
       expect(largeur(page)).toContain('width: 345px');
       expect(localStorage.getItem(CLE)).toBe('345');
+    });
+  });
+
+  describe('Issue #472 — Mots repères du Passage sélectionné', () => {
+    // « On commence avec Le Fondateur. » : « Fondateur » est un Mot repère du titre de A
+    const marques = (page) => page.findAll('mark.repere').map((m) => m.text());
+
+    it('surligne dans la transcription les Mots repères du Passage sélectionné, à sa couleur', async () => {
+      const page = await monter();
+
+      await carte(page, PASSAGE_A).trigger('click');
+
+      expect(marques(page)).toContain('Fondateur');
+      const couleurA = carte(page, PASSAGE_A).attributes('style');
+      const couleur = couleurA.match(/#[0-9a-f]{6}/i)[0];
+      expect(page.find('mark.repere').attributes('style')).toContain(couleur);
+    });
+
+    it('met une barre fixe à droite de la transcription', async () => {
+      const page = await monter();
+
+      expect(page.find('.zone-texte [data-test="barre-transcription"]').exists()).toBe(true);
+    });
+
+    it('ne surligne rien tant qu\'aucun Passage n\'est sélectionné', async () => {
+      const page = await monter();
+
+      expect(marques(page)).toEqual([]);
+    });
+
+    it('surligne les Mots repères des deux livres d\'un Passage partagé', async () => {
+      const lie = {
+        ...PASSAGE_B, id: 'pl', titre: 'Rouge Truite', titre_resume: 'Rouge Truite',
+        livre_id: 'l-pl', partage_avec: 'pb',
+      };
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: [PASSAGE_A, lie, PASSAGE_B, { ...PASSAGE_C, titre: 'Autre' }],
+      }));
+      const page = await monter();
+
+      // un clic sur la carte du livre lié sélectionne le Passage qu'il partage
+      await carte(page, lie).trigger('click');
+
+      expect(marques(page)).toEqual(expect.arrayContaining(['Paradisi', 'Gloria', 'Rouge', 'Truite']));
+      expect(marques(page)).not.toContain('Fondateur');
+    });
+
+    it('suit le titre du livre quand le Passage est rechargé (validation dans Livres et Auteurs)', async () => {
+      const page = await monter();
+      await carte(page, PASSAGE_A).trigger('click');
+      expect(marques(page)).toContain('Fondateur');
+
+      // le livre validé a un autre titre en base : le Passage rechargé le porte
+      actualiser(EPISODE_ID, sansSegments(etatEmission({
+        passages: [{ ...PASSAGE_A, titre: 'Le Courrier', auteur: 'Auteur inconnu' }, PASSAGE_B, PASSAGE_C],
+      })));
+      await flushPromises();
+
+      expect(marques(page)).toEqual(['courrier']);
+    });
+
+    it('ne surligne rien pour un Passage figé, même sélectionné', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: [{ ...PASSAGE_A, fige: true }, PASSAGE_B, PASSAGE_C],
+      }));
+      const page = await monter();
+
+      await carte(page, PASSAGE_A).trigger('click');
+
+      expect(marques(page)).toEqual([]);
     });
   });
 });

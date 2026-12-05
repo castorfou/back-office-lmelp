@@ -45,6 +45,19 @@ sur la première émission qui a des Segments.
 - **Transcription** (à droite) : chaque Segment avec son heure, les bandeaux de début et de
   fin de chaque Passage, et le Segment en cours de lecture surligné. Un clic sur un Segment
   lance la lecture à cet endroit.
+- **Mots repères** : quand on sélectionne un Passage (un clic sur sa carte), les mots de son
+  titre et de son auteur sont surlignés dans toute la transcription, dans la couleur du
+  Passage. Les animateurs les rappellent en début et en fin de Passage : ils aident à repérer
+  les bornes. Les petits mots (le, de, au, les…) et les mots de moins de 3 lettres ne sont pas
+  surlignés ; la casse et les accents n'ont pas d'importance. Un Passage figé 🔒 n'est pas
+  surligné, et sans Passage sélectionné rien ne l'est. Le surlignage suit le titre et l'auteur
+  du livre quand on les corrige (page Livres et Auteurs). Pour deux livres d'un seul tenant,
+  les mots des deux livres sont surlignés.
+- **Barre de la transcription** (à l'extrême droite) : elle représente toute la transcription,
+  et sa poignée grise la partie visible. Glisser la poignée, ou cliquer sur la barre, amène le
+  texte à cet endroit ; la molette fonctionne comme d'habitude. Les traits colorés sont les
+  mots surlignés du Passage sélectionné : ils montrent d'un coup d'œil où ses bornes se
+  trouvent.
 - **Poignée** (la barre verticale entre les cartes et la transcription) : la glisser élargit
   les cartes pour lire les titres longs ; un double-clic revient à la largeur d'origine. La
   largeur choisie est retenue par le navigateur, pour cette page comme pour la section

@@ -94,6 +94,7 @@
       title="Glisser pour élargir la liste des livres · double-clic : largeur d'origine"
       @pointerdown.prevent="saisirSeparateur" @dblclick="largeurParDefaut"></div>
 
+    <div class="zone-texte">
     <div class="texte" ref="texte">
       <p v-if="arme" class="consigne">Cliquer le Segment où {{ arme.borne === 'debut' ? 'commence' : 'finit' }}
         « {{ arme.titre }} » · <a href="#" @click.prevent="arme = null">annuler</a></p>
@@ -109,11 +110,14 @@
             'dans-choisi': dansChoisi(i), 'dans-trou': !!trouDe(i), depot: glisse && zoneDe(i), survol: survol === i }]"
           :style="{ boxShadow: bandes(sg, i) }" @click="cliquer(sg)"
           @dragover="surSurvol(i, $event)" @dragleave="survol = null" @drop="deposerSur(i, $event)">
-          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> {{ sg[2] }}
+          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> <template v-for="(m, k) in morceaux(sg[2])" :key="k"><mark v-if="m.repere" class="repere" :style="{ '--c': couleurReperes }">{{ m.texte }}</mark><template v-else>{{ m.texte }}</template></template>
         </div>
         <div v-for="p in finsA(i)" :key="'f' + p.id" class="pied" :data-borne="`fin-${p.id}`" :style="{ color: couleur(p) }">
           ⇥ fin de {{ titreBloc(p) }} <small>{{ fmt(p.fin) }}</small></div>
       </template>
+    </div>
+    <!-- toute la transcription, la partie visible, et les Mots repères du Passage sélectionné (Issue #472) -->
+    <BarreTranscription :cible="texteEl" :positions="positionsReperes" :couleur="couleurReperes" />
     </div>
   </div>
   </div>
@@ -122,6 +126,8 @@
 <script>
 import * as s from '../../services/correctionPassages.js';
 import FriseApercu from './FriseApercu.vue';
+import BarreTranscription from './BarreTranscription.vue';
+import { motsReperes, decouper } from '../../utils/motsReperes.js';
 
 // largeur de la liste des livres, retenue dans le navigateur (Issue #451)
 const CLE_LARGEUR = 'correctionPassages.largeurLivres';
@@ -138,8 +144,12 @@ const TRANSITION = /\bon (commence|encha[iî]ne|continue|termine|poursuit|passe|
 
 export default {
   name: 'TranscriptionPassages',
-  components: { FriseApercu },
-  data: () => ({ arme: null, ECOUTE_S: 15, survol: null, survolRetour: false, largeurLivres: largeurRetenue() }),
+  components: { FriseApercu, BarreTranscription },
+  data: () => ({
+    arme: null, ECOUTE_S: 15, survol: null, survolRetour: false, largeurLivres: largeurRetenue(),
+    // la transcription qui défile, et la position de chaque Mot repère surligné (Issue #472)
+    texteEl: null, positionsReperes: [],
+  }),
   computed: {
     segments: () => s.etat.ep.segments,
     sousPoignee: () => s.poignee.seg,
@@ -154,6 +164,17 @@ export default {
       return s.trous().map((t) => ({ ...t, d: d(t.debut), f: f(t.fin) }));
     },
     liste() { return s.visibles(); },
+    // Passage sélectionné qui surligne ses Mots repères : un Passage figé n'en a plus besoin
+    passageReperes() {
+      const p = this.choisi && this.liste.find((x) => x.id === this.choisi);
+      return p && !p.fige ? p : null;
+    },
+    // mots du titre et de l'auteur de ses livres (un Passage partagé en porte plusieurs)
+    motsSelection() {
+      const p = this.passageReperes;
+      return p ? motsReperes(p, ...s.lies(p)) : new Set();
+    },
+    couleurReperes() { return this.passageReperes ? this.couleur(this.passageReperes) : null; },
     // une carte par livre, et pour chaque carte la chaîne qui la relie à la suivante
     lesCartes() { return s.cartes(); },
     jonctions() {
@@ -178,6 +199,9 @@ export default {
     },
   },
   watch: {
+    // d'autres Mots repères, ou un autre texte : les positions sur la barre changent
+    motsSelection() { this.$nextTick(this.mesurerReperes); },
+    segments() { this.$nextTick(this.mesurerReperes); },
     // une poignée de la frise vise une phrase : le texte la met au milieu de la zone
     sousPoignee(i) {
       const el = this.$refs['s' + i]?.[0];
@@ -198,10 +222,26 @@ export default {
       if (r.top < c.top || r.bottom > c.bottom) this.defiler(cont, el, 8);
     },
   },
+  mounted() {
+    this.texteEl = this.$refs.texte;
+    this.mesurerReperes();
+    // le texte se replie autrement quand sa largeur change : les repères changent de place
+    if (typeof ResizeObserver !== 'undefined' && this.texteEl) {
+      this.observateur = new ResizeObserver(() => this.mesurerReperes());
+      this.observateur.observe(this.texteEl);
+    }
+  },
   beforeUnmount() {
+    this.observateur?.disconnect();
     this.lacherSeparateur();
   },
   methods: {
+    mesurerReperes() {
+      const texte = this.$refs.texte;
+      this.positionsReperes = texte
+        ? [...texte.querySelectorAll('mark.repere')].map((m) => m.offsetTop)
+        : [];
+    },
     borneLargeur(px) {
       const zone = this.$refs.vc?.clientWidth || 0;
       const max = zone ? Math.max(LARGEUR_MIN, zone * PART_MAX) : Infinity;
@@ -257,6 +297,7 @@ export default {
       const ps = this.liste.filter((p) => this.idx[p.id] && this.idx[p.id].d <= i && i <= this.idx[p.id].f);
       return ps.map((p, k) => `inset ${4 + k * 4}px 0 0 ${this.couleur(p)}`).join(', ') || null;
     },
+    morceaux(texte) { return decouper(texte, this.motsSelection); },
     estTransition(txt) { return TRANSITION.test(txt); },
     estArme(p, b) { return this.arme && this.arme.id === p.id && this.arme.borne === b; },
     armer(p, borne) { this.arme = this.estArme(p, borne) ? null : { id: p.id, titre: p.titre, borne }; },
@@ -463,11 +504,16 @@ aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /*
 .trou-entete small { font-weight: normal; color: #8a5a00; margin-left: .4rem; }
 .seg.dans-trou { color: #666; box-shadow: inset 4px 0 0 #ccc; }
 .seg.depot { outline: 1px dashed #f0ad4e; } .seg.survol { background: #ffe0a3 !important; }
-.texte { flex: 1; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 4px; padding: .5rem 1rem; font-size: .88rem; line-height: 1.45; }
+.zone-texte { flex: 1; display: flex; gap: 4px; min-width: 0; min-height: 0; }
+/* la barre fixe remplace la barre de défilement native */
+.texte { scrollbar-width: none; }
+.texte::-webkit-scrollbar { display: none; }
+.texte { position: relative; flex: 1; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 4px; padding: .5rem 1rem; font-size: .88rem; line-height: 1.45; }
 .seg { padding: 1px 0 1px 18px; cursor: pointer; }
 .seg.sous-poignee { background: #ffe082 !important; outline: 2px solid #ff8f00; }
 .seg:hover { background: #f5f5f5; } .seg.cible:hover { background: #fff59d; }
 .seg.dans-choisi { background: #f1f6fd; } .seg.courant { background: #ffebee; } .seg.transition { font-weight: 600; }
+.seg mark.repere { background: color-mix(in srgb, var(--c) 35%, transparent); color: inherit; border-radius: 2px; }
 .seg .h { color: #999; font-family: monospace; font-size: .72rem; margin-right: .3rem; }
 .seg .h:hover { color: #d32f2f; }
 .entete { color: #fff; padding: .15rem .5rem; margin: .6rem 0 .1rem; border-radius: 3px; font-weight: 600; font-size: .8rem; }

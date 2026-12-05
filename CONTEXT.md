@@ -113,6 +113,17 @@ Un livre cité par deux critiques à deux endroits de l'émission (deux coups de
 livre entre les deux) a **deux Passages**, un par citation.
 _Avoid_: extrait, clip, séquence (comme synonyme)
 
+**Passage figé**:
+Un Passage dont les deux bornes ont été jugées bonnes (cadenas fermé) : plus rien ne les
+déplace, ni la main, ni la correction d'un voisin.
+_Avoid_: Passage validé (« validé » dit qu'un livre est validé, pas ses bornes)
+
+**Mot repère**:
+Un mot significatif du titre ou de l'auteur d'un livre (hors mots vides et mots très
+courts), que les animateurs répètent en début et en fin de Passage ; surligné dans la
+transcription pour repérer ces bornes.
+_Avoid_: mot-clé, tag
+
 **Segment**:
 Un morceau de la transcription d'un épisode, de quelques secondes, avec son instant de
 début et de fin dans l'audio ; mis bout à bout, les segments d'un épisode redonnent sa
