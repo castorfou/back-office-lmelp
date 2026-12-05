@@ -50,7 +50,8 @@ sur la première émission qui a des Segments.
   Passage. Les animateurs les rappellent en début et en fin de Passage : ils aident à repérer
   les bornes. Les petits mots (le, de, au, les…) et les mots de moins de 3 lettres ne sont pas
   surlignés ; la casse et les accents n'ont pas d'importance. Un Passage figé 🔒 n'est pas
-  surligné, et sans Passage sélectionné rien ne l'est. Le surlignage suit le titre et l'auteur
+  surligné, rien n'est surligné dans les phrases couvertes par un Passage figé (le Passage
+  sélectionné ne peut pas s'y trouver), et sans Passage sélectionné rien ne l'est. Le surlignage suit le titre et l'auteur
   du livre quand on les corrige (page Livres et Auteurs). Pour deux livres d'un seul tenant,
   les mots des deux livres sont surlignés.
 - **Barre de la transcription** (à l'extrême droite) : elle représente toute la transcription,

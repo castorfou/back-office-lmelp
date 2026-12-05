@@ -8,7 +8,7 @@ import CorrectionPassages from '../CorrectionPassages.vue';
 import { emissionsService, passagesService } from '@/services/api';
 import { actualiser } from '@/services/correctionPassages';
 import {
-  EPISODE_ID, EMISSIONS, PASSAGE_A, PASSAGE_B, PASSAGE_C, LIVRE_A_PLACER,
+  EPISODE_ID, EMISSIONS, SEGMENTS, PASSAGE_A, PASSAGE_B, PASSAGE_C, LIVRE_A_PLACER,
   etatEmission, sansSegments,
 } from './fixtures/correctionPassages';
 
@@ -911,6 +911,22 @@ describe('CorrectionPassages', () => {
       await carte(page, PASSAGE_A).trigger('click');
 
       expect(marques(page)).toEqual([]);
+    });
+
+    it('ne surligne rien dans les Segments d\'un autre Passage figé (Issue #477)', async () => {
+      // « Paradisi » (Mot repère de B) est aussi prononcé dans le Passage A, figé : B n'y est pas
+      const segments = SEGMENTS.map((sg) => (sg[0] === 60000 ? [sg[0], sg[1], 'Arnaud ? Paradisi, formidable.'] : sg));
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        segments, passages: [{ ...PASSAGE_A, fige: true }, PASSAGE_B, PASSAGE_C],
+      }));
+      const page = await monter();
+
+      await carte(page, PASSAGE_B).trigger('click');
+
+      const dansA = page.findAll('.seg').filter((s) => s.text().includes('Arnaud'));
+      expect(dansA).toHaveLength(1);
+      expect(dansA[0].findAll('mark.repere')).toHaveLength(0);
+      expect(marques(page)).toContain('Paradisi'); // dans B lui-même, il reste surligné
     });
   });
 });
