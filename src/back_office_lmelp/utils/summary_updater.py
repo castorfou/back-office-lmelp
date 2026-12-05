@@ -60,7 +60,7 @@ def replace_book_in_summary(
 
             return f"{before_author}{corrected_author}{between_author_title}{corrected_title}{between_title_publisher}{corrected_publisher}{after_publisher}"
 
-        updated_summary = re.sub(pattern, replacer, summary, count=1)
+        updated_summary = re.sub(pattern, replacer, summary)
         return updated_summary
 
     # Cas 2: Remplacer seulement auteur et titre (backward compatibility)
@@ -81,8 +81,9 @@ def replace_book_in_summary(
             f"{before_author}{corrected_author}{between}{corrected_title}{after_title}"
         )
 
-    # Remplacer la première occurrence (une ligne de tableau)
-    updated_summary = re.sub(pattern, replacer_author_title, summary, count=1)
+    # Toutes les lignes du livre : un livre cité par plusieurs critiques en a
+    # une par critique (Issue #473)
+    updated_summary = re.sub(pattern, replacer_author_title, summary)
 
     return updated_summary
 
