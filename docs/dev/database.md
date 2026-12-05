@@ -176,11 +176,23 @@ partir des Segments et du résumé (`avis_critiques.summary`), et recalculés pa
 | `supprime` | Boolean | Passage retiré à la main, conservé pour qu'un recalcul ne le recrée pas |
 | `place_main` | Boolean | Livre sans Passage déposé à la main sur un trou |
 | `fige` | Boolean | Bornes confirmées à la main : plus rien ne les déplace (ni correction directe, ni voisin corrigé) ; figer passe aussi le Passage en `corrige` |
+| `critique` | String | Présent sur une citation autre que la première d'un livre cité par plusieurs critiques : le critique de la ligne du résumé, qui distingue ce Passage de celui de la première citation |
+| `partage_critique` | String | Avec `partage_avec` : le `critique` du Passage de référence, quand le livre de référence a deux Passages de même titre (vide sinon) |
 | `a_placer` | Boolean | Passage repéré retiré pour être redéposé ailleurs (« remettre à placer ») : gardé avec `supprime: true`, donc ni recalculé ni exporté, et son livre est listé « à placer » (raison `non_repere`) ; le dépôt du livre remplace ce document |
 
 La section (débattu ou coup de cœur) et l'auteur ne sont pas stockés : ils se lisent dans
 le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corrige` ou
 `supprime` ; un Passage `auto` voisin s'arrête aux bornes d'un Passage corrigé.
+
+**Un livre cité par plusieurs critiques** (un coup de cœur d'Olivia puis de Michel, avec
+un autre livre entre les deux) a un Passage par citation. Une citation est un couple
+(livre, critique) : la première citation du résumé n'a pas de champ `critique`, les
+suivantes (critique différent) portent le leur ; une ligne du même critique n'ajoute pas de
+citation. Le repérage place chaque citation, un livre « sans Passage » est listé une fois par
+citation sans Passage (avec son `critique`), et `POST /api/episodes/{id}/passages`
+(`titre`, `debut_ms`, `fin_ms`, `critique` facultatif) dépose la citation désignée. Un
+Passage ne se partage jamais avec un autre Passage du même livre. Tous les Passages du
+livre sont rendus par `GET /api/livres/{id}/passages`, chacun avec son `critique`.
 
 À la lecture (`GET /api/episodes/{id}/passages`), un Passage ou un livre sans Passage lié à
 un livre en base porte le titre de `livres` et le nom de `auteurs` (`titre`, `auteur`), et

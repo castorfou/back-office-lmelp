@@ -191,12 +191,21 @@
             class="emission-card"
             data-test="emission-item"
           >
-            <PassageBouton
-              v-if="passages"
-              :passage="passageDe(emission)"
-              :liste="passages.passages"
-              :raison="raisonDe(emission)"
-            />
+            <template v-if="passages">
+              <PassageBouton
+                v-for="p in passagesDe(emission)"
+                :key="p.id"
+                :passage="p"
+                :liste="passages.passages"
+                :raison="raisonDe(emission)"
+              />
+              <PassageBouton
+                v-if="!passageDe(emission)"
+                :passage="null"
+                :liste="passages.passages"
+                :raison="raisonDe(emission)"
+              />
+            </template>
             <div class="emission-info">
               <router-link
                 :to="`/emissions/${formatDateForUrl(emission.date)}`"
@@ -421,6 +430,13 @@ export default {
         console.warn('Passages non chargés:', err);
         this.passages = null;
       }
+    },
+    /** Tous les Passages du livre dans l'émission, dans l'ordre : un livre cité par
+     *  deux critiques en a deux. */
+    passagesDe(emission) {
+      return this.passages.passages
+        .filter((p) => p.episode_id === emission.episode_id)
+        .sort((a, b) => a.debut_ms - b.debut_ms);
     },
     passageDe(emission) {
       return this.passages.passages.find((p) => p.episode_id === emission.episode_id) || null;

@@ -222,6 +222,29 @@ describe('CorrectionPassages', () => {
     expect(carte(page, PASSAGE_B).exists()).toBe(true);
   });
 
+  it("dépose la seconde citation d'un livre en disant de quel critique elle est (#469)", async () => {
+    const citation = { ...LIVRE_A_PLACER, livre_id: 'l-vivre', critique: 'Michel Crépu' };
+    const place = {
+      ...PASSAGE_C, id: 'pm', titre: 'Vivre après', debut_ms: 240000, fin_ms: 540000,
+      origine: 'corrige', place_main: true, livre_id: 'l-vivre', critique: 'Michel Crépu',
+    };
+    passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+      passages: [PASSAGE_A, PASSAGE_B, PASSAGE_C], sans_passage: [citation],
+    }));
+    passagesService.deposer.mockResolvedValue(sansSegments(etatEmission({
+      passages: [PASSAGE_A, PASSAGE_B, place, PASSAGE_C], sans_passage: [],
+    })));
+    const page = await monter();
+
+    await page.find('.puce').trigger('dragstart', { dataTransfer: { setData: vi.fn() } });
+    await page.find('[data-trou-frise="trou-pb"]').trigger('drop');
+    await flushPromises();
+
+    expect(passagesService.deposer).toHaveBeenCalledWith(
+      EPISODE_ID, 'Vivre après', 240000, 540000, 'Michel Crépu',
+    );
+  });
+
   it('dépose un livre « À placer » sur un trou de la frise, puis lui donne la première partie', async () => {
     const place = {
       ...PASSAGE_C, id: 'pm', titre: 'Vivre après', debut_ms: 240000, fin_ms: 540000,

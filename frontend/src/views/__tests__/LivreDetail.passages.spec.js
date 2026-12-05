@@ -74,6 +74,33 @@ describe('LivreDetail - écoute des Passages', () => {
     );
   });
 
+  it("met un rond d'écoute par Passage quand le livre en a deux dans l'émission (#469)", async () => {
+    axios.get.mockImplementation((url) => {
+      if (url.endsWith('/passages')) {
+        return Promise.resolve({
+          data: {
+            passages: [
+              { ...PASSAGE, id: 'p2', debut_ms: 3213000, fin_ms: 3241000, critique: 'Michel Crépu' },
+              { ...PASSAGE, critique: 'Olivia de Lamberterie' },
+            ],
+            sans_passage: [{ episode_id: 'e2', raison: 'pas_de_segments' }],
+          },
+        });
+      }
+      if (url.includes('/api/livre/')) return Promise.resolve({ data: LIVRE });
+      if (url.includes('/api/avis/by-livre/')) return Promise.resolve({ data: { avis: [] } });
+      if (url.includes('/api/config/annas-archive-url')) {
+        return Promise.resolve({ data: { url: 'https://fr.annas-archive.org' } });
+      }
+      return Promise.reject(new Error(`URL inattendue : ${url}`));
+    });
+    const fiche = monter();
+    await flushPromises();
+
+    const [avecDeux] = fiche.findAll('[data-test="emission-item"]');
+    expect(avecDeux.findAll('button[aria-label="Écouter le Passage"]')).toHaveLength(2);
+  });
+
   it("met un lien de correction par émission, avec le Passage s'il est connu", async () => {
     const fiche = monter();
     await flushPromises();

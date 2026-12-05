@@ -742,8 +742,10 @@ export const passagesService = {
   async restaurer(passageId) {
     return (await api.post(`/passages/${passageId}/restaurer`)).data;
   },
-  async deposer(episodeId, titre, debutMs, finMs) {
+  async deposer(episodeId, titre, debutMs, finMs, critique = null) {
     const corps = { titre, debut_ms: debutMs, fin_ms: finMs };
+    // un livre cité par deux critiques a deux Passages : le critique désigne la citation
+    if (critique) corps.critique = critique;
     return (await api.post(`/episodes/${episodeId}/passages`, corps)).data;
   },
   async occuper(passageId, mode) {

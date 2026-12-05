@@ -8,7 +8,10 @@
   est posé dès que le titre a un livre en base. Section et auteur ne sont pas
   stockés : ils se lisent dans le résumé.
 
-Un Passage partagé (`partage_avec`, `partage_rang`) vaut pour plusieurs livres :
+Un livre cité par plusieurs critiques a un Passage par citation : les citations
+après la première portent `critique`.
+
+Un Passage partagé (`partage_avec`, `partage_critique`, `partage_rang`) vaut pour plusieurs livres :
 le suiveur recopie les bornes de sa référence (`synchroniser_partages`), pour que
 les lecteurs n'y voient qu'un Passage ordinaire.
 
@@ -105,6 +108,13 @@ def _sans_chevauchement(
     return {**passage, "debut_ms": debut, "fin_ms": fin}
 
 
+def _meme_livre(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Deux Passages du même livre (deux citations) ne se partagent jamais."""
+    if a.get("livre_oid") and a.get("livre_oid") == b.get("livre_oid"):
+        return True
+    return normalize_for_matching(a["titre"]) == normalize_for_matching(b["titre"])
+
+
 def _partager_les_appels(
     nouveaux: list[dict[str, Any]], autres: list[dict[str, Any]]
 ) -> None:
@@ -129,14 +139,22 @@ def _partager_les_appels(
         reference: dict[str, Any] | None = reference_de.get(index + 1, suivant)
         if reference and reference.get("partage_avec"):  # suivant lié à la main
             titre = reference["partage_avec"]
+            critique = reference.get("partage_critique") or ""
             reference = next(
-                (p for p in tous if p["titre"] == titre and not p.get("partage_avec")),
+                (
+                    p
+                    for p in tous
+                    if p["titre"] == titre
+                    and (p.get("critique") or "") == critique
+                    and not p.get("partage_avec")
+                ),
                 None,
             )
-        if reference is None:
+        if reference is None or _meme_livre(court, reference):
             continue
         reference_de[index] = reference
         court["partage_avec"] = reference["titre"]
+        court["partage_critique"] = reference.get("critique") or ""
         court["partage_rang"] = index  # l'ordre des livres dans l'émission
         if reference.get("origine") == ORIGINE_AUTO:
             reference["debut_ms"] = min(reference["debut_ms"], debut)
@@ -242,6 +260,36 @@ class PassagesService:
         titre_normalise = normalize_for_matching(titre)
         return livre_oid or noms.get(titre_normalise) or f"titre:{titre_normalise}"
 
+    def _citations(
+        self, episode_oid: str, noms: dict[str, str]
+    ) -> dict[tuple[str, str], LivreDuResume]:
+        """Les citations du résumé, par (livre, critique) : un livre cité par
+        deux critiques a deux citations, donc deux Passages. La première
+        citation d'un livre a pour critique « » ; une ligne du même critique
+        (ou sans critique) n'en ajoute pas."""
+        citations: dict[tuple[str, str], LivreDuResume] = {}
+        critiques_vus: dict[str, set[str]] = {}
+        for livre in self._livres_du_resume(episode_oid):
+            cle = self._cle(livre.titre, None, noms)
+            critique = normalize_for_matching(livre.critique)
+            vus = critiques_vus.setdefault(cle, set())
+            if not vus:
+                citations[(cle, "")] = livre
+            elif critique and critique not in vus:
+                citations[(cle, critique)] = livre
+            vus.add(critique)
+        return citations
+
+    def _cle_citation(
+        self, stocke: dict[str, Any], noms: dict[str, str]
+    ) -> tuple[str, str]:
+        """La citation d'un Passage stocké : son livre et, pour une citation
+        autre que la première, le critique qui la fait."""
+        return (
+            self._cle(stocke["titre"], stocke.get("livre_oid"), noms),
+            normalize_for_matching(stocke.get("critique") or ""),
+        )
+
     def recalculer_pour_avis(self, avis_critique_id: ObjectId | str) -> None:
         """Recalcule les Passages de l'épisode d'un avis critique.
 
@@ -262,8 +310,9 @@ class PassagesService:
     def recalculer(self, episode_oid: str) -> None:
         """Repère de nouveau les Passages de l'épisode, corrections conservées.
 
-        Un livre a au plus un Passage : un Passage corrigé ou supprimé protège
-        son livre, qu'il soit retrouvé par son id ou par son titre.
+        Une citation (livre, critique) a au plus un Passage : un Passage corrigé
+        ou supprimé protège sa citation, qu'elle soit retrouvée par l'id du livre
+        ou par son titre.
         """
         segments = self.segments_de(episode_oid)
         if not segments:
@@ -279,11 +328,13 @@ class PassagesService:
             for p in collection.find({"episode_oid": episode_oid})
             if p.get("origine") == ORIGINE_CORRIGE or p.get("supprime")
         ]
-        cles_protegees = set()
+        citations = self._citations(episode_oid, noms)
+        citation_de = {livre: citation for citation, livre in citations.items()}
+        cles_protegees: set[tuple[str, str]] = set()
         for protege in proteges:
-            cle = self._cle(protege["titre"], protege.get("livre_oid"), noms)
-            cles_protegees.add(cle)
-            cles_protegees.add(self._cle(protege["titre"], None, {}))
+            cle, critique = self._cle_citation(protege, noms)
+            cles_protegees.add((cle, critique))
+            cles_protegees.add((self._cle(protege["titre"], None, {}), critique))
             # le livre d'un Passage corrigé avant sa validation lui est donné
             if not protege.get("livre_oid") and not cle.startswith("titre:"):
                 collection.update_one(
@@ -294,25 +345,29 @@ class PassagesService:
         maintenant = datetime.now(UTC)
         nouveaux = []
         for repere in reperage.passages:
-            cle = self._cle(repere.livre.titre, None, noms)
+            citation = citation_de.get(repere.livre)
+            if citation is None:  # ligne du même critique : une seule citation
+                continue
+            cle, occurrence = citation
             if (
-                cle in cles_protegees
-                or self._cle(repere.livre.titre, None, {}) in cles_protegees
+                citation in cles_protegees
+                or (self._cle(repere.livre.titre, None, {}), occurrence)
+                in cles_protegees
             ):
                 continue
-            passage = _sans_chevauchement(
-                {
-                    "episode_oid": episode_oid,
-                    "titre": repere.livre.titre,
-                    "livre_oid": None if cle.startswith("titre:") else cle,
-                    "debut_ms": repere.debut_ms,
-                    "fin_ms": repere.fin_ms,
-                    "origine": ORIGINE_AUTO,
-                    "supprime": False,
-                    "updated_at": maintenant,
-                },
-                bornes_corrigees,
-            )
+            document = {
+                "episode_oid": episode_oid,
+                "titre": repere.livre.titre,
+                "livre_oid": None if cle.startswith("titre:") else cle,
+                "debut_ms": repere.debut_ms,
+                "fin_ms": repere.fin_ms,
+                "origine": ORIGINE_AUTO,
+                "supprime": False,
+                "updated_at": maintenant,
+            }
+            if occurrence:
+                document["critique"] = repere.livre.critique
+            passage = _sans_chevauchement(document, bornes_corrigees)
             if passage:
                 nouveaux.append(passage)
         _partager_les_appels(nouveaux, bornes_corrigees)
@@ -338,12 +393,18 @@ class PassagesService:
         """Le Passage (visible, non suiveur) dont le suiveur partage les bornes."""
         cible = self._cle(suiveur["partage_avec"], None, noms)
         brute = self._cle(suiveur["partage_avec"], None, {})
+        # un livre cité par deux critiques a deux Passages de même titre :
+        # `partage_critique` désigne la citation de la référence
+        critique = normalize_for_matching(suiveur.get("partage_critique") or "")
         return next(
             (
                 r
                 for r in references
-                if self._cle(r["titre"], r.get("livre_oid"), noms) in (cible, brute)
-                or self._cle(r["titre"], None, {}) == brute
+                if (
+                    self._cle(r["titre"], r.get("livre_oid"), noms) in (cible, brute)
+                    or self._cle(r["titre"], None, {}) == brute
+                )
+                and normalize_for_matching(r.get("critique") or "") == critique
             ),
             None,
         )
@@ -361,16 +422,13 @@ class PassagesService:
             return
         noms = self._noms_des_livres(episode_oid)
         # une référence écartée du résumé n'est plus un Passage de l'émission
-        resume = {
-            self._cle(lv.titre, None, noms)
-            for lv in self._livres_du_resume(episode_oid)
-        }
+        resume = self._citations(episode_oid, noms)
         references = [
             p
             for p in stockes
             if not p.get("supprime")
             and not p.get("partage_avec")
-            and self._cle(p["titre"], p.get("livre_oid"), noms) in resume
+            and self._cle_citation(p, noms) in resume
         ]
         for suiveur in suiveurs:
             reference = self._reference_de(suiveur, references, noms)
@@ -487,10 +545,7 @@ class PassagesService:
         revient, avec sa correction, si le titre est rétabli.
         """
         noms = self._noms_des_livres(episode_oid)
-        resume = {
-            self._cle(livre.titre, None, noms): livre
-            for livre in self._livres_du_resume(episode_oid)
-        }
+        resume = self._citations(episode_oid, noms)
         stockes = list(
             self.mongodb_service.get_collection("passages").find(
                 {"episode_oid": episode_oid}
@@ -512,6 +567,9 @@ class PassagesService:
             if p.get("supprime") and not p.get("a_placer") and not p.get("partage_avec")
         ]
 
+        def critique_de(citation: tuple[str, str]) -> str:
+            return resume[citation].critique if citation in resume else ""
+
         def supprime_partage_avec(stocke: dict[str, Any]) -> str | None:
             """Livre supprimé avec le Passage partagé d'une référence supprimée :
             un seul Passage à restaurer."""
@@ -529,7 +587,7 @@ class PassagesService:
         # un Passage remis à placer est gardé comme supprimé (ni le recalcul ni
         # l'export mobile ne le reprennent), mais son livre est « à placer »
         supprimes = {
-            self._cle(p["titre"], p.get("livre_oid"), noms)
+            self._cle_citation(p, noms)
             for p in stockes
             if p.get("supprime") and not p.get("a_placer")
         }
@@ -540,17 +598,17 @@ class PassagesService:
         episode = self._episode(episode_oid)
         date = episode["date"]
 
-        def raison(cle: str) -> str:
+        def raison(citation: tuple[str, str]) -> str:
             if not a_des_segments:
                 return "pas_de_segments"
-            return "supprime" if cle in supprimes else "non_repere"
+            return "supprime" if citation in supprimes else "non_repere"
 
         def livre_id(cle: str) -> str | None:
             return None if cle.startswith("titre:") else cle
 
-        cles = {self._cle(p["titre"], p.get("livre_oid"), noms) for p in stockes}
+        cles = {self._cle_citation(p, noms)[0] for p in stockes}
         en_base = self._livres_en_base(
-            {c for c in (cles | set(resume)) if not c.startswith("titre:")}
+            {c for c in (cles | {r[0] for r in resume}) if not c.startswith("titre:")}
         )
 
         def titre(cle: str, titre_resume: str) -> str:
@@ -562,11 +620,12 @@ class PassagesService:
         passages = []
         avec_passage = set()
         for stocke in visibles:
-            cle = self._cle(stocke["titre"], stocke.get("livre_oid"), noms)
-            livre = resume.get(cle)
+            citation = self._cle_citation(stocke, noms)
+            cle = citation[0]
+            livre = resume.get(citation)
             if livre is None:
                 continue
-            avec_passage.add(cle)
+            avec_passage.add(citation)
             passages.append(
                 {
                     "id": str(stocke["_id"]),
@@ -574,6 +633,7 @@ class PassagesService:
                     "titre_resume": stocke["titre"],
                     "auteur": auteur(cle, livre.auteur),
                     "section": int(livre.section),
+                    "critique": livre.critique,
                     "livre_id": livre_id(cle),
                     "episode_id": episode_oid,
                     "date": date,
@@ -601,28 +661,28 @@ class PassagesService:
             "supprimes": [
                 {
                     "id": str(p["_id"]),
-                    "titre": titre(
-                        self._cle(p["titre"], p.get("livre_oid"), noms), p["titre"]
-                    ),
+                    "titre": titre(self._cle_citation(p, noms)[0], p["titre"]),
                     "titre_resume": p["titre"],
+                    "critique": critique_de(self._cle_citation(p, noms)),
                     "partage_avec": supprime_partage_avec(p),
                 }
                 for p in stockes
                 if p.get("supprime")
                 and not p.get("a_placer")
-                and self._cle(p["titre"], p.get("livre_oid"), noms) in resume
+                and self._cle_citation(p, noms) in resume
             ],
             "sans_passage": [
                 {
-                    "titre": titre(cle, livre.titre),
+                    "titre": titre(citation[0], livre.titre),
                     "titre_resume": livre.titre,
-                    "auteur": auteur(cle, livre.auteur),
+                    "auteur": auteur(citation[0], livre.auteur),
                     "section": int(livre.section),
-                    "livre_id": livre_id(cle),
-                    "raison": raison(cle),
+                    "critique": livre.critique,
+                    "livre_id": livre_id(citation[0]),
+                    "raison": raison(citation),
                 }
-                for cle, livre in resume.items()
-                if cle not in avec_passage
+                for citation, livre in resume.items()
+                if citation not in avec_passage
             ],
         }
 
@@ -986,11 +1046,18 @@ class CorrectionPassages:
 
     # ------------------------------------------------------ livre sur un trou
     def deposer(
-        self, episode_oid: str, titre: str, debut_ms: int, fin_ms: int
+        self,
+        episode_oid: str,
+        titre: str,
+        debut_ms: int,
+        fin_ms: int,
+        critique: str | None = None,
     ) -> dict[str, Any]:
         """Place un livre sans Passage sur un trou, entre deux Passages : il va
         jusqu'à la fin du trou et commence à son début ou au début d'une
-        phrase du trou. Il devient un Passage corrigé, placé à la main."""
+        phrase du trou. Il devient un Passage corrigé, placé à la main.
+        `critique` désigne la citation quand un livre est cité par plusieurs
+        critiques."""
         self._verifier_episode(episode_oid)
         etat = self.service.passages_de(episode_oid, avec_segments=False)
         cible = normalize_for_matching(titre)
@@ -1000,7 +1067,11 @@ class CorrectionPassages:
             return cible in {
                 normalize_for_matching(livre["titre"]),
                 normalize_for_matching(livre["titre_resume"]),
-            }
+            } and (
+                not critique
+                or normalize_for_matching(critique)
+                == normalize_for_matching(livre["critique"])
+            )
 
         if any(designe(s) for s in etat["supprimes"]):
             raise CorrectionRefuseeError(f"Le Passage de « {titre} » est à restaurer")
@@ -1024,12 +1095,27 @@ class CorrectionPassages:
             raise CorrectionRefuseeError(
                 "Un livre commence au début d'une phrase du trou"
             )
+        # une citation autre que la première d'un livre se reconnaît à son critique
+        noms = self.service._noms_des_livres(episode_oid)
+        citation_seconde = any(
+            citation[1]
+            and lv.titre == livre["titre_resume"]
+            and lv.critique == livre["critique"]
+            for citation, lv in self.service._citations(episode_oid, noms).items()
+        )
         # le Passage qu'on avait remis à placer est remplacé par celui-ci
         anciens: list[dict[str, Any]] = [{"titre": livre["titre_resume"]}]
         if livre.get("livre_id"):
             anciens.append({"livre_oid": livre["livre_id"]})
         self._collection("passages").delete_many(
-            {"episode_oid": episode_oid, "a_placer": True, "$or": anciens}
+            {
+                "episode_oid": episode_oid,
+                "a_placer": True,
+                "$or": anciens,
+                "critique": livre["critique"]
+                if citation_seconde
+                else {"$exists": False},
+            }
         )
         nouveau_passage = {
             "episode_oid": episode_oid,
@@ -1042,6 +1128,8 @@ class CorrectionPassages:
             "place_main": True,
             "updated_at": datetime.now(UTC),
         }
+        if citation_seconde:
+            nouveau_passage["critique"] = livre["critique"]
         self._collection("passages").insert_one(nouveau_passage)
         # un signalement resté ouvert (Passage disparu sans correction) est
         # traité par ce placement à la main
@@ -1146,6 +1234,7 @@ class CorrectionPassages:
             self._marquer(
                 lie,
                 partage_avec=reference["titre"],
+                partage_critique=reference.get("critique") or "",
                 partage_rang=rang,
                 origine=ORIGINE_CORRIGE,
             )
@@ -1192,6 +1281,7 @@ class CorrectionPassages:
             self._marquer(
                 livre,
                 partage_avec=nouvelle_reference["titre"],
+                partage_critique=nouvelle_reference.get("critique") or "",
                 origine=ORIGINE_CORRIGE,
             )
         return self._devalider_et_relire(episode_oid)

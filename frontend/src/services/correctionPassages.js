@@ -224,11 +224,14 @@ export async function deposer(livre, trou, t = null) {
   if (!etat.ep.livresSansPassage.includes(livre)) return null;
   const debut = t == null ? trou.debut : t;
   const data = await corriger(
-    () => passagesService.deposer(etat.ep.id, livre.titre, enMs(debut), enMs(trou.fin)),
+    () => passagesService.deposer(
+      etat.ep.id, livre.titre, enMs(debut), enMs(trou.fin),
+      ...(livre.critique ? [livre.critique] : []),
+    ),
     `« ${livre.titre} » déposé dans le trou ${fmt(trou.debut)}–${fmt(trou.fin)} : ${fmt(debut)}–${fmt(trou.fin)}`,
   );
   if (!data) return null;
-  const p = etat.ep.passages.find((x) => x.place_main && x.titre === livre.titre) || null;
+  const p = etat.ep.passages.find((x) => x.place_main && x.titre === livre.titre && x.critique === livre.critique) || null;
   if (p) etat.choisi = p.id;
   return p;
 }

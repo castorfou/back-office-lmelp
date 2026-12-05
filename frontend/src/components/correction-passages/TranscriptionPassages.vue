@@ -9,10 +9,11 @@
       <div class="a-placer-titre" title="Glisser un livre sur un trou ▨ de la frise : il prend tout le trou ; cliquer ensuite sur le livre placé pour choisir tout le trou, la première ou la dernière partie">
         <template v-if="livresSansPassage.length">⚠️ À placer ({{ livresSansPassage.length }}) · glisser sur un trou ▨</template>
         <template v-else>À placer</template></div>
-      <div v-for="l in livresSansPassage" :key="l.titre" class="puce" draggable="true"
-        :title="`Glisser « ${l.titre} » sur un trou de la frise`"
+      <div v-for="l in livresSansPassage" :key="`${l.titre}|${l.critique}`" class="puce" draggable="true"
+        :title="`Glisser « ${l.titre} »${l.critique ? ` (${l.critique})` : ''} sur un trou de la frise`"
         @dragstart="glisser(l, $event)" @dragend="finGlisser">
         <span class="poignee">⠿</span> <small v-if="l.auteur" class="auteur">{{ l.auteur }}</small> {{ l.titre }}
+        <small v-if="l.critique && citeAilleurs(l)" class="critique">· {{ l.critique }}</small>
       </div>
       <div v-if="!livresSansPassage.length && !retour" class="tous-places">
         ✓ Tous les livres sont placés
@@ -237,6 +238,12 @@ export default {
     refDe: s.refDe,
     basculerChaine: s.basculerChaine,
     titreSupprime: s.titreSupprime,
+    // un livre cité par plusieurs critiques : le critique dit de quelle citation il s'agit
+    citeAilleurs(l) {
+      if (!l.livre_id) return false;
+      return this.liste.some((p) => p.livre_id === l.livre_id)
+        || this.livresSansPassage.some((o) => o !== l && o.livre_id === l.livre_id);
+    },
     titreChaine(p, suivant, j) {
       const base = j.lie
         ? `« ${p.titre} » et « ${suivant.titre} » partagent un Passage · cliquer pour le couper en deux`
