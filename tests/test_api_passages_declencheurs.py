@@ -242,3 +242,44 @@ def test_un_passage_corrige_d_un_titre_ecarte_est_masque_puis_revient(
         p["titre"]: p for p in passages_et_sans_passage(client, episode)["passages"]
     }
     assert passages["Vivre après"]["debut_ms"] == 2_500_000
+
+
+def livre_oid_en_base(db: Any, episode: str, titre: str) -> Any:
+    """Ce que lit l'export de lmelp-mobile : le champ stocké, pas la lecture."""
+    return db.passages.find_one({"episode_oid": episode, "titre": titre})["livre_oid"]
+
+
+def test_figer_un_passage_pose_son_livre_oid_en_base(client, db, episode):
+    """Issue #479 : un Passage figé sans `livre_oid` est écarté de l'export."""
+    valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
+    assert livre_oid_en_base(db, episode, "Vivre après") is None
+    passage = next(
+        p
+        for p in passages_et_sans_passage(client, episode)["passages"]
+        if p["livre_id"] == LIVRE_VIVRE_APRES
+    )
+
+    response = client.post(f"/api/passages/{passage['id']}/figer")
+
+    assert response.status_code == 200
+    assert livre_oid_en_base(db, episode, "Vivre après") == LIVRE_VIVRE_APRES
+
+
+def test_valider_l_emission_pose_le_livre_oid_des_passages(client, db, episode):
+    valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
+
+    response = client.post(f"/api/episodes/{episode}/passages/validation")
+
+    assert response.status_code == 200
+    assert livre_oid_en_base(db, episode, "Vivre après") == LIVRE_VIVRE_APRES
+
+
+def test_le_rattrapage_pose_le_livre_oid_de_toutes_les_emissions(client, db, episode):
+    valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
+
+    response = client.post("/api/passages/rattraper-livres")
+
+    assert response.status_code == 200
+    assert response.json()["mis_a_jour"] >= 1
+    assert livre_oid_en_base(db, episode, "Vivre après") == LIVRE_VIVRE_APRES
+    assert client.post("/api/passages/rattraper-livres").json() == {"mis_a_jour": 0}
