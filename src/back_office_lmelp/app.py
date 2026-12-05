@@ -4119,6 +4119,16 @@ def get_statuts_passages() -> dict[str, str]:
         raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
 
 
+@app.post("/api/passages/rattraper-livres")
+def rattraper_livres_des_passages() -> dict[str, int]:
+    """Pose `livre_oid` sur les Passages de toutes les émissions qui n'en ont
+    pas, quand leur livre est en base (l'export lmelp-mobile le lit en base)."""
+    try:
+        return {"mis_a_jour": passages_service.rattraper_livres()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
 @app.post("/api/episodes/{episode_id}/passages/validation")
 def valider_passages(episode_id: str) -> dict[str, Any]:
     """Les Passages de l'émission sont vérifiés (🟢)."""

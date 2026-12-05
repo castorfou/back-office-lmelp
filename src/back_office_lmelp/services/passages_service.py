@@ -409,6 +409,46 @@ class PassagesService:
             None,
         )
 
+    def poser_livres(self, episode_oid: str) -> int:
+        """Écrit `livre_oid` sur les Passages de l'épisode qui n'en ont pas
+        encore et dont le livre est en base ; retourne leur nombre.
+
+        L'export de lmelp-mobile lit `livre_oid` en base : un Passage qui ne
+        l'a pas est écarté, même si la lecture le rattache à son livre par le
+        titre. Les Passages protégés (corrigés, figés, supprimés) ne sont pas
+        refaits par `recalculer()` : ils reçoivent leur livre ici.
+        """
+        collection = self.mongodb_service.get_collection("passages")
+        sans_livre = list(
+            collection.find(
+                {
+                    "episode_oid": episode_oid,
+                    "$or": [{"livre_oid": None}, {"livre_oid": {"$exists": False}}],
+                }
+            )
+        )
+        if not sans_livre:
+            return 0
+        noms = self._noms_des_livres(episode_oid)
+        poses = 0
+        for passage in sans_livre:
+            cle = self._cle(passage["titre"], None, noms)
+            if cle.startswith("titre:"):
+                continue
+            collection.update_one({"_id": passage["_id"]}, {"$set": {"livre_oid": cle}})
+            poses += 1
+        return poses
+
+    def rattraper_livres(self) -> int:
+        """Pose `livre_oid` sur les Passages de toutes les émissions ;
+        retourne le nombre de Passages mis à jour."""
+        collection = self.mongodb_service.get_collection("passages")
+        episodes = collection.distinct(
+            "episode_oid",
+            {"$or": [{"livre_oid": None}, {"livre_oid": {"$exists": False}}]},
+        )
+        return sum(self.poser_livres(str(episode)) for episode in episodes)
+
     def synchroniser_partages(self, episode_oid: str) -> None:
         """Recopie dans chaque suiveur les bornes (et le figeage) de sa
         référence ; un suiveur dont la référence a disparu perd son lien et
@@ -920,6 +960,7 @@ class CorrectionPassages:
             {"_id": ObjectId(episode_oid)}, {"$unset": {"passages_valides_le": ""}}
         )
         self.service.synchroniser_partages(episode_oid)
+        self.service.poser_livres(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     # ---------------------------------------------------------------- bornes
@@ -1314,6 +1355,7 @@ class CorrectionPassages:
                 {"$set": {**champs, "updated_at": datetime.now(UTC)}},
             )
         self.service.synchroniser_partages(passage["episode_oid"])
+        self.service.poser_livres(passage["episode_oid"])
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
     # ------------------------------------------------------------ validation
@@ -1326,6 +1368,7 @@ class CorrectionPassages:
             {"$set": {"passages_valides_le": datetime.now(UTC)}},
         )
         self._clore_signalements_de_l_emission(episode_oid)
+        self.service.poser_livres(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
 
     def retirer_validation(self, episode_oid: str) -> dict[str, Any]:
