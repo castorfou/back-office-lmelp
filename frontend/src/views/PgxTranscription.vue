@@ -66,6 +66,14 @@
             <template v-if="pgxProgress.retry_pending">🔁 Réessayer maintenant</template>
             <template v-else>▶️ Lancer la transcription des épisodes en attente</template>
           </button>
+          <p
+            v-if="pgxProgress.is_running && !pgxProgress.retry_pending"
+            class="section-help"
+            data-testid="pgx-cycle-hint"
+          >
+            ⏳ Un cycle est en cours : les épisodes en attente seront traités à la suite,
+            sans relancer.
+          </p>
         </template>
 
         <div
@@ -316,6 +324,11 @@ export default {
 
     pgxEpisodesCountLabel() {
       const count = this.pgxEpisodes.length;
+      if (this.pgxProgress.is_running) {
+        return count > 1
+          ? `${count} épisodes en cours de traitement :`
+          : `${count} épisode en cours de traitement :`;
+      }
       return count > 1
         ? `${count} épisodes seront traités :`
         : `${count} épisode sera traité :`;

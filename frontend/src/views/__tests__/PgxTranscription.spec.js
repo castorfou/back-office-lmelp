@@ -1040,6 +1040,39 @@ describe('PgxTranscription — cycle en attente de PGX (Issue #402)', () => {
     wrapper.unmount();
   });
 
+  it('explique le bouton grisé pendant un cycle qui travaille : la file suit toute seule', async () => {
+    const wrapper = await mountRunning(false);
+
+    const hint = wrapper.find('[data-testid="pgx-cycle-hint"]');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain('traités à la suite');
+    wrapper.unmount();
+  });
+
+  it('titre la liste « en cours de traitement » pendant un cycle', async () => {
+    const wrapper = await mountRunning(false);
+
+    expect(wrapper.text()).toContain('2 épisodes en cours de traitement :');
+    expect(wrapper.text()).not.toContain('seront traités :');
+    wrapper.unmount();
+  });
+
+  it("n'affiche pas cette explication hors cycle ni pendant l'attente de PGX", async () => {
+    const waiting = await mountRunning(true);
+    expect(waiting.find('[data-testid="pgx-cycle-hint"]').exists()).toBe(false);
+    waiting.unmount();
+
+    mockApi({
+      diagnostics: ALL_OK,
+      episodes: [{ id: 'abc', titre: 'Episode Un', date: '2026-03-01' }],
+    });
+    const idle = mountView();
+    await vi.advanceTimersByTimeAsync(0);
+    await idle.vm.$nextTick();
+    expect(idle.find('[data-testid="pgx-cycle-hint"]').exists()).toBe(false);
+    idle.unmount();
+  });
+
   it('le clic pendant l\'attente demande une nouvelle tentative immédiate', async () => {
     const wrapper = await mountRunning(true);
     axios.post.mockResolvedValueOnce({ data: { status: 'retrying' } });

@@ -66,7 +66,7 @@ describe('AjoutEmission', () => {
   });
 
   it.each([
-    ['already_running', 'Transcription déjà en cours'],
+    ['already_running', 'ajoutée au cycle en cours'],
     ['error', 'Transcription non lancée'],
   ])('indique le statut de transcription %s', async (status, expected) => {
     axios.post.mockResolvedValueOnce({ data: { ...ADDED, transcription_status: status } });
