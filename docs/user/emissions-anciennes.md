@@ -57,7 +57,7 @@ la transcription :
 | Message | Signification |
 |---------|---------------|
 | **Transcription lancée sur PGX** | La transcription démarre. Si PGX est éteint, un nouvel essai a lieu toutes les heures. |
-| **Transcription déjà en cours** | Une transcription tourne déjà ; l'épisode sera traité au prochain cycle. |
+| **Transcription déjà en cours** | Une transcription tourne déjà ; l'épisode est ajouté au cycle en cours et traité à la suite, sans rien relancer. |
 | **Transcription non lancée** | La transcription n'a pas pu démarrer ; lancez-la depuis la page [Transcription PGX](transcription-pgx.md). L'épisode reste intégré, en attente de transcription. |
 
 ## Notifications

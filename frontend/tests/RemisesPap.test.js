@@ -114,6 +114,27 @@ describe('RemisesPap', () => {
     expect(result.text()).toContain('Transcription lancée sur PGX');
   });
 
+  it('indique que la remise est ajoutée au cycle de transcription déjà en cours', async () => {
+    axios.get.mockResolvedValueOnce({ data: REMISES });
+    axios.post.mockResolvedValueOnce({
+      data: {
+        episode_id: '6af47e76a1c0d162e8518b99',
+        remise_id: ID_2016,
+        titre: 'Le Masque et la Plume du 5 juin 2016',
+        date: '2016-06-05',
+        transcription_status: 'already_running',
+      },
+    });
+
+    const wrapper = mountComponent();
+    await flushPromises();
+    await rows(wrapper)[0].find('[data-testid="integrer-button"]').trigger('click');
+    await flushPromises();
+
+    const result = wrapper.find('[data-testid="integration-result"]');
+    expect(result.text()).toContain('ajouté au cycle en cours');
+  });
+
   it('affiche sur la ligne le refus du serveur et garde la remise', async () => {
     axios.get.mockResolvedValueOnce({ data: REMISES });
     axios.post.mockRejectedValueOnce({

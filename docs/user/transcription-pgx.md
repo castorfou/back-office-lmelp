@@ -38,6 +38,10 @@ affiche « 1 épisode(s) ajouté(s) au cycle en cours » et il est traité aprè
 s'affiche en temps réel : épisode en cours, logs détaillés par étape, résultat final
 (succès/échec par épisode).
 
+Pendant un cycle, le bouton « ▶️ Lancer la transcription » est grisé et un message le
+rappelle : les épisodes en attente, dont la liste est alors intitulée « en cours de
+traitement », seront traités à la suite sans rien relancer.
+
 !!! info "Un échec sur un épisode n'arrête pas les autres"
     Si un épisode échoue (timeout, erreur de transfert), le traitement passe au suivant de
     la file plutôt que d'abandonner l'ensemble — sauf si PGX elle-même est injoignable dès

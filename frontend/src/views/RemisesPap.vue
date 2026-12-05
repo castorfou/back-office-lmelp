@@ -139,7 +139,7 @@ export default {
     },
     transcriptionStatusLabel(status) {
       if (status === 'started') return '🖥️ Transcription lancée sur PGX (nouvel essai toutes les heures si PGX est éteint).';
-      if (status === 'already_running') return '🖥️ Transcription déjà en cours : l\'épisode sera traité au prochain cycle.';
+      if (status === 'already_running') return '🖥️ Transcription déjà en cours : l\'épisode est ajouté au cycle en cours, traité à la suite.';
       if (status === 'nothing_to_do') return '🖥️ Aucune transcription à lancer.';
       return '⚠️ Transcription non lancée : la lancer depuis Transcriptions PGX.';
     },
