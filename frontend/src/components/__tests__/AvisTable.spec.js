@@ -319,6 +319,42 @@ describe('AvisTable.vue — écoute des Passages', () => {
     expect(ligne.find('.passage-absent').attributes('title')).toMatch(/retiré/);
   });
 
+  it("donne à chaque critique son Passage quand un livre en a deux (#469)", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } },
+        { path: '/livre/:id', component: { template: '<div />' } }],
+    });
+    const table = mount(AvisTable, {
+      global: { plugins: [router] },
+      props: {
+        passages: {
+          a_des_segments: true,
+          passages: [
+            { id: 'po', titre: 'Electrochocs', livre_id: 'l5', critique: 'Olivia de Lamberterie',
+              debut_ms: 3120320, fin_ms: 3195040, episode_id: 'e1', date: '2012-03-25' },
+            { id: 'pm', titre: 'Electrochocs', livre_id: 'l5', critique: 'Michel Crépu',
+              debut_ms: 3213000, fin_ms: 3241160, episode_id: 'e1', date: '2012-03-25' },
+          ],
+          sans_passage: [],
+        },
+        avis: [
+          { id: '1', section: 'coup_de_coeur', livre_oid: 'l5', livre_titre: 'Electrochocs',
+            livre_titre_extrait: 'Electrochocs', auteur_nom_extrait: 'Martine de Rabaudy',
+            critique_nom_extrait: 'Olivia de Lamberterie', note: 9 },
+          { id: '2', section: 'coup_de_coeur', livre_oid: 'l5', livre_titre: 'Electrochocs',
+            livre_titre_extrait: 'Electrochoc', auteur_nom_extrait: 'Martine de Rabaudy',
+            critique_nom_extrait: 'Michel Crépu', note: 9 },
+        ],
+      },
+    });
+
+    const boutons = table.findAll('button[aria-label="Écouter le Passage"]');
+    expect(boutons).toHaveLength(2);
+    const durees = boutons.map((b) => b.attributes('title') || '');
+    expect(durees[0]).not.toBe(durees[1]);
+  });
+
   it("retrouve la raison par le livre quand son titre a été corrigé à la validation", () => {
     const router = createRouter({
       history: createMemoryHistory(),

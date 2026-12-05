@@ -149,7 +149,7 @@
             <td class="titre-cell">
               <PassageBouton
                 v-if="passages"
-                :passage="passagePour(avis.livre_oid, avis.livre_titre || avis.livre_titre_extrait)"
+                :passage="passagePour(avis.livre_oid, avis.livre_titre || avis.livre_titre_extrait, avis.critique_nom || avis.critique_nom_extrait)"
                 :liste="passages.passages"
                 :raison="raisonPour(avis.livre_oid, avis.livre_titre_extrait)"
               />
@@ -453,14 +453,22 @@ export default {
       return 'note-poor';
     };
 
-    /** Le Passage d'un livre : par son id en base, sinon par son titre. */
-    const passagePour = (livreOid, titre) => {
+    /** Le Passage d'un livre : par son id en base, sinon par son titre. Un livre
+     *  cité par deux critiques a deux Passages : celui du critique de la ligne. */
+    const passagePour = (livreOid, titre, critique = '') => {
       const liste = props.passages?.passages || [];
-      return (
-        (livreOid && liste.find((p) => p.livre_id === livreOid))
-        || liste.find((p) => normaliser(p.titre) === normaliser(titre))
-        || null
-      );
+      let candidats = livreOid ? liste.filter((p) => p.livre_id === livreOid) : [];
+      if (!candidats.length) {
+        candidats = liste.filter((p) => normaliser(p.titre) === normaliser(titre));
+      }
+      if (candidats.length > 1 && critique) {
+        const voulu = normaliser(critique);
+        const du_critique = candidats.find(
+          (p) => p.critique && normaliser(p.critique) === voulu,
+        );
+        if (du_critique) return du_critique;
+      }
+      return candidats[0] || null;
     };
 
     /**

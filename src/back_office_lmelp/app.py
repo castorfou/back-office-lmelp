@@ -4163,6 +4163,7 @@ def restaurer_passage(passage_id: str) -> dict[str, Any]:
 
 class DeposerLivreRequest(BaseModel):
     titre: str
+    critique: str | None = None  # citation visée si le livre est cité plusieurs fois
     debut_ms: int
     fin_ms: int
 
@@ -4176,7 +4177,11 @@ def deposer_livre(episode_id: str, request: DeposerLivreRequest) -> dict[str, An
     """Place un livre sans Passage sur un trou de l'émission."""
     return _corriger_passage(
         lambda: correction_passages.deposer(
-            episode_id, request.titre, request.debut_ms, request.fin_ms
+            episode_id,
+            request.titre,
+            request.debut_ms,
+            request.fin_ms,
+            request.critique,
         )
     )
 
