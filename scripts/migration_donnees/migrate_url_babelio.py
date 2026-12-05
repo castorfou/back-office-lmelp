@@ -31,13 +31,20 @@ from bson import ObjectId
 # (ou /app/src en production) au lieu de /workspaces/back-office-lmelp/scripts/src
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
-from back_office_lmelp.services.babelio_service import BabelioService
+from back_office_lmelp.services.babelio_service import (
+    BabelioService,
+    _blocked_reason,
+)
 from back_office_lmelp.services.mongodb_service import mongodb_service
 
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
+# BabelioCookieExpiredError est une sous-classe de BabelioBlockedError : la
+# comparaison par nom doit donc couvrir les deux (Issue #454).
+_BLOCKED_ERROR_NAMES = {"BabelioBlockedError", "BabelioCookieExpiredError"}
+
 logger = logging.getLogger(__name__)
 
 # Délai minimum entre requêtes HTTP vers Babelio (en secondes)
@@ -367,7 +374,7 @@ async def migrate_one_book_and_author(
                     # importée ici bien que même nom qualifié. Comparer par
                     # nom de classe (pas isinstance) pour rester robuste
                     # face à cette duplication de module, absente en prod.
-                    if type(e).__name__ != "BabelioBlockedError":
+                    if type(e).__name__ not in _BLOCKED_ERROR_NAMES:
                         raise
                     logger.warning("⚠️  URL livre invalide (HTTP 403)")
                     # _fetch_page() a déjà ouvert le circuit breaker en
@@ -381,6 +388,9 @@ async def migrate_one_book_and_author(
                         "titre": titre,
                         "auteur": nom_auteur,
                         "status": "blocked_403",
+                        # Issue #454 : distinguer le refus local (cookie
+                        # expiré) d'un vrai 403 de Babelio
+                        "reason": _blocked_reason(e),
                     }
 
                 if html_check is None:
@@ -526,7 +536,7 @@ async def migrate_one_book_and_author(
                 except Exception as e:
                     # Cf. commentaire équivalent pour l'URL livre ci-dessus
                     # sur la comparaison par nom de classe plutôt qu'isinstance.
-                    if type(e).__name__ == "BabelioBlockedError":
+                    if type(e).__name__ in _BLOCKED_ERROR_NAMES:
                         logger.warning("⚠️  URL auteur invalide (HTTP 403)")
                     else:
                         logger.error(f"❌ Erreur vérification URL auteur: {e}")
@@ -573,6 +583,7 @@ async def migrate_one_book_and_author(
         "titre": titre,
         "auteur": nom_auteur,
         "status": result.get("status", "error"),
+        "reason": result.get("reason"),
     }
 
 

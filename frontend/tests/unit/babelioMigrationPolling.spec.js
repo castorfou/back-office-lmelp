@@ -59,6 +59,8 @@ describe('Babelio Migration Polling', () => {
     })
 
     // Mock axios.post pour démarrer la migration
+    // Sonde TCP avant le lancement (Issue #454)
+    axios.post.mockResolvedValueOnce({ data: { reachable: true } })
     axios.post.mockResolvedValueOnce({
       data: { status: 'started' }
     })
@@ -94,6 +96,8 @@ describe('Babelio Migration Polling', () => {
     })
 
     // Démarrer la migration
+    // Sonde TCP avant le lancement (Issue #454)
+    axios.post.mockResolvedValueOnce({ data: { reachable: true } })
     axios.post.mockResolvedValueOnce({
       data: { status: 'started' }
     })
@@ -142,6 +146,8 @@ describe('Babelio Migration Polling', () => {
     })
 
     // Démarrer la migration
+    // Sonde TCP avant le lancement (Issue #454)
+    axios.post.mockResolvedValueOnce({ data: { reachable: true } })
     axios.post.mockResolvedValueOnce({
       data: { status: 'started' }
     })
@@ -219,6 +225,8 @@ describe('Babelio Migration Polling', () => {
     await wrapper.vm.$nextTick()
 
     // Démarrer la migration
+    // Sonde TCP avant le lancement (Issue #454)
+    axios.post.mockResolvedValueOnce({ data: { reachable: true } })
     axios.post.mockResolvedValueOnce({
       data: { status: 'started' }
     })

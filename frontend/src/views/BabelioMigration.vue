@@ -43,6 +43,7 @@
         <BabelioCookiePanel
           :status="babelioServiceStatus"
           @saved="loadBabelioServiceStatus"
+          @cookie-state="babelioCookieState = $event"
         >
           Pour un diagnostic complet (cache, requêtes récentes, circuit breaker), voir la page
           <router-link to="/babelio-control">Contrôle Babelio</router-link>.
@@ -126,9 +127,9 @@
         <button
           class="btn-migration"
           @click="toggleMigration"
-          :disabled="(status.pending_count === 0 && status.authors_without_url_babelio === 0) && !migrationProgress.is_running"
+          :disabled="((status.pending_count === 0 && status.authors_without_url_babelio === 0) || !babelioCookieActive) && !migrationProgress.is_running"
           :class="{ 'migration-running': migrationProgress.is_running }"
-          :title="migrationProgress.is_running ? 'Cliquer pour arrêter' : 'Cliquer pour lancer la liaison'"
+          :title="launchTitle(migrationProgress.is_running, 'lancer la liaison')"
         >
           <span v-if="migrationProgress.is_running">
             <div class="spinner-inline"></div>
@@ -176,9 +177,9 @@
         <button
           class="btn-migration"
           @click="toggleCoverMigration"
-          :disabled="(status.covers_pending === 0) && !coverProgress.is_running"
+          :disabled="(status.covers_pending === 0 || !babelioCookieActive) && !coverProgress.is_running"
           :class="{ 'migration-running': coverProgress.is_running }"
-          :title="coverProgress.is_running ? 'Cliquer pour arrêter' : 'Cliquer pour lancer la liaison des couvertures'"
+          :title="launchTitle(coverProgress.is_running, 'lancer la liaison des couvertures')"
         >
           <span v-if="coverProgress.is_running">
             <div class="spinner-inline"></div>
@@ -575,9 +576,11 @@
 import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
 import BabelioCookiePanel from '../components/BabelioCookiePanel.vue';
+import { babelioCookieGuardMixin, BABELIO_UNREACHABLE } from '../utils/babelioCookieGuard.js';
 
 export default {
   name: 'BabelioMigration',
+  mixins: [babelioCookieGuardMixin],
   components: {
     Navigation,
     BabelioCookiePanel,
@@ -613,7 +616,6 @@ export default {
       stopCoverMigration_flag: false,
       coverMismatchCases: [],
       coverUrlInputs: {}, // { [livre_id]: url_string }
-      babelioServiceStatus: null, // GET /api/babelio/status : seule source de l'état du cookie
       // Popup pour entrer URL Babelio
       showUrlPopup: false,
       urlPopupCase: null,
@@ -675,13 +677,23 @@ export default {
       const st = this.babelioServiceStatus;
       return st?.circuit_open === true && st.circuit_reason === 'captcha';
     },
-    lastRunBlocked403() {
-      return (this.migrationProgress.book_logs || []).some(
+    blockedLogs() {
+      return (this.migrationProgress.book_logs || []).filter(
         (log) => log.livre_status === 'blocked_403'
       );
     },
+    lastRunBlocked403() {
+      return this.blockedLogs.length > 0;
+    },
+    // Refus local avant tout envoi (cookie périmé) : Babelio n'a rien reçu
+    lastRunCookieExpired() {
+      return this.blockedLogs.some((log) => log.reason === 'cookie_expired');
+    },
     migrationProgressTitle() {
       if (this.migrationProgress.is_running) return '⚙️ Liaison en cours';
+      if (this.lastRunCookieExpired) {
+        return '⏰ Dernière liaison interrompue : cookie expiré, aucune requête envoyée à Babelio (collez un cookie frais)';
+      }
       if (this.lastRunBlocked403) return '🚫 Dernière liaison interrompue : Babelio bloqué (403)';
       return '✅ Dernière liaison';
     },
@@ -704,16 +716,13 @@ export default {
       }, 3000); // Disparaît après 3 secondes
     },
 
-    // Lire l'état du cookie et du disjoncteur côté serveur, sans jamais le
-    // réécrire : renvoyer le cookie du navigateur (souvent périmé) refermait le
-    // circuit breaker et provoquait un 403 Babelio, que Babelio transforme en ban IP.
-    async loadBabelioServiceStatus() {
-      try {
-        const response = await axios.get('/api/babelio/status');
-        this.babelioServiceStatus = response?.data || null;
-      } catch {
-        // Statut indisponible : pas de bandeau plutôt qu'un faux blocage
+    // Infobulle d'un bouton de lancement (Issue #454)
+    launchTitle(isRunning, action) {
+      if (isRunning) return 'Cliquer pour arrêter';
+      if (!this.babelioCookieActive) {
+        return 'Cookie Babelio absent ou expiré : collez un cookie frais dans « Cookie Babelio » ci-dessus';
       }
+      return `Cliquer pour ${action}`;
     },
 
     async loadData() {
@@ -975,6 +984,11 @@ export default {
     },
 
     async startMigration() {
+      if (!(await this.probeBabelio())) {
+        this.showToast(BABELIO_UNREACHABLE, 'error');
+        await this.loadBabelioServiceStatus();
+        return;
+      }
       try {
         const response = await axios.post('/api/babelio-migration/start');
 
@@ -1057,6 +1071,11 @@ export default {
     },
 
     async startCoverMigration() {
+      if (!(await this.probeBabelio())) {
+        this.showToast(BABELIO_UNREACHABLE, 'error');
+        await this.loadBabelioServiceStatus();
+        return;
+      }
       try {
         const response = await axios.get('/api/babelio-migration/covers/pending');
         const books = response.data;
