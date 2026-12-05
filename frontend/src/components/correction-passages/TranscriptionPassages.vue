@@ -110,7 +110,7 @@
             'dans-choisi': dansChoisi(i), 'dans-trou': !!trouDe(i), depot: glisse && zoneDe(i), survol: survol === i }]"
           :style="{ boxShadow: bandes(sg, i) }" @click="cliquer(sg)"
           @dragover="surSurvol(i, $event)" @dragleave="survol = null" @drop="deposerSur(i, $event)">
-          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> <template v-for="(m, k) in morceaux(sg[2])" :key="k"><mark v-if="m.repere" class="repere" :style="{ '--c': couleurReperes }">{{ m.texte }}</mark><template v-else>{{ m.texte }}</template></template>
+          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> <template v-for="(m, k) in morceaux(sg[2], i)" :key="k"><mark v-if="m.repere" class="repere" :style="{ '--c': couleurReperes }">{{ m.texte }}</mark><template v-else>{{ m.texte }}</template></template>
         </div>
         <div v-for="p in finsA(i)" :key="'f' + p.id" class="pied" :data-borne="`fin-${p.id}`" :style="{ color: couleur(p) }">
           ⇥ fin de {{ titreBloc(p) }} <small>{{ fmt(p.fin) }}</small></div>
@@ -297,7 +297,11 @@ export default {
       const ps = this.liste.filter((p) => this.idx[p.id] && this.idx[p.id].d <= i && i <= this.idx[p.id].f);
       return ps.map((p, k) => `inset ${4 + k * 4}px 0 0 ${this.couleur(p)}`).join(', ') || null;
     },
-    morceaux(texte) { return decouper(texte, this.motsSelection); },
+    // pas de Mot repère dans un Passage figé : le Passage sélectionné ne peut pas s'y trouver (Issue #477)
+    morceaux(texte, i) { return decouper(texte, this.dansFige(i) ? null : this.motsSelection); },
+    dansFige(i) {
+      return this.liste.some((p) => p.fige && this.idx[p.id] && this.idx[p.id].d <= i && i <= this.idx[p.id].f);
+    },
     estTransition(txt) { return TRANSITION.test(txt); },
     estArme(p, b) { return this.arme && this.arme.id === p.id && this.arme.borne === b; },
     armer(p, borne) { this.arme = this.estArme(p, borne) ? null : { id: p.id, titre: p.titre, borne }; },
