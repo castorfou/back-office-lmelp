@@ -234,3 +234,56 @@ class TestMigrationRunnerBlocked403:
             book_log = runner.book_logs[0]
             assert book_log["livre_status"] == "blocked_403"
             assert book_log["auteur_status"] == "none"
+
+
+class TestMigrationRunnerBlockedReason:
+    """Issue #454 : le journal d'un livre bloqué garde la raison du blocage.
+
+    Un refus local (cookie expiré, aucune requête envoyée) ne doit pas se
+    lire comme un vrai 403 de Babelio.
+    """
+
+    def setup_method(self):
+        from back_office_lmelp.utils.migration_runner import MigrationRunner
+
+        MigrationRunner._instance = None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reason", ["cookie_expired", None])
+    async def test_book_log_carries_blocked_reason(self, reason):
+        from back_office_lmelp.utils.migration_runner import MigrationRunner
+
+        async def fake_migrate(*args, **kwargs):
+            return {
+                "livre_updated": False,
+                "auteur_updated": False,
+                "titre": "Livre Bloqué",
+                "auteur": "Auteur Bloqué",
+                "status": "blocked_403",
+                "reason": reason,
+            }
+
+        real_sleep = asyncio.sleep
+
+        async def fast_sleep(_seconds):
+            await real_sleep(0)
+
+        with (
+            patch(
+                "back_office_lmelp.utils.migration_runner.migrate_one_book_and_author",
+                new=fake_migrate,
+            ),
+            patch(
+                "back_office_lmelp.utils.migration_runner.asyncio.sleep",
+                new=fast_sleep,
+            ),
+        ):
+            runner = MigrationRunner()
+            await runner.start_migration()
+            for _ in range(50):
+                await real_sleep(0.01)
+                if runner.book_logs:
+                    break
+
+        assert runner.book_logs[0]["livre_status"] == "blocked_403"
+        assert runner.book_logs[0].get("reason") == reason

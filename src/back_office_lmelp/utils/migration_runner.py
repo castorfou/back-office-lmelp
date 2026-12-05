@@ -51,6 +51,7 @@ def create_book_log(
     livre_status: str,
     auteur_status: str,
     details: list[str],
+    reason: str | None = None,
 ) -> dict[str, Any]:
     """Crée un log structuré pour un livre traité pendant la migration.
 
@@ -60,6 +61,8 @@ def create_book_log(
         livre_status: Statut du livre (success | error | not_found | blocked_403)
         auteur_status: Statut de l'auteur (success | error | not_found | none)
         details: Liste des messages de log détaillés
+        reason: Raison d'un blocage (ex: "cookie_expired" = refus local, aucune
+            requête envoyée à Babelio ; None = vrai 403 de Babelio)
 
     Returns:
         Dict structuré avec les informations du livre traité
@@ -82,13 +85,16 @@ def create_book_log(
             f"got '{auteur_status}'"
         )
 
-    return {
+    book_log: dict[str, Any] = {
         "titre": titre,
         "auteur": auteur,
         "livre_status": livre_status,
         "auteur_status": auteur_status,
         "details": details,
     }
+    if reason is not None:
+        book_log["reason"] = reason
+    return book_log
 
 
 def parse_book_migration_output(log_lines: list[str]) -> dict[str, Any] | None:
@@ -341,6 +347,7 @@ class MigrationRunner:
                         livre_status=livre_status,
                         auteur_status=auteur_status,
                         details=details,
+                        reason=result.get("reason"),
                     )
 
                     # Add to book_logs

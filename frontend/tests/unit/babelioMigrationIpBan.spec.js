@@ -79,6 +79,8 @@ describe('BabelioMigration - ban IP (Issue #351)', () => {
   it('démarrage refusé (IP bannie) : message affiché et statut Babelio relu', async () => {
     mockApi({ ...BANNED_STATUS, circuit_open: false, circuit_reason: null });
     await mountPage();
+    // Sonde TCP avant le lancement (Issue #454) : joignable, le refus vient du backend
+    axios.post.mockResolvedValueOnce({ data: { reachable: true } });
     axios.post.mockResolvedValueOnce({
       data: { status: 'unreachable', message: IP_BAN_TEXT },
     });
