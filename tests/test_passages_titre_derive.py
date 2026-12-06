@@ -77,3 +77,35 @@ def test_le_livre_du_resume_retrouve_son_livre_en_base(
     assert livre_sans_passage["livre_id"] == str(livre)
     assert livre_sans_passage["titre"] == "Peau d'ourse"
     assert livre_sans_passage["auteur"] == "Grégory Le Floch"
+
+
+def test_le_titre_du_resume_garde_en_cache_relie_le_livre_sans_ressemblance(
+    client: TestClient, db: Any
+) -> None:
+    """Issue #482 : le titre du résumé s'éloigne trop du titre validé pour que
+    la ressemblance suffise ; le cache le garde dans `titre_resume`."""
+    episode = str(db.episodes.insert_one({"date": datetime(2025, 9, 7)}).inserted_id)
+    auteur = db.auteurs.insert_one({"nom": "Grégory Le Floch"}).inserted_id
+    livre = db.livres.insert_one(
+        {"titre": "Kichta", "auteur_id": auteur, "episodes": []}
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "book_id": livre,
+            "auteur": "Grégory Le Floch",
+            "titre": "Kichta",
+            "titre_resume": "Peau d'ours",
+            "validated_title": "Kichta",
+        }
+    )
+    db.avis_critiques.insert_one(
+        {"episode_oid": episode, "summary": RESUME, "livres_ecartes": []}
+    )
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [livre_sans_passage] = etat["sans_passage"]
+    assert livre_sans_passage["livre_id"] == str(livre)
+    assert livre_sans_passage["titre"] == "Kichta"
+    assert livre_sans_passage["auteur"] == "Grégory Le Floch"

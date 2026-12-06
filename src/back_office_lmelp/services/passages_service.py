@@ -249,7 +249,9 @@ class PassagesService:
 
         Un livre est connu sous plusieurs noms : le titre extrait du résumé, le
         titre suggéré par Babelio et le titre validé, que la validation écrit
-        aussi dans le résumé (« Quiche ta » devient « Kichta ») ; et le titre du
+        aussi dans le résumé (« Quiche ta » devient « Kichta ») ; le titre du
+        résumé lui-même (`titre_resume`, écrit une fois à la création de l'entrée,
+        Issue #482) ; et le titre du
         livre en base, qui reste lié à l'épisode quand un nouveau résumé vide le
         cache livres-auteurs.
         """
@@ -264,7 +266,12 @@ class PassagesService:
         ):
             if not entree.get("book_id"):
                 continue
-            for champ in ("titre", "suggested_title", "validated_title"):
+            for champ in (
+                "titre",
+                "titre_resume",
+                "suggested_title",
+                "validated_title",
+            ):
                 if entree.get(champ):
                     noms[normalize_for_matching(entree[champ])] = str(entree["book_id"])
         return noms
