@@ -274,7 +274,60 @@ class PassagesService:
             ):
                 if entree.get(champ):
                     noms[normalize_for_matching(entree[champ])] = str(entree["book_id"])
+        self._aliaser_par_auteur(episode_oid, noms)
         return noms
+
+    def _aliaser_par_auteur(self, episode_oid: str, noms: dict[str, str]) -> None:
+        """Ajoute à `noms` le titre d'une ligne du résumé qu'aucun nom connu ne
+        retrouve (« 4 jours sans ma mère » pour « Quatre jours sans ma mère »),
+        quand un seul livre de l'émission, pas déjà pris par une autre ligne, a
+        le même auteur. Plusieurs livres du même auteur : on ne relie rien."""
+        lignes = self._livres_du_resume(episode_oid)
+        non_reliees = []
+        pris = set()
+        for ligne in lignes:
+            titre = normalize_for_matching(ligne.titre)
+            livre = noms.get(titre) or _nom_proche(titre, noms)
+            if livre:
+                pris.add(livre)
+            else:
+                non_reliees.append((titre, normalize_for_matching(ligne.auteur)))
+        if not non_reliees:
+            return
+        auteurs_des_livres = self._auteurs_des_livres(episode_oid, set(noms.values()))
+        for titre, auteur in non_reliees:
+            memes_auteurs = [a for _, a in non_reliees if a == auteur]
+            candidats = {
+                livre
+                for livre, auteurs in auteurs_des_livres.items()
+                if auteur in auteurs and livre not in pris
+            }
+            if auteur and len(memes_auteurs) == 1 and len(candidats) == 1:
+                noms[titre] = candidats.pop()
+
+    def _auteurs_des_livres(
+        self, episode_oid: str, livres: set[str]
+    ) -> dict[str, set[str]]:
+        """Livre (id) → noms normalisés de son auteur : celui de la base et ceux
+        que le cache a vus (résumé, Babelio, validé)."""
+        auteurs: dict[str, set[str]] = {livre: set() for livre in livres}
+        for entree in self.mongodb_service.get_collection("livresauteurs_cache").find(
+            {"episode_oid": episode_oid, "book_id": {"$ne": None}}
+        ):
+            for champ in ("auteur", "suggested_author", "validated_author"):
+                if entree.get(champ):
+                    auteurs.setdefault(str(entree["book_id"]), set()).add(
+                        normalize_for_matching(entree[champ])
+                    )
+        for livre in self.mongodb_service.get_collection("livres").find(
+            {"_id": {"$in": [ObjectId(i) for i in livres]}}, {"auteur_id": 1}
+        ):
+            auteur = self.mongodb_service.get_collection("auteurs").find_one(
+                {"_id": livre.get("auteur_id")}, {"nom": 1}
+            )
+            if auteur and auteur.get("nom"):
+                auteurs[str(livre["_id"])].add(normalize_for_matching(auteur["nom"]))
+        return auteurs
 
     @staticmethod
     def _cle(titre: str, livre_oid: str | None, noms: dict[str, str]) -> str:
