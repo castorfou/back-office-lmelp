@@ -244,7 +244,9 @@ class PassagesService:
             return []
         return livres_du_resume(avis["summary"], avis.get("livres_ecartes"))
 
-    def _noms_des_livres(self, episode_oid: str) -> dict[str, str]:
+    def _noms_des_livres(
+        self, episode_oid: str, lignes: list[LivreDuResume] | None = None
+    ) -> dict[str, str]:
         """Nom normalisé → id du livre, pour les livres de l'épisode en base.
 
         Un livre est connu sous plusieurs noms : le titre extrait du résumé, le
@@ -274,15 +276,21 @@ class PassagesService:
             ):
                 if entree.get(champ):
                     noms[normalize_for_matching(entree[champ])] = str(entree["book_id"])
-        self._aliaser_par_auteur(episode_oid, noms)
+        self._aliaser_par_auteur(episode_oid, noms, lignes)
         return noms
 
-    def _aliaser_par_auteur(self, episode_oid: str, noms: dict[str, str]) -> None:
+    def _aliaser_par_auteur(
+        self,
+        episode_oid: str,
+        noms: dict[str, str],
+        lignes: list[LivreDuResume] | None = None,
+    ) -> None:
         """Ajoute à `noms` le titre d'une ligne du résumé qu'aucun nom connu ne
         retrouve (« 4 jours sans ma mère » pour « Quatre jours sans ma mère »),
         quand un seul livre de l'émission, pas déjà pris par une autre ligne, a
         le même auteur. Plusieurs livres du même auteur : on ne relie rien."""
-        lignes = self._livres_du_resume(episode_oid)
+        if lignes is None:
+            lignes = self._livres_du_resume(episode_oid)
         non_reliees = []
         pris = set()
         for ligne in lignes:
@@ -319,14 +327,23 @@ class PassagesService:
                     auteurs.setdefault(str(entree["book_id"]), set()).add(
                         normalize_for_matching(entree[champ])
                     )
-        for livre in self.mongodb_service.get_collection("livres").find(
-            {"_id": {"$in": [ObjectId(i) for i in livres]}}, {"auteur_id": 1}
-        ):
-            auteur = self.mongodb_service.get_collection("auteurs").find_one(
-                {"_id": livre.get("auteur_id")}, {"nom": 1}
+        docs = list(
+            self.mongodb_service.get_collection("livres").find(
+                {"_id": {"$in": [ObjectId(i) for i in livres]}}, {"auteur_id": 1}
             )
-            if auteur and auteur.get("nom"):
-                auteurs[str(livre["_id"])].add(normalize_for_matching(auteur["nom"]))
+        )
+        auteur_ids = list({d["auteur_id"] for d in docs if d.get("auteur_id")})
+        noms_des_auteurs = {
+            a["_id"]: a["nom"]
+            for a in self.mongodb_service.get_collection("auteurs").find(
+                {"_id": {"$in": auteur_ids}}, {"nom": 1}
+            )
+            if a.get("nom")
+        }
+        for livre in docs:
+            nom = noms_des_auteurs.get(livre.get("auteur_id"))
+            if nom:
+                auteurs[str(livre["_id"])].add(normalize_for_matching(nom))
         return auteurs
 
     @staticmethod
@@ -342,7 +359,10 @@ class PassagesService:
         )
 
     def _citations(
-        self, episode_oid: str, noms: dict[str, str]
+        self,
+        episode_oid: str,
+        noms: dict[str, str],
+        lignes: list[LivreDuResume] | None = None,
     ) -> dict[tuple[str, str], LivreDuResume]:
         """Les citations du résumé, par (livre, critique) : un livre cité par
         deux critiques a deux citations, donc deux Passages. La première
@@ -350,7 +370,9 @@ class PassagesService:
         (ou sans critique) n'en ajoute pas."""
         citations: dict[tuple[str, str], LivreDuResume] = {}
         critiques_vus: dict[str, set[str]] = {}
-        for livre in self._livres_du_resume(episode_oid):
+        for livre in (
+            lignes if lignes is not None else self._livres_du_resume(episode_oid)
+        ):
             cle = self._cle(livre.titre, None, noms)
             critique = normalize_for_matching(livre.critique)
             vus = critiques_vus.setdefault(cle, set())
@@ -398,18 +420,19 @@ class PassagesService:
         segments = self.segments_de(episode_oid)
         if not segments:
             return
+        lignes = self._livres_du_resume(episode_oid)
         reperage = reperer_passages(
             [Segment(s["debut_ms"], s["fin_ms"], s["texte"]) for s in segments],
-            self._livres_du_resume(episode_oid),
+            lignes,
         )
-        noms = self._noms_des_livres(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
         collection = self.mongodb_service.get_collection("passages")
         proteges = [
             p
             for p in collection.find({"episode_oid": episode_oid})
             if p.get("origine") == ORIGINE_CORRIGE or p.get("supprime")
         ]
-        citations = self._citations(episode_oid, noms)
+        citations = self._citations(episode_oid, noms, lignes)
         citation_de = {livre: citation for citation, livre in citations.items()}
         cles_protegees: set[tuple[str, str]] = set()
         for protege in proteges:
@@ -541,9 +564,10 @@ class PassagesService:
         ]
         if not suiveurs:
             return
-        noms = self._noms_des_livres(episode_oid)
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
         # une référence écartée du résumé n'est plus un Passage de l'émission
-        resume = self._citations(episode_oid, noms)
+        resume = self._citations(episode_oid, noms, lignes)
         references = [
             p
             for p in stockes
@@ -665,8 +689,9 @@ class PassagesService:
         livre n'est plus dans le résumé (titre écarté) n'est pas rendu ; il
         revient, avec sa correction, si le titre est rétabli.
         """
-        noms = self._noms_des_livres(episode_oid)
-        resume = self._citations(episode_oid, noms)
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
+        resume = self._citations(episode_oid, noms, lignes)
         stockes = list(
             self.mongodb_service.get_collection("passages").find(
                 {"episode_oid": episode_oid}
@@ -1218,12 +1243,15 @@ class CorrectionPassages:
                 "Un livre commence au début d'une phrase du trou"
             )
         # une citation autre que la première d'un livre se reconnaît à son critique
-        noms = self.service._noms_des_livres(episode_oid)
+        lignes = self.service._livres_du_resume(episode_oid)
+        noms = self.service._noms_des_livres(episode_oid, lignes)
         citation_seconde = any(
             citation[1]
             and lv.titre == livre["titre_resume"]
             and lv.critique == livre["critique"]
-            for citation, lv in self.service._citations(episode_oid, noms).items()
+            for citation, lv in self.service._citations(
+                episode_oid, noms, lignes
+            ).items()
         )
         # le Passage qu'on avait remis à placer est remplacé par celui-ci
         anciens: list[dict[str, Any]] = [{"titre": livre["titre_resume"]}]
