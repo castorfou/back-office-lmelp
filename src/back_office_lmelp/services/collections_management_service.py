@@ -402,8 +402,12 @@ class CollectionsManagementService:
                 ):
                     self._update_summary_with_correction(
                         avis_critique_id=avis_critique_id,
-                        original_author=book_data.get("auteur", ""),
-                        original_title=book_data.get("titre", ""),
+                        # la ligne du résumé, pas le livre corrigé que la modale
+                        # envoie dans auteur/titre (Issue #481)
+                        original_author=book_data.get("auteur_resume")
+                        or book_data.get("auteur", ""),
+                        original_title=book_data.get("titre_resume")
+                        or book_data.get("titre", ""),
                         corrected_author=author_name,
                         corrected_title=book_title,
                         cache_id=cache_id,
