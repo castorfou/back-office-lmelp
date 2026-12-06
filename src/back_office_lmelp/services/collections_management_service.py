@@ -114,7 +114,7 @@ class CollectionsManagementService:
                     "titre": validated_title,
                     "auteur_id": author_id,
                     "editeur": book.get("babelio_publisher") or book.get("editeur", ""),
-                    "episodes": [ObjectId(book["episode_oid"])],
+                    "episodes": [str(book["episode_oid"])],
                     "avis_critiques": avis_critiques_ids,
                 }
                 book_id = self.mongodb_service.create_book_if_not_exists(book_data)

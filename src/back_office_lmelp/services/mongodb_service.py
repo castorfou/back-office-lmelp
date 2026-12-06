@@ -2127,6 +2127,14 @@ class MongoDBService:
         if self.livres_collection is None:
             raise Exception("Connexion MongoDB non établie")
 
+        # `livres.episodes` ne contient que des chaînes, comme `episode_oid` partout
+        # ailleurs : un ObjectId s'y ajoute en doublon de la chaîne (Issue #485)
+        if book_data.get("episodes"):
+            book_data = {
+                **book_data,
+                "episodes": [str(e) for e in book_data["episodes"]],
+            }
+
         try:
             # Issue #189: Résoudre editeur → editeur_id via get_or_create_editeur
             editeur_name = book_data.get("babelio_publisher") or book_data.get(
