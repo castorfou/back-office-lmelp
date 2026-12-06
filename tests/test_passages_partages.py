@@ -19,6 +19,8 @@ import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.fixtures.passages_livres import traiter_les_livres
+
 
 FIXTURES = Path(__file__).parent / "fixtures" / "passages"
 # Michel Crépu présente « Le parapluie de Simon Leys » et « Quand vous viendrez
@@ -175,6 +177,7 @@ def test_le_voisin_precedent_corrige_deplace_le_passage_partage(client, crepu):
 
 
 def test_figer_un_livre_lie_fige_le_passage_partage(client, db, crepu):
+    traiter_les_livres(db, crepu, CREPU["resume"])
     parapluie = passage(client, crepu, PARAPLUIE)
 
     client.post(f"/api/passages/{parapluie['id']}/figer")
@@ -301,7 +304,8 @@ def test_delier_un_livre_au_milieu_d_un_groupe_de_trois_garde_les_deux_cotes(
     assert antipodes["fin_ms"] == union["fin_ms"]
 
 
-def test_delier_un_passage_partage_fige_est_refuse(client, crepu):
+def test_delier_un_passage_partage_fige_est_refuse(client, db, crepu):
+    traiter_les_livres(db, crepu, CREPU["resume"])
     parapluie = passage(client, crepu, PARAPLUIE)
     client.post(f"/api/passages/{parapluie['id']}/figer")
 

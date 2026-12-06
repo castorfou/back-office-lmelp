@@ -19,6 +19,8 @@ import mongomock
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.fixtures.passages_livres import tout_figer, traiter_les_livres
+
 
 FIXTURE = Path(__file__).parent / "fixtures" / "passages" / "temoin_2026-11-15.json"
 TEMOIN = json.loads(FIXTURE.read_text())
@@ -322,6 +324,8 @@ def test_valider_l_emission_clot_tous_ses_signalements(client, db, episode):
     signalements ouverts sont traités (Issue #461)."""
     signaler(client, episode, passage(client, episode, "Le Fondateur"))
     signaler(client, episode, passage(client, episode, "Paradisi Gloria"))
+    traiter_les_livres(db, episode, TEMOIN["resume"])
+    tout_figer(client, episode)
     # un signalement d'une autre émission reste ouvert
     db.signalements.insert_one(
         {"episode_oid": "000000000000000000000000", "livre_oid": "x", "etat": "ouvert"}
@@ -338,6 +342,8 @@ def test_valider_l_emission_clot_tous_ses_signalements(client, db, episode):
 
 def test_retirer_la_validation_ne_rouvre_pas_un_signalement(client, db, episode):
     signaler(client, episode, passage(client, episode, "Le Fondateur"))
+    traiter_les_livres(db, episode, TEMOIN["resume"])
+    tout_figer(client, episode)
     client.post(f"/api/episodes/{episode}/passages/validation")
 
     client.delete(f"/api/episodes/{episode}/passages/validation")

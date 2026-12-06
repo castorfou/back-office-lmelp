@@ -19,6 +19,8 @@ import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
+from tests.fixtures.passages_livres import tout_figer, traiter_les_livres
+
 
 FIXTURE = Path(__file__).parent / "fixtures" / "passages" / "temoin_2026-11-15.json"
 TEMOIN = json.loads(FIXTURE.read_text())
@@ -55,6 +57,7 @@ def db() -> Iterator[Any]:
         "avis_critiques_collection": base.avis_critiques,
         "livresauteurs_cache_collection": base.livresauteurs_cache,
         "livres_collection": base.livres,
+        "auteurs_collection": base.auteurs,
     }
     with patch.multiple(mongodb_service, **collections):
         yield base
@@ -85,6 +88,14 @@ def episode(db: Any) -> str:
     }
     passages_service.enregistrer_segments(oid, whisper)
     return oid
+
+
+@pytest.fixture
+def episode_traite(db: Any, episode: str) -> str:
+    """L'émission dont tous les livres sont traités avec Babelio : ses Passages
+    peuvent être figés (Issue #482)."""
+    traiter_les_livres(db, episode, TEMOIN["resume"])
+    return episode
 
 
 def lire(client: TestClient, episode: str) -> dict[str, Any]:
@@ -375,9 +386,10 @@ def test_un_passage_remis_a_placer_se_redepose_ailleurs(client, db, episode):
 
 
 def test_valider_les_passages_d_une_emission_puis_retirer_la_validation(
-    client, episode
+    client, episode, episode_traite
 ):
     assert lire(client, episode)["valide"] is False
+    tout_figer(client, episode)
 
     assert (
         client.post(f"/api/episodes/{episode}/passages/validation").status_code == 200
@@ -586,7 +598,9 @@ def test_un_livre_a_placer_lie_se_depose_sous_son_titre_en_base(
     assert db.passages.find_one({"livre_oid": livre_id})["titre"] == "Vivre après"
 
 
-def test_une_emission_corrigee_non_validee_est_en_cours(client, episode):
+def test_une_emission_corrigee_non_validee_est_en_cours(
+    client, episode, episode_traite
+):
     assert lire(client, episode)["statut"] == "a_verifier"
     fondateur = passage(client, episode, "Le Fondateur")
 
@@ -597,6 +611,7 @@ def test_une_emission_corrigee_non_validee_est_en_cours(client, episode):
 
     assert data["statut"] == "en_cours"
     assert client.get("/api/passages/statuts").json()[episode] == "en_cours"
+    tout_figer(client, episode)
     client.post(f"/api/episodes/{episode}/passages/validation")
     assert client.get("/api/passages/statuts").json()[episode] == "valide"
     assert lire(client, episode)["statut"] == "valide"
@@ -666,8 +681,14 @@ def test_un_livre_place_en_fin_d_emission_reprend_tout_jusqu_a_la_fin(client, ep
     assert (place["debut_ms"], place["fin_ms"]) == (avant_dernier["fin_ms"], fin)
 
 
-def test_figer_un_passage_le_protege_sans_retirer_la_validation(client, episode):
-    client.post(f"/api/episodes/{episode}/passages/validation")
+def test_figer_un_passage_le_protege_sans_retirer_la_validation(
+    client, db, episode, episode_traite
+):
+    # émission validée avant que la validation exige des Passages figés
+    db.episodes.update_one(
+        {"_id": ObjectId(episode)},
+        {"$set": {"passages_valides_le": datetime(2026, 11, 20)}},
+    )
     fondateur = passage(client, episode, "Le Fondateur")
     assert fondateur["fige"] is False
 
@@ -682,7 +703,7 @@ def test_figer_un_passage_le_protege_sans_retirer_la_validation(client, episode)
     assert passage(client, episode, "Le Fondateur")["fige"] is False
 
 
-def test_un_voisin_fige_ne_suit_pas_un_trou_s_ouvre(client, episode):
+def test_un_voisin_fige_ne_suit_pas_un_trou_s_ouvre(client, episode, episode_traite):
     fondateur = passage(client, episode, "Le Fondateur")
     paradisi = passage(client, episode, "Paradisi Gloria")
     assert fondateur["fin_ms"] == paradisi["debut_ms"]  # ils se touchent
@@ -697,7 +718,9 @@ def test_un_voisin_fige_ne_suit_pas_un_trou_s_ouvre(client, episode):
     assert passage(client, episode, "Le Fondateur")["fin_ms"] == fondateur["fin_ms"]
 
 
-def test_une_borne_qui_chevaucherait_un_voisin_fige_est_refusee(client, episode):
+def test_une_borne_qui_chevaucherait_un_voisin_fige_est_refusee(
+    client, episode, episode_traite
+):
     fondateur = passage(client, episode, "Le Fondateur")
     paradisi = passage(client, episode, "Paradisi Gloria")
     client.post(f"/api/passages/{fondateur['id']}/figer")
@@ -713,7 +736,7 @@ def test_une_borne_qui_chevaucherait_un_voisin_fige_est_refusee(client, episode)
 
 
 @pytest.mark.parametrize("action", ["debut", "fin", "supprimer", "remettre"])
-def test_un_passage_fige_ne_se_corrige_pas(client, episode, action):
+def test_un_passage_fige_ne_se_corrige_pas(client, episode, action, episode_traite):
     fondateur = passage(client, episode, "Le Fondateur")
     client.post(f"/api/passages/{fondateur['id']}/figer")
 

@@ -1426,6 +1426,7 @@ class CorrectionPassages:
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         champs: dict[str, Any] = {"fige": fige}
         if fige:
+            self._exiger_livres_traites(passage)
             # figer confirme les bornes : le Passage est corrigé, ses
             # signalements sont traités ; défiger ne corrige rien
             champs["origine"] = ORIGINE_CORRIGE
@@ -1439,11 +1440,55 @@ class CorrectionPassages:
         self.service.poser_livres(passage["episode_oid"])
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
+    def _exiger_livres_traites(self, passage: dict[str, Any]) -> None:
+        """Un Passage ne se fige que sur des livres traités avec Babelio, donc
+        reliés à `livres` ; un Passage partagé les exige pour tous ses livres."""
+        etat = self.service.passages_de(passage["episode_oid"], avec_segments=False)
+        identifiant = str(passage["_id"])
+        groupe = [
+            p
+            for p in etat["passages"]
+            if p["id"] == identifiant or p.get("partage_avec") == identifiant
+        ]
+        sans_livre = [p["titre"] for p in groupe if not p["livre_id"]]
+        if sans_livre:
+            noms = " ; ".join(f"« {t} »" for t in sans_livre)
+            raise CorrectionRefuseeError(
+                f"{noms} : livre non traité avec Babelio, le Passage ne peut pas "
+                "être figé"
+            )
+
+    def _exiger_passages_figes(self, episode_oid: str) -> None:
+        """Une émission ne se valide que si tous ses Passages sont figés et reliés
+        à un livre traité. Chaque livre compte pour un Passage ; un livre qui
+        partage les bornes d'un autre est figé quand sa référence l'est."""
+        passages = self.service.passages_de(episode_oid, avec_segments=False)[
+            "passages"
+        ]
+        figes_par_id = {p["id"]: p["fige"] for p in passages}
+        sans_livre = [p["titre"] for p in passages if not p["livre_id"]]
+        if sans_livre:
+            noms = " ; ".join(f"« {t} »" for t in sans_livre)
+            raise CorrectionRefuseeError(
+                f"{noms} : livre non traité avec Babelio, l'émission ne peut pas "
+                "être validée"
+            )
+        nb_figes = sum(
+            1 for p in passages if figes_par_id.get(p.get("partage_avec") or p["id"])
+        )
+        if nb_figes < len(passages):
+            raise CorrectionRefuseeError(
+                f"{nb_figes} Passage{'s' if nb_figes > 1 else ''} "
+                f"figé{'s' if nb_figes > 1 else ''} sur {len(passages)} : "
+                "figer les autres avant de valider l'émission"
+            )
+
     # ------------------------------------------------------------ validation
     def valider(self, episode_oid: str) -> dict[str, Any]:
         """Les Passages de l'émission sont vérifiés (pastille 🟢) : ses
         signalements ouverts sont clos."""
         self._verifier_episode(episode_oid)
+        self._exiger_passages_figes(episode_oid)
         self._collection("episodes").update_one(
             {"_id": ObjectId(episode_oid)},
             {"$set": {"passages_valides_le": datetime.now(UTC)}},

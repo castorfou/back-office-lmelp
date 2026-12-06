@@ -20,6 +20,8 @@ import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
 
+from tests.fixtures.passages_livres import tout_figer, traiter_les_livres
+
 
 FIXTURE = Path(__file__).parent / "fixtures" / "passages" / "temoin_2026-11-15.json"
 TEMOIN = json.loads(FIXTURE.read_text())
@@ -267,6 +269,8 @@ def test_figer_un_passage_pose_son_livre_oid_en_base(client, db, episode):
 
 def test_valider_l_emission_pose_le_livre_oid_des_passages(client, db, episode):
     valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
+    traiter_les_livres(db, episode, TEMOIN["resume"])
+    tout_figer(client, episode)
 
     response = client.post(f"/api/episodes/{episode}/passages/validation")
 
