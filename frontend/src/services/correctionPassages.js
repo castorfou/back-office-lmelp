@@ -111,6 +111,21 @@ export function jonction(p, suivant) {
   return { lie: false, desactive: !!(p.fige || refDe(suivant).fige) };
 }
 
+/**
+ * Où en est l'émission avant sa validation : chaque livre compte pour un Passage (un livre
+ * qui partage les bornes d'un autre est figé quand sa référence l'est), et un Passage ne se
+ * fige que sur un livre traité (relié à sa fiche). Le serveur applique la même règle.
+ */
+export function bilanFigeage() {
+  const toutes = cartes();
+  const figes = toutes.filter((p) => refDe(p).fige).length;
+  const sansLivre = toutes.filter((p) => !p.livre_id);
+  return { total: toutes.length, figes, sansLivre, validable: figes === toutes.length && !sansLivre.length };
+}
+
+/** Un Passage se fige quand tous ses livres (lui et ceux qui le partagent) sont traités. */
+export const peutFiger = (p) => [p, ...lies(p)].every((x) => x.livre_id);
+
 /** Les livres qui partagent ce Passage. */
 export const lies = (p) => (etat.ep?.passages || []).filter((x) => x.partage_avec === p.id);
 

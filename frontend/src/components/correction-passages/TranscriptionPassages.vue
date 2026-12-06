@@ -28,7 +28,7 @@
       <div :data-carte="p.id"
         :class="['carte', p.origine, { suiveur: p.partage_avec, 'groupe-haut': jonctions[i]?.lie, 'groupe-bas': i > 0 && jonctions[i - 1]?.lie,
           'chaine-apres': jonctions[i] && !jonctions[i].lie, 'chaine-avant': i > 0 && jonctions[i - 1] && !jonctions[i - 1].lie,
-          fige: p.fige, arme: arme && arme.id === p.id, choisi: choisi === refDe(p).id, autre: choisi && choisi !== refDe(p).id }]"
+          fige: refDe(p).fige, arme: arme && arme.id === p.id, choisi: choisi === refDe(p).id, autre: choisi && choisi !== refDe(p).id }]"
         :style="{ borderLeftColor: couleur(refDe(p)), '--c': couleur(refDe(p)) }" @click="selectionner(refDe(p))">
         <!-- Variante B : icônes seules, infobulles -->
         <div class="entete-carte">
@@ -40,21 +40,21 @@
           <template v-if="!p.partage_avec">
             <span v-if="estCourt(p)" class="court" title="Passage de moins de 30 s : borne à vérifier">⚠️</span>
             <span class="duree">{{ fmt(p.fin - p.debut) }}</span>
-            <button :class="['ico', 'figer', { actif: p.fige }]"
-              :title="p.fige ? 'Défiger : ses bornes redeviennent corrigeables' : 'Figer : ses deux bornes sont bonnes, plus rien ne les déplace (ni poignée, ni 📍, ni un voisin corrigé)'"
+            <button :class="['ico', 'figer', { actif: p.fige }]" :disabled="!p.fige && !peutFiger(p)"
+              :title="p.fige ? 'Défiger : ses bornes redeviennent corrigeables' : peutFiger(p) ? 'Figer : ses deux bornes sont bonnes, plus rien ne les déplace (ni poignée, ni 📍, ni un voisin corrigé)' : 'Livre non traité avec Babelio : le valider dans Livres et Auteurs avant de figer ce Passage'"
               @click="basculerFige(p)">{{ p.fige ? '🔒' : '🔓' }}</button>
             <span :class="['badge', p.origine]">{{ p.origine === 'auto' ? 'repéré auto' : 'corrigé' }}</span>
           </template>
         </div>
         <div v-if="!p.partage_avec" class="bornes">
           <span class="borne" title="Début du Passage">⇤ {{ fmt(p.debut) }}</span>
-          <button class="ico" :title="`Écouter le début (${fmt(p.debut)} → ${fmt(p.debut + ECOUTE_S)})`"
+          <button v-if="!p.fige" class="ico" :title="`Écouter le début (${fmt(p.debut)} → ${fmt(p.debut + ECOUTE_S)})`"
             @click="ecouter(p, p.debut, p.debut + ECOUTE_S)">🎧</button>
           <button v-if="!p.fige" :class="['ico', { arme: estArme(p, 'debut') }]" title="Placer le début : puis cliquer le Segment dans le texte"
             @click="armer(p, 'debut')">📍</button>
           <span class="sep"></span>
           <span class="borne" title="Fin du Passage">⇥ {{ fmt(p.fin) }}</span>
-          <button class="ico" :title="`Écouter la fin (${fmt(p.fin - ECOUTE_S)} → ${fmt(p.fin)})`"
+          <button v-if="!p.fige" class="ico" :title="`Écouter la fin (${fmt(p.fin - ECOUTE_S)} → ${fmt(p.fin)})`"
             @click="ecouter(p, p.fin - ECOUTE_S, p.fin)">🎧</button>
           <button v-if="!p.fige" :class="['ico', { arme: estArme(p, 'fin') }]" title="Placer la fin : puis cliquer le Segment dans le texte"
             @click="armer(p, 'fin')">📍</button>
@@ -276,6 +276,7 @@ export default {
     basculerFige: s.basculerFige,
     titreBloc: s.titreBloc,
     refDe: s.refDe,
+    peutFiger: s.peutFiger,
     basculerChaine: s.basculerChaine,
     titreSupprime: s.titreSupprime,
     // un livre cité par plusieurs critiques : le critique dit de quelle citation il s'agit
@@ -455,9 +456,9 @@ aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /*
 .carte.choisi.groupe-haut { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c), 0 -2px 0 var(--c); }
 .carte.choisi.groupe-bas { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c), 0 2px 0 var(--c), 0 3px 10px rgba(0,0,0,.15); }
 .carte.choisi.groupe-haut.groupe-bas { box-shadow: 2px 0 0 var(--c), -2px 0 0 var(--c); }
-.carte.fige.groupe-haut { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a, inset 0 1px 0 #66bb6a; }
-.carte.fige.groupe-bas { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a, inset 0 -1px 0 #66bb6a; }
-.carte.fige.groupe-haut.groupe-bas { box-shadow: inset 1px 0 0 #66bb6a, inset -1px 0 0 #66bb6a; }
+.carte.fige.groupe-haut { box-shadow: inset 2px 0 0 #2e7d32, inset -2px 0 0 #2e7d32, inset 0 2px 0 #2e7d32; }
+.carte.fige.groupe-bas { box-shadow: inset 2px 0 0 #2e7d32, inset -2px 0 0 #2e7d32, inset 0 -2px 0 #2e7d32; }
+.carte.fige.groupe-haut.groupe-bas { box-shadow: inset 2px 0 0 #2e7d32, inset -2px 0 0 #2e7d32; }
 .jonction { position: relative; height: 0; z-index: 3; top: -.15rem; }
 .jonction.liee { top: 0; }
 .chaine { position: absolute; left: 80%; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center;
@@ -480,7 +481,10 @@ aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /*
 .ico.retirer { margin-left: auto; color: #888; } .ico.retirer:hover { color: #b02a37; background: #fdecea; border-color: #dc3545; }
 .ico.figer { opacity: .6; } .ico.figer:hover, .ico.figer.actif { opacity: 1; }
 .ico.figer { padding: 0 .2rem; font-size: .75rem; } .ico.figer.actif { background: #e8f5e9; border-color: #66bb6a; }
-.carte.fige { box-shadow: inset 0 0 0 1px #66bb6a; }
+.carte.fige, .carte.corrige.fige { background: #dcefdc; box-shadow: inset 0 0 0 2px #2e7d32; }
+.carte.fige .t { font-weight: 700; }
+.carte.fige.choisi { box-shadow: 0 0 0 2px var(--c), inset 0 0 0 2px #2e7d32; }
+.ico.figer:disabled { opacity: .3; cursor: not-allowed; }
 .entete-carte .auteur { font-size: .74rem; color: #777; font-weight: normal; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; max-width: 40%; flex: none; }
 .act { display: flex; gap: .25rem; margin-top: .25rem; } .manque .btn { margin-left: .3rem; }

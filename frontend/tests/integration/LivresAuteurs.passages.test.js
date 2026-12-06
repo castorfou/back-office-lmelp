@@ -245,7 +245,21 @@ describe('LivresAuteurs - écoute des Passages (Issue #427)', () => {
     expect(wrapper.find('.la-rond').exists()).toBe(false);
   });
 
+  it('ne valide pas les Passages tant que des Passages ne sont pas figés', async () => {
+    await monter();
+
+    const bouton = wrapper.find('[data-test="ecouter-emission"] [data-test="valider"]');
+    expect(bouton.attributes('disabled')).toBeDefined();
+    expect(bouton.text()).toContain('0 / 3 figés');
+  });
+
   it('valide les Passages depuis la section « Écouter l\'émission » (Issue #444)', async () => {
+    const figes = {
+      ...ETAT,
+      passages: ETAT.passages.map((p) => ({ ...p, livre_id: p.livre_id || 'l-rouge', fige: true })),
+    };
+    passagesService.getCorrectionEpisode.mockResolvedValue(figes);
+    passagesService.getPassagesEpisode.mockResolvedValue({ ...figes, segments: [] });
     passagesService.valider.mockResolvedValue({ ...ETAT, segments: [], valide: true, statut: 'valide' });
     await monter();
 
