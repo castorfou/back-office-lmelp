@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
+from rapidfuzz import fuzz
 
 from ..utils.reperage_passages import (
     LivreDuResume,
@@ -59,6 +60,21 @@ class PassageInconnuError(LookupError):
 
 class EmissionInconnueError(LookupError):
     """Aucun épisode avec cet id."""
+
+
+SEUIL_TITRE_PROCHE = 90
+
+
+def _nom_proche(titre_normalise: str, noms: dict[str, str]) -> str | None:
+    """Id du livre dont le nom diffère à peine du titre du résumé, s'il est
+    unique : le résumé garde « Peau d'ours » quand le livre validé est « Peau
+    d'ourse » (Issue #481)."""
+    proches = {
+        livre
+        for nom, livre in noms.items()
+        if fuzz.ratio(nom, titre_normalise) >= SEUIL_TITRE_PROCHE
+    }
+    return proches.pop() if len(proches) == 1 else None
 
 
 def segments_de_whisper(whisper: dict[str, Any]) -> list[dict[str, Any]]:
@@ -258,7 +274,12 @@ class PassagesService:
         """Ce qui identifie le livre d'un Passage : son id s'il est en base,
         sinon le titre du résumé."""
         titre_normalise = normalize_for_matching(titre)
-        return livre_oid or noms.get(titre_normalise) or f"titre:{titre_normalise}"
+        return (
+            livre_oid
+            or noms.get(titre_normalise)
+            or _nom_proche(titre_normalise, noms)
+            or f"titre:{titre_normalise}"
+        )
 
     def _citations(
         self, episode_oid: str, noms: dict[str, str]

@@ -31,6 +31,10 @@ def _valider(book_data, cache_existant):
         mongodb.create_author_if_not_exists.return_value = author_id
         mongodb.create_book_if_not_exists.return_value = book_id
         mongodb.update_book_validation.return_value = True
+        # la validation corrige aussi la ligne du résumé : l'avis doit exister
+        mongodb.get_avis_critique_by_id.return_value = {
+            "summary": "| Frédéric Ciriez | Betty Book | Verticales |\n"
+        }
         cache.get_books_by_episode_oid.return_value = cache_existant
         cache.create_cache_entry.return_value = nouveau_cache_id
         cache.mark_as_processed.return_value = True
