@@ -53,6 +53,8 @@ class LivresAuteursCacheService:
             "episode_oid": book_data["episode_oid"],
             "auteur": book_data["auteur"],
             "titre": book_data["titre"],
+            # titre de la ligne du résumé : écrit une fois, jamais modifié (#482)
+            "titre_resume": book_data.get("titre_resume") or book_data["titre"],
             "editeur": book_data.get("editeur", ""),
             "programme": book_data.get("programme", False),
             "status": book_data["status"],  # UN SEUL statut unifié
@@ -94,6 +96,10 @@ class LivresAuteursCacheService:
                     ),
                 }
             )
+
+            # Le titre du résumé ne change plus une fois écrit
+            if existing_entry.get("titre_resume"):
+                cache_entry["titre_resume"] = existing_entry["titre_resume"]
 
             # Préserver les champs de traitement s'ils existent
             if "author_id" in existing_entry:

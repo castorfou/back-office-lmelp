@@ -77,3 +77,137 @@ def test_le_livre_du_resume_retrouve_son_livre_en_base(
     assert livre_sans_passage["livre_id"] == str(livre)
     assert livre_sans_passage["titre"] == "Peau d'ourse"
     assert livre_sans_passage["auteur"] == "Grégory Le Floch"
+
+
+def test_le_titre_du_resume_garde_en_cache_relie_le_livre_sans_ressemblance(
+    client: TestClient, db: Any
+) -> None:
+    """Issue #482 : le titre du résumé s'éloigne trop du titre validé pour que
+    la ressemblance suffise ; le cache le garde dans `titre_resume`."""
+    episode = str(db.episodes.insert_one({"date": datetime(2025, 9, 7)}).inserted_id)
+    auteur = db.auteurs.insert_one({"nom": "Grégory Le Floch"}).inserted_id
+    livre = db.livres.insert_one(
+        {"titre": "Kichta", "auteur_id": auteur, "episodes": []}
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "book_id": livre,
+            "auteur": "Grégory Le Floch",
+            "titre": "Kichta",
+            "titre_resume": "Peau d'ours",
+            "validated_title": "Kichta",
+        }
+    )
+    db.avis_critiques.insert_one(
+        {"episode_oid": episode, "summary": RESUME, "livres_ecartes": []}
+    )
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [livre_sans_passage] = etat["sans_passage"]
+    assert livre_sans_passage["livre_id"] == str(livre)
+    assert livre_sans_passage["titre"] == "Kichta"
+    assert livre_sans_passage["auteur"] == "Grégory Le Floch"
+
+
+RESUME_4_JOURS = (
+    "## 1. LIVRES DISCUTÉS AU PROGRAMME du 7 décembre 2025\n\n"
+    "| Auteur | Titre | Éditeur | Avis détaillés des critiques | Note moyenne | Nb critiques | Coup de cœur | Chroniqueurs |\n"
+    "|--------|-------|---------|------------------------------|--------------|--------------|--------------|-------------|\n"
+    "| Ramsès Kefi | 4 jours sans ma mère | Grasset | Bon livre | 7.0 | 1 | | |\n"
+)
+
+
+def _episode_4_jours(db: Any, resume: str = RESUME_4_JOURS) -> tuple[str, ObjectId]:
+    """Épisode du 07/12/2025 : le livre est validé sous « Quatre jours sans ma
+    mère », le résumé redit « 4 jours » (données de la prod)."""
+    episode = str(db.episodes.insert_one({"date": datetime(2025, 12, 7)}).inserted_id)
+    auteur = db.auteurs.insert_one({"nom": "Ramsès Kéfi"}).inserted_id
+    livre = db.livres.insert_one(
+        {
+            "titre": "Quatre jours sans ma mère",
+            "auteur_id": auteur,
+            "episodes": [episode],
+        }
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "book_id": livre,
+            "auteur": "Ramsès Kéfi",
+            "titre": "Quatre jours sans ma mère",
+            "validated_title": "Quatre jours sans ma mère",
+            "status": "mongo",
+        }
+    )
+    db.avis_critiques.insert_one(
+        {"episode_oid": episode, "summary": resume, "livres_ecartes": []}
+    )
+    return episode, livre
+
+
+def test_une_ligne_sans_titre_connu_retrouve_son_livre_par_l_auteur(
+    client: TestClient, db: Any
+) -> None:
+    """Issue #482 : « 4 jours » ne ressemble pas à « Quatre jours », mais un seul
+    livre traité de l'émission a cet auteur."""
+    episode, livre = _episode_4_jours(db)
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [ligne] = etat["sans_passage"]
+    assert ligne["livre_id"] == str(livre)
+    assert ligne["titre"] == "Quatre jours sans ma mère"
+    assert ligne["auteur"] == "Ramsès Kéfi"
+
+
+def test_deux_livres_du_meme_auteur_ne_sont_pas_departages(
+    client: TestClient, db: Any
+) -> None:
+    """Un auteur, deux livres traités : on ne devine pas, la ligne reste à valider."""
+    episode, livre = _episode_4_jours(db)
+    auteur = db.livres.find_one({"_id": livre})["auteur_id"]
+    autre = db.livres.insert_one(
+        {"titre": "Autre roman", "auteur_id": auteur, "episodes": [episode]}
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "book_id": autre,
+            "auteur": "Ramsès Kéfi",
+            "titre": "Autre roman",
+            "status": "mongo",
+        }
+    )
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [ligne] = etat["sans_passage"]
+    assert ligne["livre_id"] is None
+
+
+def test_un_passage_fige_sous_l_ancien_titre_retrouve_son_livre(
+    client: TestClient, db: Any
+) -> None:
+    """Le Passage figé garde « 4 jours… » mais n'a pas de `livre_oid` : il doit
+    sortir relié au livre, comme la ligne du résumé."""
+    episode, livre = _episode_4_jours(db)
+    db.passages.insert_one(
+        {
+            "episode_oid": episode,
+            "titre": "4 jours sans ma mère",
+            "livre_oid": None,
+            "debut_ms": 780000,
+            "fin_ms": 1262000,
+            "origine": "corrige",
+            "fige": True,
+            "supprime": False,
+        }
+    )
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [passage] = etat["passages"]
+    assert passage["livre_id"] == str(livre)
+    assert passage["titre"] == "Quatre jours sans ma mère"

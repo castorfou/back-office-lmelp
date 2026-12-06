@@ -113,6 +113,18 @@ Un livre cité par deux critiques à deux endroits de l'émission (deux coups de
 livre entre les deux) a **deux Passages**, un par citation.
 _Avoid_: extrait, clip, séquence (comme synonyme)
 
+**Titre du résumé**:
+Le titre d'un livre tel que le LLM l'a écrit dans une ligne du résumé : un artefact brut,
+qui ne change jamais, même quand le livre est validé sous un autre titre (« Peau d'ours »
+au résumé, « Peau d'ourse » en base). Il sert à retrouver le livre d'une ligne du résumé,
+jamais à l'afficher quand le livre est connu.
+_Avoid_: titre extrait, titre original
+
+**Titre du livre**:
+Le titre du livre dans `livres`, celui qui fait foi une fois le livre validé ; c'est lui
+qu'on affiche et dont on tire l'identité d'un Passage.
+_Avoid_: titre validé (le titre validé n'est qu'une des étapes qui y mène)
+
 **Passage figé**:
 Un Passage dont les deux bornes ont été jugées bonnes (cadenas fermé) : plus rien ne les
 déplace, ni la main, ni la correction d'un voisin.

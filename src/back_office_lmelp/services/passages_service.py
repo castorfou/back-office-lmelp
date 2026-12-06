@@ -244,12 +244,16 @@ class PassagesService:
             return []
         return livres_du_resume(avis["summary"], avis.get("livres_ecartes"))
 
-    def _noms_des_livres(self, episode_oid: str) -> dict[str, str]:
+    def _noms_des_livres(
+        self, episode_oid: str, lignes: list[LivreDuResume] | None = None
+    ) -> dict[str, str]:
         """Nom normalisé → id du livre, pour les livres de l'épisode en base.
 
         Un livre est connu sous plusieurs noms : le titre extrait du résumé, le
         titre suggéré par Babelio et le titre validé, que la validation écrit
-        aussi dans le résumé (« Quiche ta » devient « Kichta ») ; et le titre du
+        aussi dans le résumé (« Quiche ta » devient « Kichta ») ; le titre du
+        résumé lui-même (`titre_resume`, écrit une fois à la création de l'entrée,
+        Issue #482) ; et le titre du
         livre en base, qui reste lié à l'épisode quand un nouveau résumé vide le
         cache livres-auteurs.
         """
@@ -264,10 +268,83 @@ class PassagesService:
         ):
             if not entree.get("book_id"):
                 continue
-            for champ in ("titre", "suggested_title", "validated_title"):
+            for champ in (
+                "titre",
+                "titre_resume",
+                "suggested_title",
+                "validated_title",
+            ):
                 if entree.get(champ):
                     noms[normalize_for_matching(entree[champ])] = str(entree["book_id"])
+        self._aliaser_par_auteur(episode_oid, noms, lignes)
         return noms
+
+    def _aliaser_par_auteur(
+        self,
+        episode_oid: str,
+        noms: dict[str, str],
+        lignes: list[LivreDuResume] | None = None,
+    ) -> None:
+        """Ajoute à `noms` le titre d'une ligne du résumé qu'aucun nom connu ne
+        retrouve (« 4 jours sans ma mère » pour « Quatre jours sans ma mère »),
+        quand un seul livre de l'émission, pas déjà pris par une autre ligne, a
+        le même auteur. Plusieurs livres du même auteur : on ne relie rien."""
+        if lignes is None:
+            lignes = self._livres_du_resume(episode_oid)
+        non_reliees = []
+        pris = set()
+        for ligne in lignes:
+            titre = normalize_for_matching(ligne.titre)
+            livre = noms.get(titre) or _nom_proche(titre, noms)
+            if livre:
+                pris.add(livre)
+            else:
+                non_reliees.append((titre, normalize_for_matching(ligne.auteur)))
+        if not non_reliees:
+            return
+        auteurs_des_livres = self._auteurs_des_livres(episode_oid, set(noms.values()))
+        for titre, auteur in non_reliees:
+            memes_auteurs = [a for _, a in non_reliees if a == auteur]
+            candidats = {
+                livre
+                for livre, auteurs in auteurs_des_livres.items()
+                if auteur in auteurs and livre not in pris
+            }
+            if auteur and len(memes_auteurs) == 1 and len(candidats) == 1:
+                noms[titre] = candidats.pop()
+
+    def _auteurs_des_livres(
+        self, episode_oid: str, livres: set[str]
+    ) -> dict[str, set[str]]:
+        """Livre (id) → noms normalisés de son auteur : celui de la base et ceux
+        que le cache a vus (résumé, Babelio, validé)."""
+        auteurs: dict[str, set[str]] = {livre: set() for livre in livres}
+        for entree in self.mongodb_service.get_collection("livresauteurs_cache").find(
+            {"episode_oid": episode_oid, "book_id": {"$ne": None}}
+        ):
+            for champ in ("auteur", "suggested_author", "validated_author"):
+                if entree.get(champ):
+                    auteurs.setdefault(str(entree["book_id"]), set()).add(
+                        normalize_for_matching(entree[champ])
+                    )
+        docs = list(
+            self.mongodb_service.get_collection("livres").find(
+                {"_id": {"$in": [ObjectId(i) for i in livres]}}, {"auteur_id": 1}
+            )
+        )
+        auteur_ids = list({d["auteur_id"] for d in docs if d.get("auteur_id")})
+        noms_des_auteurs = {
+            a["_id"]: a["nom"]
+            for a in self.mongodb_service.get_collection("auteurs").find(
+                {"_id": {"$in": auteur_ids}}, {"nom": 1}
+            )
+            if a.get("nom")
+        }
+        for livre in docs:
+            nom = noms_des_auteurs.get(livre.get("auteur_id"))
+            if nom:
+                auteurs[str(livre["_id"])].add(normalize_for_matching(nom))
+        return auteurs
 
     @staticmethod
     def _cle(titre: str, livre_oid: str | None, noms: dict[str, str]) -> str:
@@ -282,7 +359,10 @@ class PassagesService:
         )
 
     def _citations(
-        self, episode_oid: str, noms: dict[str, str]
+        self,
+        episode_oid: str,
+        noms: dict[str, str],
+        lignes: list[LivreDuResume] | None = None,
     ) -> dict[tuple[str, str], LivreDuResume]:
         """Les citations du résumé, par (livre, critique) : un livre cité par
         deux critiques a deux citations, donc deux Passages. La première
@@ -290,7 +370,9 @@ class PassagesService:
         (ou sans critique) n'en ajoute pas."""
         citations: dict[tuple[str, str], LivreDuResume] = {}
         critiques_vus: dict[str, set[str]] = {}
-        for livre in self._livres_du_resume(episode_oid):
+        for livre in (
+            lignes if lignes is not None else self._livres_du_resume(episode_oid)
+        ):
             cle = self._cle(livre.titre, None, noms)
             critique = normalize_for_matching(livre.critique)
             vus = critiques_vus.setdefault(cle, set())
@@ -338,18 +420,19 @@ class PassagesService:
         segments = self.segments_de(episode_oid)
         if not segments:
             return
+        lignes = self._livres_du_resume(episode_oid)
         reperage = reperer_passages(
             [Segment(s["debut_ms"], s["fin_ms"], s["texte"]) for s in segments],
-            self._livres_du_resume(episode_oid),
+            lignes,
         )
-        noms = self._noms_des_livres(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
         collection = self.mongodb_service.get_collection("passages")
         proteges = [
             p
             for p in collection.find({"episode_oid": episode_oid})
             if p.get("origine") == ORIGINE_CORRIGE or p.get("supprime")
         ]
-        citations = self._citations(episode_oid, noms)
+        citations = self._citations(episode_oid, noms, lignes)
         citation_de = {livre: citation for citation, livre in citations.items()}
         cles_protegees: set[tuple[str, str]] = set()
         for protege in proteges:
@@ -481,9 +564,10 @@ class PassagesService:
         ]
         if not suiveurs:
             return
-        noms = self._noms_des_livres(episode_oid)
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
         # une référence écartée du résumé n'est plus un Passage de l'émission
-        resume = self._citations(episode_oid, noms)
+        resume = self._citations(episode_oid, noms, lignes)
         references = [
             p
             for p in stockes
@@ -605,8 +689,9 @@ class PassagesService:
         livre n'est plus dans le résumé (titre écarté) n'est pas rendu ; il
         revient, avec sa correction, si le titre est rétabli.
         """
-        noms = self._noms_des_livres(episode_oid)
-        resume = self._citations(episode_oid, noms)
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
+        resume = self._citations(episode_oid, noms, lignes)
         stockes = list(
             self.mongodb_service.get_collection("passages").find(
                 {"episode_oid": episode_oid}
@@ -1158,12 +1243,15 @@ class CorrectionPassages:
                 "Un livre commence au début d'une phrase du trou"
             )
         # une citation autre que la première d'un livre se reconnaît à son critique
-        noms = self.service._noms_des_livres(episode_oid)
+        lignes = self.service._livres_du_resume(episode_oid)
+        noms = self.service._noms_des_livres(episode_oid, lignes)
         citation_seconde = any(
             citation[1]
             and lv.titre == livre["titre_resume"]
             and lv.critique == livre["critique"]
-            for citation, lv in self.service._citations(episode_oid, noms).items()
+            for citation, lv in self.service._citations(
+                episode_oid, noms, lignes
+            ).items()
         )
         # le Passage qu'on avait remis à placer est remplacé par celui-ci
         anciens: list[dict[str, Any]] = [{"titre": livre["titre_resume"]}]
@@ -1366,6 +1454,7 @@ class CorrectionPassages:
             raise CorrectionRefuseeError("Un Passage supprimé se restaure d'abord")
         champs: dict[str, Any] = {"fige": fige}
         if fige:
+            self._exiger_livres_traites(passage)
             # figer confirme les bornes : le Passage est corrigé, ses
             # signalements sont traités ; défiger ne corrige rien
             champs["origine"] = ORIGINE_CORRIGE
@@ -1379,11 +1468,55 @@ class CorrectionPassages:
         self.service.poser_livres(passage["episode_oid"])
         return self.service.passages_de(passage["episode_oid"], avec_segments=False)
 
+    def _exiger_livres_traites(self, passage: dict[str, Any]) -> None:
+        """Un Passage ne se fige que sur des livres traités avec Babelio, donc
+        reliés à `livres` ; un Passage partagé les exige pour tous ses livres."""
+        etat = self.service.passages_de(passage["episode_oid"], avec_segments=False)
+        identifiant = str(passage["_id"])
+        groupe = [
+            p
+            for p in etat["passages"]
+            if p["id"] == identifiant or p.get("partage_avec") == identifiant
+        ]
+        sans_livre = [p["titre"] for p in groupe if not p["livre_id"]]
+        if sans_livre:
+            noms = " ; ".join(f"« {t} »" for t in sans_livre)
+            raise CorrectionRefuseeError(
+                f"{noms} : livre non traité avec Babelio, le Passage ne peut pas "
+                "être figé"
+            )
+
+    def _exiger_passages_figes(self, episode_oid: str) -> None:
+        """Une émission ne se valide que si tous ses Passages sont figés et reliés
+        à un livre traité. Chaque livre compte pour un Passage ; un livre qui
+        partage les bornes d'un autre est figé quand sa référence l'est."""
+        passages = self.service.passages_de(episode_oid, avec_segments=False)[
+            "passages"
+        ]
+        figes_par_id = {p["id"]: p["fige"] for p in passages}
+        sans_livre = [p["titre"] for p in passages if not p["livre_id"]]
+        if sans_livre:
+            noms = " ; ".join(f"« {t} »" for t in sans_livre)
+            raise CorrectionRefuseeError(
+                f"{noms} : livre non traité avec Babelio, l'émission ne peut pas "
+                "être validée"
+            )
+        nb_figes = sum(
+            1 for p in passages if figes_par_id.get(p.get("partage_avec") or p["id"])
+        )
+        if nb_figes < len(passages):
+            raise CorrectionRefuseeError(
+                f"{nb_figes} Passage{'s' if nb_figes > 1 else ''} "
+                f"figé{'s' if nb_figes > 1 else ''} sur {len(passages)} : "
+                "figer les autres avant de valider l'émission"
+            )
+
     # ------------------------------------------------------------ validation
     def valider(self, episode_oid: str) -> dict[str, Any]:
         """Les Passages de l'émission sont vérifiés (pastille 🟢) : ses
         signalements ouverts sont clos."""
         self._verifier_episode(episode_oid)
+        self._exiger_passages_figes(episode_oid)
         self._collection("episodes").update_one(
             {"_id": ObjectId(episode_oid)},
             {"$set": {"passages_valides_le": datetime.now(UTC)}},

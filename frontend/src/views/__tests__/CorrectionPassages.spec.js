@@ -42,6 +42,9 @@ async function monter(query = {}) {
   return page;
 }
 
+// émission dont chaque livre est traité (relié à sa fiche) et dont tous les Passages sont figés
+const TOUS_FIGES = [PASSAGE_A, PASSAGE_B, { ...PASSAGE_C, livre_id: 'l-pc' }].map((p) => ({ ...p, fige: true }));
+
 const carte = (page, p) => page.find(`[data-carte="${p.id}"]`);
 const segment = (page, texte) => page.findAll('.seg').find((s) => s.text().includes(texte));
 
@@ -177,6 +180,7 @@ describe('CorrectionPassages', () => {
   });
 
   it("valide les Passages de l'émission et passe sa pastille en 🟢", async () => {
+    passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ passages: TOUS_FIGES }));
     passagesService.valider.mockResolvedValue(sansSegments(etatEmission({ valide: true })));
     const page = await monter();
 
@@ -186,6 +190,76 @@ describe('CorrectionPassages', () => {
     expect(passagesService.valider).toHaveBeenCalledWith(EPISODE_ID);
     expect(page.find('[data-test="valider"]').text()).toContain('Passages validés (annuler)');
     expect(page.findAll('.dropdown-option').some((o) => o.text().startsWith('🟢'))).toBe(true);
+  });
+
+  describe('garde de la validation', () => {
+    const bouton = (page) => page.find('[data-test="valider"]');
+
+    it('inactive le bouton tant que des Passages ne sont pas figés, et compte ceux qui le sont', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: [{ ...PASSAGE_A, fige: true }, PASSAGE_B, { ...PASSAGE_C, livre_id: 'l-pc' }],
+      }));
+      const page = await monter();
+
+      expect(bouton(page).attributes('disabled')).toBeDefined();
+      expect(bouton(page).text()).toContain('1 / 3 figés');
+    });
+
+    it("active le bouton quand tous les Passages sont figés", async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ passages: TOUS_FIGES }));
+      const page = await monter();
+
+      expect(bouton(page).attributes('disabled')).toBeUndefined();
+      expect(bouton(page).text()).not.toContain('figés');
+    });
+
+    it('compte chaque livre pour un Passage, et un livre lié est figé avec sa référence', async () => {
+      const reference = { ...PASSAGE_A, fige: true };
+      const lie = { ...PASSAGE_B, partage_avec: 'pa', debut_ms: PASSAGE_A.debut_ms, fin_ms: PASSAGE_A.fin_ms };
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ passages: [reference, lie] }));
+      const page = await monter();
+
+      expect(bouton(page).attributes('disabled')).toBeUndefined();
+      expect(page.find('.resume').text()).toContain('2 Passages');
+      expect(carte(page, lie).classes()).toContain('fige');
+    });
+
+    it("garde le bouton inactif si un Passage figé n'est pas relié à un livre traité", async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        passages: TOUS_FIGES.map((p) => (p.id === 'pc' ? { ...p, livre_id: null } : p)),
+      }));
+      const page = await monter();
+
+      expect(bouton(page).attributes('disabled')).toBeDefined();
+      expect(bouton(page).attributes('title')).toContain('Rouge Truite');
+    });
+
+    it("garde actif le bouton d'une émission déjà validée : on peut annuler", async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ valide: true }));
+      const page = await monter();
+
+      expect(bouton(page).attributes('disabled')).toBeUndefined();
+    });
+
+    it("désactive le cadenas d'un Passage dont le livre n'est pas traité", async () => {
+      const page = await monter();
+
+      expect(carte(page, PASSAGE_C).find('.figer').attributes('disabled')).toBeDefined();
+      expect(carte(page, PASSAGE_C).find('.figer').attributes('title')).toContain('Babelio');
+      expect(carte(page, PASSAGE_A).find('.figer').attributes('disabled')).toBeUndefined();
+    });
+  });
+
+  it("un Passage figé n'a plus les icônes d'écoute du début et de la fin", async () => {
+    passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+      passages: [{ ...PASSAGE_A, fige: true }, PASSAGE_B, PASSAGE_C],
+    }));
+    const page = await monter();
+
+    expect(carte(page, PASSAGE_A).find('[title^="Écouter le début"]').exists()).toBe(false);
+    expect(carte(page, PASSAGE_A).find('[title^="Écouter la fin"]').exists()).toBe(false);
+    expect(carte(page, PASSAGE_A).find('[data-test="lire-passage"]').exists()).toBe(true);
+    expect(carte(page, PASSAGE_B).find('[title^="Écouter le début"]').exists()).toBe(true);
   });
 
   it('retire la validation au deuxième clic', async () => {
