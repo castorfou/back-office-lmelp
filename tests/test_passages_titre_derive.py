@@ -211,3 +211,46 @@ def test_un_passage_fige_sous_l_ancien_titre_retrouve_son_livre(
     [passage] = etat["passages"]
     assert passage["livre_id"] == str(livre)
     assert passage["titre"] == "Quatre jours sans ma mère"
+
+
+RESUME_KRIMI = (
+    "## 1. LIVRES DISCUTÉS AU PROGRAMME du 6 avril 2025\n\n"
+    "| Auteur | Titre | Éditeur | Avis détaillés des critiques | Note moyenne | Nb critiques | Coup de cœur | Chroniqueurs |\n"
+    "|--------|-------|---------|------------------------------|--------------|--------------|--------------|-------------|\n"
+    "| Thibaut Vermot et Alex W. Inker | Crimey | Sarbacane | Bon livre | 7.0 | 1 | | Rebecca Manzoni |\n"
+)
+
+
+def test_un_co_auteur_mal_orthographie_retrouve_son_livre(
+    client: TestClient, db: Any
+) -> None:
+    """Issue #486 : le résumé dit « Thibaut Vermot et Alex W. Inker / Crimey », le
+    cache « Thibaut Vermeaux et Alex W. Inker / Krimi », Babelio et la validation
+    « Alex W. Inker » seul. Un des co-auteurs suffit à relier la ligne au livre."""
+    episode = str(db.episodes.insert_one({"date": datetime(2025, 4, 6)}).inserted_id)
+    auteur = db.auteurs.insert_one({"nom": "Alex W. Inker"}).inserted_id
+    livre = db.livres.insert_one(
+        {"titre": "Krimi", "auteur_id": auteur, "episodes": [episode]}
+    ).inserted_id
+    db.livresauteurs_cache.insert_one(
+        {
+            "episode_oid": episode,
+            "book_id": livre,
+            "auteur": "Thibaut Vermeaux et Alex W. Inker",
+            "titre": "Krimi",
+            "suggested_author": "Alex W. Inker",
+            "validated_author": "Alex W. Inker",
+            "validated_title": "Krimi",
+            "status": "mongo",
+        }
+    )
+    db.avis_critiques.insert_one(
+        {"episode_oid": episode, "summary": RESUME_KRIMI, "livres_ecartes": []}
+    )
+
+    etat = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
+
+    [ligne] = etat["sans_passage"]
+    assert ligne["livre_id"] == str(livre)
+    assert ligne["titre"] == "Krimi"
+    assert ligne["auteur"] == "Alex W. Inker"
