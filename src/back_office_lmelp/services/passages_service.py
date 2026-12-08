@@ -24,6 +24,7 @@ automatiques voisins s'arrêtent à ses bornes.
 """
 
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -75,6 +76,14 @@ def _nom_proche(titre_normalise: str, noms: dict[str, str]) -> str | None:
         if fuzz.ratio(nom, titre_normalise) >= SEUIL_TITRE_PROCHE
     }
     return proches.pop() if len(proches) == 1 else None
+
+
+def _co_auteurs(auteur_normalise: str) -> set[str]:
+    """Les auteurs d'un livre à plusieurs mains (« A et B », « A, B », « A & B »),
+    noms normalisés : le résumé orthographie souvent mal l'un d'eux, alors que
+    l'autre suffit à reconnaître le livre (Issue #486)."""
+    parties = re.split(r",|&|\bet\b|\band\b", auteur_normalise)
+    return {p.strip() for p in parties if p.strip()}
 
 
 def segments_de_whisper(whisper: dict[str, Any]) -> list[dict[str, Any]]:
@@ -305,10 +314,15 @@ class PassagesService:
         auteurs_des_livres = self._auteurs_des_livres(episode_oid, set(noms.values()))
         for titre, auteur in non_reliees:
             memes_auteurs = [a for _, a in non_reliees if a == auteur]
+            ligne_auteurs = _co_auteurs(auteur)
             candidats = {
                 livre
                 for livre, auteurs in auteurs_des_livres.items()
-                if auteur in auteurs and livre not in pris
+                if livre not in pris
+                and (
+                    auteur in auteurs
+                    or any(ligne_auteurs & _co_auteurs(a) for a in auteurs)
+                )
             }
             if auteur and len(memes_auteurs) == 1 and len(candidats) == 1:
                 noms[titre] = candidats.pop()
