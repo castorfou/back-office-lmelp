@@ -4,6 +4,7 @@ Ce module contient des fonctions utilitaires pour manipuler et transformer du te
 notamment pour la recherche insensible aux accents.
 """
 
+import re
 import unicodedata
 
 
@@ -138,7 +139,6 @@ def normalize_for_cover_title_matching(text: str) -> str:
     Returns:
         Titre normalisé pour comparaison de couvertures.
     """
-    import re
 
     result = normalize_for_matching(text)
 
@@ -152,6 +152,25 @@ def normalize_for_cover_title_matching(text: str) -> str:
     result = re.sub(r"\s+", " ", result).strip()
 
     return result
+
+
+# « ? » entre un mot élidé et une voyelle (ou h). « c?ur », « s?ur » et « n?ud »
+# sont exclus : le caractère perdu y est un œ, pas une apostrophe.
+_LOST_APOSTROPHE = re.compile(
+    r"\b(?!(?:c|s)\?ur|n\?ud)"
+    r"(aujourd|jusqu|lorsqu|puisqu|quoiqu|presqu|quelqu|qu|[cdjlmnst])"
+    r"\?(?=[aàâeéèêëiîïoôuùûyh])",
+    re.IGNORECASE,
+)
+
+
+def restore_lost_apostrophes(text: str) -> str:
+    """Remet l'apostrophe que Babelio a remplacée par « ? ».
+
+    Certaines fiches Babelio ont perdu l'apostrophe typographique :
+    « Du temps qu?on existait » → « Du temps qu’on existait ».
+    """
+    return _LOST_APOSTROPHE.sub("\\1’", text)
 
 
 def normalize_for_matching(text: str) -> str:
@@ -170,7 +189,6 @@ def normalize_for_matching(text: str) -> str:
         Exemple: "L'Œuvre au noir" -> "l'oeuvre au noir",
         "Jean d' Ormesson" -> "jean d'ormesson"
     """
-    import re
 
     if not text:
         return ""
