@@ -68,8 +68,9 @@ sur la première émission qui a des Segments.
 
 Chaque correction est enregistrée aussitôt. Elle passe les Passages touchés en « corrigé » :
 le repérage automatique ne les modifiera plus. Elle retire aussi la validation de l'émission
-(🟢 → 🟠). Une correction refusée n'a aucun effet ; sa raison est écrite dans le **journal des
-actions**, sous la page.
+(🟢 → 🟠). Une correction refusée n'a aucun effet ; sa raison s'affiche quelques secondes dans un
+bandeau rouge sous les boutons de lecture, et reste écrite dans le **journal des actions**, sous la
+page.
 
 ### Déplacer une borne
 
