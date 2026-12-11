@@ -253,10 +253,12 @@ class PassagesService:
 
     def paires_de_rectification(self, episode_oid: str) -> list[Paire]:
         """Les paires des livres validés de l'émission : l'écriture du résumé
-        (`auteur` de l'entrée du cache) → le nom de l'auteur en base.
+        (`auteur`, `titre` de l'entrée du cache) → le nom de l'auteur et le Titre
+        du livre en base.
 
-        Une requête sur le cache de l'émission, puis une sur `auteurs`. Une
-        entrée sans livre ou sans auteur en base ne donne rien.
+        Une requête sur le cache de l'émission, puis une sur `auteurs` et une
+        sur `livres`. Une entrée sans livre ou sans auteur en base ne donne
+        rien.
         """
         entrees = [
             e
@@ -266,9 +268,9 @@ class PassagesService:
                     "book_id": {"$ne": None},
                     "author_id": {"$ne": None},
                 },
-                {"auteur": 1, "book_id": 1, "author_id": 1},
+                {"auteur": 1, "titre": 1, "book_id": 1, "author_id": 1},
             )
-            if e.get("book_id") and e.get("author_id") and e.get("auteur")
+            if e.get("book_id") and e.get("author_id")
         ]
         if not entrees:
             return []
@@ -279,10 +281,21 @@ class PassagesService:
             )
             if a.get("nom")
         }
+        titres = {
+            livre["_id"]: livre["titre"]
+            for livre in self.mongodb_service.get_collection("livres").find(
+                {"_id": {"$in": list({e["book_id"] for e in entrees})}}, {"titre": 1}
+            )
+            if livre.get("titre")
+        }
         return [
             Paire(Nature.AUTEUR, e["auteur"], noms[e["author_id"]])
             for e in entrees
-            if e["author_id"] in noms
+            if e.get("auteur") and e["author_id"] in noms
+        ] + [
+            Paire(Nature.TITRE, e["titre"], titres[e["book_id"]])
+            for e in entrees
+            if e.get("titre") and e["book_id"] in titres
         ]
 
     def segments_rectifies(self, episode_oid: str) -> SegmentsRectifies:

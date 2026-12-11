@@ -13,6 +13,14 @@ règle « mot de whisper → mot rectifié ».
 - Auteur : le mot est rectifié partout dans l'émission où il apparaît comme
   mot entier, s'il ressemble au bon mot (à l'écrit ou à l'oreille) : un
   autre auteur retenu à la validation n'est pas une faute de whisper.
+- Titre : mêmes règles, mais le mot n'est rectifié que là où un autre mot
+  du même titre le côtoie dans le Segment (à `VOISINAGE` mots au plus) :
+  « Peau d'ours » validé en « Peau d'ourse » ne réécrit pas chaque « ours »
+  de l'émission.
+
+Seuls les mots substitués comptent : un mot inséré dans la bonne écriture
+(« long » dans « Terrasses ou Notre long baiser… ») n'est jamais ajouté, un
+mot retiré jamais supprimé.
 
 Un mot est une suite de lettres ou de chiffres : une apostrophe ou un tiret
 coupe (« l'œuvre » → l, œuvre), comme le découpage des Mots repères côté
@@ -37,6 +45,7 @@ class Nature(Enum):
     """Ce que la paire écrit : un nom d'auteur ou un titre."""
 
     AUTEUR = "auteur"
+    TITRE = "titre"
 
 
 @dataclass(frozen=True)
@@ -70,6 +79,17 @@ MOT = re.compile(r"[^\W_]+")
 LONGUEUR_MIN = 3
 # ressemblance minimale (écrit ou prononciation) entre le mot de whisper et le bon
 SEUIL_FAUTE = 50
+# distance maximale (en mots) entre un mot de titre et un autre mot du titre
+VOISINAGE = 2
+
+
+@dataclass(frozen=True)
+class _Regle:
+    """Le mot rectifié et, pour un mot de titre, les autres mots (normalisés)
+    de ses titres, dont l'un doit le côtoyer. `None` : rectifié partout."""
+
+    bon: str
+    titres: frozenset[str] | None
 
 
 def _mots(texte: str) -> list[str]:
@@ -114,22 +134,41 @@ def _mal_ecrit(whisper: str, bon: str) -> bool:
     )
 
 
-def _regles(paires: list[Paire]) -> dict[str, str]:
-    """Mot de whisper (normalisé) → mot rectifié. Un mot que deux paires
-    rectifient différemment est ambigu : il n'est pas rectifié."""
-    regles: dict[str, str] = {}
+def _regles(paires: list[Paire]) -> dict[str, _Regle]:
+    """Mot de whisper (normalisé) → sa règle. Un mot que deux paires
+    rectifient différemment est ambigu : il n'est pas rectifié. Un mot
+    d'auteur rectifié partout l'emporte sur le même mot de titre."""
+    bons: dict[str, str] = {}
+    titres: dict[str, frozenset[str] | None] = {}
     ambigus: set[str] = set()
     for paire in paires:
+        mots_du_titre = frozenset(
+            _cle(m) for m in _mots(paire.origine) + _mots(paire.bonne)
+        )
         for whisper, bon in _substitutions(paire.origine, paire.bonne):
             cle = _cle(whisper)
             if len(cle) < LONGUEUR_MIN or len(_cle(bon)) < LONGUEUR_MIN:
                 continue
             if not _mal_ecrit(cle, _cle(bon)):
                 continue
-            if regles.get(cle, bon) != bon:
+            if bons.get(cle, bon) != bon:
                 ambigus.add(cle)
-            regles[cle] = bon
-    return {cle: bon for cle, bon in regles.items() if cle not in ambigus}
+            bons[cle] = bon
+            if paire.nature is Nature.AUTEUR:
+                titres[cle] = None
+            elif (deja := titres.get(cle, frozenset())) is not None:
+                titres[cle] = deja | (mots_du_titre - {cle, _cle(bon)})
+    return {
+        cle: _Regle(bon, titres[cle]) for cle, bon in bons.items() if cle not in ambigus
+    }
+
+
+def _voisin_du_titre(cles: list[str], i: int, titres: frozenset[str]) -> bool:
+    """Un autre mot du titre est-il à `VOISINAGE` mots au plus du mot `i` ?
+    Un mot trop court (« d », « ou ») ne compte pas : « tueur d'ours » ne
+    rappelle pas « Peau d'ours »."""
+    voisins = cles[max(0, i - VOISINAGE) : i] + cles[i + 1 : i + 1 + VOISINAGE]
+    return any(len(c) >= LONGUEUR_MIN and c in titres for c in voisins)
 
 
 def rectifier(segments: list[Segment], paires: list[Paire]) -> SegmentsRectifies:
@@ -143,10 +182,15 @@ def rectifier(segments: list[Segment], paires: list[Paire]) -> SegmentsRectifies
         morceaux = []
         fin = 0
         longueur = 0  # du texte rectifié déjà écrit
-        for mot in MOT.finditer(segment.texte):
-            bon = regles.get(_cle(mot.group()))
-            if bon is None:
+        mots = list(MOT.finditer(segment.texte))
+        cles = [_cle(mot.group()) for mot in mots]
+        for i, mot in enumerate(mots):
+            regle = regles.get(cles[i])
+            if regle is None:
                 continue
+            if regle.titres is not None and not _voisin_du_titre(cles, i, regle.titres):
+                continue
+            bon = regle.bon
             avant = segment.texte[fin : mot.start()]
             morceaux += [avant, bon]
             longueur += len(avant)

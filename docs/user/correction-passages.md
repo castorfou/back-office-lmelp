@@ -45,10 +45,13 @@ sur la première émission qui a des Segments.
 - **Transcription** (à droite) : chaque Segment avec son heure, les bandeaux de début et de
   fin de chaque Passage, et le Segment en cours de lecture surligné. Un clic sur un Segment
   lance la lecture à cet endroit.
-- **Mots rectifiés** : un nom d'auteur que whisper a mal écrit est montré sous le nom de
-  l'auteur validé, souligné en pointillé ; le survol affiche ce que whisper avait écrit
-  (« whisper : Godet » sous « Gaudé »). Seuls les livres validés de l'émission rectifient
-  la transcription, et la transcription stockée reste celle de whisper.
+- **Mots rectifiés** : un nom d'auteur ou un mot de titre que whisper a mal écrit est
+  montré sous l'écriture du livre validé, souligné en pointillé ; le survol affiche ce que
+  whisper avait écrit (« whisper : Godet » sous « Gaudé »). Un mot de titre n'est rectifié
+  qu'à côté d'un autre mot du même titre (« Terrasse » ou « Notre baiser… » devient
+  « Terrasses », pas « la terrasse d'un café ») ; aucun mot n'est ajouté ni retiré. Seuls
+  les livres validés de l'émission rectifient la transcription, et la transcription stockée
+  reste celle de whisper.
 - **Mots repères** : quand on sélectionne un Passage (un clic sur sa carte), les mots de son
   titre et de son auteur sont surlignés dans toute la transcription, dans la couleur du
   Passage. Les animateurs les rappellent en début et en fin de Passage : ils aident à repérer
