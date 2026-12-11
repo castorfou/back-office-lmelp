@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rattrapage des Passages des émissions déjà repérées (Issue #502).
+"""Rattrapage des Passages des émissions déjà repérées.
 
 Recalcule les Passages de chaque émission qui a des Segments, pour que les
 émissions repérées avant la Rectification en profitent. Chaque émission passe
@@ -21,7 +21,6 @@ Usage :
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -29,25 +28,22 @@ from pathlib import Path
 from typing import Any
 
 
-# le code du dépôt de ce script, même si le venv pointe sur un autre checkout
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+# le dépôt de ce script, pour le module partagé des scripts des Passages ;
+# importé en premier, il met le code du dépôt (src/) sur le chemin d'import
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# isort: off
+from scripts.passages_en_base import (  # noqa: E402
+    Base,
+    ajouter_options_de_base,
+    base_ouverte,
+    emissions_avec_segments,
+)
+
+# isort: on
 from back_office_lmelp.services.passages_service import (  # noqa: E402
     PassagesService,
 )
-
-
-BASE_PAR_DEFAUT = "masque_et_la_plume"
-
-
-class Base:
-    """Remplace `mongodb_service` pour le service des Passages."""
-
-    def __init__(self, db: Any) -> None:
-        self._db = db
-
-    def get_collection(self, nom: str) -> Any:
-        return self._db[nom]
 
 
 @dataclass
@@ -58,10 +54,7 @@ class CompteRendu:
 
 def emissions_a_rattraper(db: Any, episodes: Iterable[str] | None = None) -> list[str]:
     """Émissions qui ont des Segments."""
-    filtre: dict[str, Any] = {"segments.0": {"$exists": True}}
-    if episodes is not None:
-        filtre["episode_oid"] = {"$in": list(episodes)}
-    return sorted(db.episode_segments.distinct("episode_oid", filtre))
+    return sorted(emissions_avec_segments(db, episodes))
 
 
 def rattraper(db: Any, episodes: Iterable[str] | None = None) -> CompteRendu:
@@ -91,27 +84,15 @@ def afficher(compte_rendu: CompteRendu) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from pymongo import MongoClient
-
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--mongo-url",
-        default=os.getenv("MONGODB_URL", "mongodb://localhost:27017"),
-        help="URL MongoDB (défaut : $MONGODB_URL, sinon la base locale)",
-    )
-    parser.add_argument("--base", default=BASE_PAR_DEFAUT)
-    parser.add_argument(
-        "--episode", action="append", help="episode_oid à recalculer (répétable)"
-    )
+    ajouter_options_de_base(parser, "episode_oid à recalculer (répétable)")
     parser.add_argument(
         "--ecrire",
         action="store_true",
         help="recalcule pour de bon ; sans lui, liste les émissions et n'écrit rien",
     )
     args = parser.parse_args(argv)
-    client: Any = MongoClient(args.mongo_url, serverSelectionTimeoutMS=10_000)
-    try:
-        db = client[args.base]
+    with base_ouverte(args) as db:
         if not args.ecrire:
             emissions = emissions_a_rattraper(db, args.episode)
             print(f"{len(emissions)} émission(s) à recalculer, rien n'est écrit :")
@@ -121,8 +102,6 @@ def main(argv: list[str] | None = None) -> int:
         compte_rendu = rattraper(db, args.episode)
         print(afficher(compte_rendu))
         return 1 if compte_rendu.erreurs else 0
-    finally:
-        client.close()
 
 
 if __name__ == "__main__":

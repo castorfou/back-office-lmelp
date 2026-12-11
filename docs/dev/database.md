@@ -147,8 +147,8 @@ par épisode, remplacé à chaque nouveau `.json`. Les Segments vides ou réduit
 
 Ce document garde le texte de whisper et n'est jamais modifié à la lecture. L'affichage et
 le repérage lisent les Segments **rectifiés** (`passages_service.segments_rectifies()`,
-module pur `utils/rectification.py`), recalculés à chaque lecture. Chaque entrée du cache
-livres-auteurs de l'émission qui a un livre et un auteur en base (`book_id`, `author_id`)
+module pur `utils/rectification.py`), recalculés à chaque lecture. Chaque entrée validée du cache
+livres-auteurs de l'émission (`status: "mongo"`) qui a un livre et un auteur en base (`book_id`, `author_id`)
 donne deux paires : son `auteur` (écriture du résumé) face au `nom` de l'auteur en base, et
 son `titre` face au `titre` du livre en base. Chaque paire est alignée mot à mot ; seuls les
 mots **substitués** comptent, jamais un mot ajouté ou retiré (« Terrasse, où notre baiser… »
@@ -159,7 +159,9 @@ validation (« Henri Matisse » → « Pierre Courthion ») n'est pas une faute 
 d'auteur est remplacé partout dans l'émission où il apparaît comme mot entier (« Godet » →
 « Gaudé ») ; un mot de titre seulement là où un autre mot de 3 lettres au moins du même titre
 est à 2 mots au plus (`VOISINAGE`) : « la terrasse d'un café » reste tel quel, et le titre
-d'un seul mot « Comme » validé en « Cosme » ne rectifie rien. Un mot que deux paires
+d'un seul mot « Comme » validé en « Cosme » ne rectifie rien. Un mot vide de titre
+(`MOTS_VIDES_DE_TITRE` : article, déterminant, préposition, de part ou d'autre) n'est jamais
+rectifié : « des » validé en « les » reste « des ». Un mot que deux paires
 rectifient différemment n'est pas rectifié.
 `GET /api/episodes/{id}/passages` renvoie les Segments rectifiés et la liste
 `rectifications` : `{segment, position, whisper, rectifie}`, avec `segment` l'index du
@@ -245,7 +247,8 @@ résumé ou valident un livre le lancent hors de la boucle d'événements
 (`--mongo-url`, défaut `$MONGODB_URL` ; `--base`, défaut `masque_et_la_plume` ; `--episode`
 répétable pour viser des émissions).
 
-- `scripts/mesure_reperage_passages.py` rejoue le repérage de chaque émission qui a des
+- `scripts/mesure_reperage_passages.py` calcule, sans écrire, les Passages que
+  `recalculer()` poserait (`passages_service.passages_calcules()`) pour chaque émission qui a des
   Segments et un résumé, sans puis avec Rectification, et compare chaque Passage repéré à
   son Passage corrigé à la main (Passages trouvés, livres sans Passage, écarts des bornes,
   émissions améliorées et dégradées). Il ne lit la base qu'en lecture seule et se relance

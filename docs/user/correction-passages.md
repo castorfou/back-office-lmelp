@@ -49,7 +49,8 @@ sur la première émission qui a des Segments.
   montré sous l'écriture du livre validé, souligné en pointillé ; le survol affiche ce que
   whisper avait écrit (« whisper : Godet » sous « Gaudé »). Un mot de titre n'est rectifié
   qu'à côté d'un autre mot du même titre (« Terrasse » ou « Notre baiser… » devient
-  « Terrasses », pas « la terrasse d'un café ») ; aucun mot n'est ajouté ni retiré. Seuls
+  « Terrasses », pas « la terrasse d'un café »), et jamais un petit mot (« des », « tes »,
+  « sur ») ; aucun mot n'est ajouté ni retiré. Seuls
   les livres validés de l'émission rectifient la transcription, et la transcription stockée
   reste celle de whisper.
 - **Mots repères** : quand on sélectionne un Passage (un clic sur sa carte), les mots de son
