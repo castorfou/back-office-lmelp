@@ -62,11 +62,56 @@ describe('decouper', () => {
       { texte: 'On commence avec le ', repere: false },
       { texte: 'FONDATEUR', repere: true },
       { texte: '. ', repere: false },
-      { texte: 'Nelly', repere: true },
-      { texte: ' ', repere: false },
-      { texte: 'Kaprielian', repere: true },
+      { texte: 'Nelly Kaprielian', repere: true },
       { texte: ' dit', repere: false },
     ]);
+  });
+
+  describe('expressions d\'un seul tenant', () => {
+    const livre = { auteur: 'Yasmina Liassine', titre: 'L\'Oiseau des Français' };
+    const m = motsReperes(livre);
+
+    it('surligne le nom de l\'auteur, espace compris', () => {
+      expect(decouper('signé Yasmina Liassine, qui est', m)).toEqual([
+        { texte: 'signé ', repere: false },
+        { texte: 'Yasmina Liassine', repere: true },
+        { texte: ', qui est', repere: false },
+      ]);
+    });
+
+    it('surligne le titre en entier, apostrophe, mots vides et espaces compris', () => {
+      expect(decouper('Son livre s\'intitule L\'oiseau des Français.', m)).toEqual([
+        { texte: 'Son livre s\'intitule ', repere: false },
+        { texte: 'L\'oiseau des Français', repere: true },
+        { texte: '.', repere: false },
+      ]);
+    });
+
+    it('ne surligne que le Mot repère quand le reste de l\'expression manque', () => {
+      expect(decouper('comme l\'autrice Yasmina Eliassine, des Français', m)).toEqual([
+        { texte: 'comme l\'autrice ', repere: false },
+        { texte: 'Yasmina', repere: true },
+        { texte: ' Eliassine, des ', repere: false },
+        { texte: 'Français', repere: true },
+      ]);
+    });
+
+    it('ne réunit pas deux mots séparés par une ponctuation', () => {
+      expect(decouper('Yasmina, Liassine', m).filter((x) => x.repere).map((x) => x.texte))
+        .toEqual(['Yasmina', 'Liassine']);
+    });
+
+    it('garde à part un mot rectifié au milieu d\'une expression', () => {
+      const texte = 'avec Yasmina Liassine ici';
+      const morceaux = decouper(texte, m, [{ position: texte.indexOf('Liassine'), whisper: 'Liasine' }]);
+      expect(morceaux.map((x) => x.texte).join('')).toBe(texte);
+      expect(morceaux).toEqual([
+        { texte: 'avec ', repere: false },
+        { texte: 'Yasmina ', repere: true },
+        { texte: 'Liassine', repere: true, whisper: 'Liasine' },
+        { texte: ' ici', repere: false },
+      ]);
+    });
   });
 
   it('ne surligne que des mots entiers', () => {

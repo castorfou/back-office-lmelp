@@ -952,6 +952,45 @@ describe('CorrectionPassages', () => {
     });
   });
 
+  describe('Issue #500 — mots rectifiés de la transcription', () => {
+    // whisper avait écrit « Godet » : l'API renvoie le texte rectifié et la Rectification
+    const TEXTE = 'On commence avec Le Fondateur, de Laurent Gaudé.';
+    const rectifiee = () => etatEmission({
+      segments: SEGMENTS.map((sg, i) => (i === 2 ? [sg[0], sg[1], TEXTE] : sg)),
+      passages: [{ ...PASSAGE_A, auteur: 'Laurent Gaudé' }, PASSAGE_B, PASSAGE_C],
+      rectifications: [
+        { segment: 2, position: TEXTE.indexOf('Gaudé'), whisper: 'Godet', rectifie: 'Gaudé' },
+      ],
+    });
+
+    it('souligne le mot rectifié, avec l\'écriture de whisper en infobulle', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(rectifiee());
+      const page = await monter();
+
+      const [mot] = segment(page, 'Fondateur').findAll('.rectifie');
+      expect(mot.text()).toBe('Gaudé');
+      expect(mot.attributes('title')).toBe('whisper : Godet');
+      expect(segment(page, 'Fondateur').text()).toContain('Le Fondateur, de Laurent Gaudé.');
+    });
+
+    it('surligne le mot rectifié comme Mot repère du Passage sélectionné', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(rectifiee());
+      const page = await monter();
+
+      await carte(page, PASSAGE_A).trigger('click');
+
+      const mot = segment(page, 'Fondateur').find('mark.repere.rectifie');
+      expect(mot.text()).toBe('Gaudé');
+      expect(mot.attributes('title')).toBe('whisper : Godet');
+    });
+
+    it('ne souligne rien sans Rectification', async () => {
+      const page = await monter();
+
+      expect(page.findAll('.rectifie')).toHaveLength(0);
+    });
+  });
+
   describe('Issue #472 — Mots repères du Passage sélectionné', () => {
     // « On commence avec Le Fondateur. » : « Fondateur » est un Mot repère du titre de A
     const marques = (page) => page.findAll('mark.repere').map((m) => m.text());
@@ -992,7 +1031,7 @@ describe('CorrectionPassages', () => {
       // un clic sur la carte du livre lié sélectionne le Passage qu'il partage
       await carte(page, lie).trigger('click');
 
-      expect(marques(page)).toEqual(expect.arrayContaining(['Paradisi', 'Gloria', 'Rouge', 'Truite']));
+      expect(marques(page)).toEqual(expect.arrayContaining(['Paradisi Gloria', 'Rouge Truite']));
       expect(marques(page)).not.toContain('Fondateur');
     });
 
@@ -1034,7 +1073,7 @@ describe('CorrectionPassages', () => {
       const dansA = page.findAll('.seg').filter((s) => s.text().includes('Arnaud'));
       expect(dansA).toHaveLength(1);
       expect(dansA[0].findAll('mark.repere')).toHaveLength(0);
-      expect(marques(page)).toContain('Paradisi'); // dans B lui-même, il reste surligné
+      expect(marques(page)).toContain('Paradisi Gloria'); // dans B lui-même, il reste surligné
     });
   });
 });

@@ -110,7 +110,7 @@
             'dans-choisi': dansChoisi(i), 'dans-trou': !!trouDe(i), depot: glisse && zoneDe(i), survol: survol === i }]"
           :style="{ boxShadow: bandes(sg, i) }" @click="cliquer(sg)"
           @dragover="surSurvol(i, $event)" @dragleave="survol = null" @drop="deposerSur(i, $event)">
-          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> <template v-for="(m, k) in morceaux(sg[2], i)" :key="k"><mark v-if="m.repere" class="repere" :style="{ '--c': couleurReperes }">{{ m.texte }}</mark><template v-else>{{ m.texte }}</template></template>
+          <span class="h" @click.stop="jouer(sg[0])">{{ fmt(sg[0]) }}</span> <template v-for="(m, k) in morceaux(sg[2], i)" :key="k"><mark v-if="m.repere" :class="['repere', { rectifie: m.whisper }]" :title="infobulle(m)" :style="{ '--c': couleurReperes }">{{ m.texte }}</mark><span v-else-if="m.whisper" class="rectifie" :title="infobulle(m)">{{ m.texte }}</span><template v-else>{{ m.texte }}</template></template>
         </div>
         <div v-for="p in finsA(i)" :key="'f' + p.id" class="pied" :data-borne="`fin-${p.id}`" :style="{ color: couleur(p) }">
           ⇥ fin de {{ titreBloc(p) }} <small>{{ fmt(p.fin) }}</small></div>
@@ -299,7 +299,11 @@ export default {
       return ps.map((p, k) => `inset ${4 + k * 4}px 0 0 ${this.couleur(p)}`).join(', ') || null;
     },
     // pas de Mot repère dans un Passage figé : le Passage sélectionné ne peut pas s'y trouver (Issue #477)
-    morceaux(texte, i) { return decouper(texte, this.dansFige(i) ? null : this.motsSelection); },
+    morceaux(texte, i) {
+      return decouper(texte, this.dansFige(i) ? null : this.motsSelection, s.etat.ep.rectifications?.[i]);
+    },
+    // mot rectifié : l'écriture de whisper au survol
+    infobulle(m) { return m.whisper ? `whisper : ${m.whisper}` : null; },
     dansFige(i) {
       return this.liste.some((p) => p.fige && this.idx[p.id] && this.idx[p.id].d <= i && i <= this.idx[p.id].f);
     },
@@ -522,6 +526,8 @@ aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /*
 .seg:hover { background: #f5f5f5; } .seg.cible:hover { background: #fff59d; }
 .seg.dans-choisi { background: #f1f6fd; } .seg.courant { background: #ffebee; } .seg.transition { font-weight: 600; }
 .seg mark.repere { background: color-mix(in srgb, var(--c) 35%, transparent); color: inherit; border-radius: 2px; }
+/* mot rectifié : écrit comme le livre validé, whisper l'avait mal entendu */
+.seg .rectifie { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .seg .h { color: #999; font-family: monospace; font-size: .72rem; margin-right: .3rem; }
 .seg .h:hover { color: #d32f2f; }
 .entete { color: #fff; padding: .15rem .5rem; margin: .6rem 0 .1rem; border-radius: 3px; font-weight: 600; font-size: .8rem; }

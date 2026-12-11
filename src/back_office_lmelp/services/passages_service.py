@@ -25,14 +25,17 @@ automatiques voisins s'arrêtent à ses bornes.
 
 import logging
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from bson import ObjectId
 from rapidfuzz import fuzz
 
+from ..utils.rectification import Nature, Paire, SegmentsRectifies, rectifier
 from ..utils.reperage_passages import (
     LivreDuResume,
+    PassageRepere,
     Segment,
     livres_du_resume,
     reperer_passages,
@@ -84,6 +87,11 @@ def _co_auteurs(auteur_normalise: str) -> set[str]:
     l'autre suffit à reconnaître le livre (Issue #486)."""
     parties = re.split(r",|&|\bet\b|\band\b", auteur_normalise)
     return {p.strip() for p in parties if p.strip()}
+
+
+def _unites_utf16(texte: str) -> int:
+    """Longueur du texte pour JavaScript (un emoji compte pour deux)."""
+    return len(texte.encode("utf-16-le")) // 2
 
 
 def segments_de_whisper(whisper: dict[str, Any]) -> list[dict[str, Any]]:
@@ -188,6 +196,55 @@ def _partager_les_appels(
         tous[index]["fin_ms"] = reference["fin_ms"]
 
 
+Citation = tuple[str, str]  # (livre, critique), voir `PassagesService._citations`
+
+
+@dataclass(frozen=True)
+class PassagesCalcules:
+    """Les Passages que `recalculer()` écrirait pour une émission, calculés
+    sans rien écrire : les citations du résumé et le Passage repéré de chaque
+    citation qui en a un, dans l'ordre du repérage."""
+
+    citations: dict[Citation, LivreDuResume]
+    reperes: list[tuple[Citation, PassageRepere]]
+    noms: dict[str, str]
+
+    @staticmethod
+    def cles_du_repere(
+        citation: Citation, repere: PassageRepere
+    ) -> tuple[Citation, Citation]:
+        """Un Passage repéré se retrouve par sa citation ou par son titre brut."""
+        return citation, (
+            PassagesService._cle(repere.livre.titre, None, {}),
+            citation[1],
+        )
+
+    def cles_du_stocke(self, stocke: dict[str, Any]) -> tuple[Citation, Citation]:
+        """Un Passage stocké se retrouve par sa citation (l'id de son livre)
+        ou par son titre brut."""
+        critique = normalize_for_matching(stocke.get("critique") or "")
+        return (
+            (
+                PassagesService._cle(
+                    stocke["titre"], stocke.get("livre_oid"), self.noms
+                ),
+                critique,
+            ),
+            (PassagesService._cle(stocke["titre"], None, {}), critique),
+        )
+
+    def repere_du_stocke(self, stocke: dict[str, Any]) -> PassageRepere | None:
+        """Le Passage repéré de la citation d'un Passage stocké, s'il y en a un."""
+        par_cle: dict[Citation, PassageRepere] = {}
+        for citation, repere in self.reperes:
+            for cle in self.cles_du_repere(citation, repere):
+                par_cle.setdefault(cle, repere)
+        return next(
+            (par_cle[cle] for cle in self.cles_du_stocke(stocke) if cle in par_cle),
+            None,
+        )
+
+
 class PassagesService:
     def __init__(self) -> None:
         self.mongodb_service = mongodb_service
@@ -244,6 +301,66 @@ class PassagesService:
             {"episode_oid": episode_oid}
         )
         return list(document["segments"]) if document else []
+
+    def paires_de_rectification(self, episode_oid: str) -> list[Paire]:
+        """Les paires des livres validés de l'émission (entrées du cache au
+        statut `mongo`) : l'écriture du résumé (`auteur`, `titre` de l'entrée)
+        → le nom de l'auteur et le Titre du livre en base.
+
+        Une requête sur le cache de l'émission, puis une sur `auteurs` et une
+        sur `livres`. Une entrée sans livre ou sans auteur en base ne donne
+        rien.
+        """
+        entrees = [
+            e
+            for e in self.mongodb_service.get_collection("livresauteurs_cache").find(
+                {
+                    "episode_oid": episode_oid,
+                    "status": "mongo",
+                    "book_id": {"$ne": None},
+                    "author_id": {"$ne": None},
+                },
+                {"auteur": 1, "titre": 1, "book_id": 1, "author_id": 1},
+            )
+            if e.get("book_id") and e.get("author_id")
+        ]
+        if not entrees:
+            return []
+        noms = {
+            a["_id"]: a["nom"]
+            for a in self.mongodb_service.get_collection("auteurs").find(
+                {"_id": {"$in": list({e["author_id"] for e in entrees})}}, {"nom": 1}
+            )
+            if a.get("nom")
+        }
+        titres = {
+            livre["_id"]: livre["titre"]
+            for livre in self.mongodb_service.get_collection("livres").find(
+                {"_id": {"$in": list({e["book_id"] for e in entrees})}}, {"titre": 1}
+            )
+            if livre.get("titre")
+        }
+        return [
+            Paire(Nature.AUTEUR, e["auteur"], noms[e["author_id"]])
+            for e in entrees
+            if e.get("auteur") and e["author_id"] in noms
+        ] + [
+            Paire(Nature.TITRE, e["titre"], titres[e["book_id"]])
+            for e in entrees
+            if e.get("titre") and e["book_id"] in titres
+        ]
+
+    def segments_rectifies(self, episode_oid: str) -> SegmentsRectifies:
+        """Les Segments de l'émission tels que l'affichage et le repérage les
+        lisent : rectifiés d'après ses livres validés, recalculés à chaque
+        lecture (`episode_segments` n'est jamais modifié)."""
+        segments = [
+            Segment(s["debut_ms"], s["fin_ms"], s["texte"])
+            for s in self.segments_de(episode_oid)
+        ]
+        if not segments:
+            return SegmentsRectifies([])
+        return rectifier(segments, self.paires_de_rectification(episode_oid))
 
     def _livres_du_resume(self, episode_oid: str) -> list[LivreDuResume]:
         avis = self.mongodb_service.get_collection("avis_critiques").find_one(
@@ -424,6 +541,26 @@ class PassagesService:
                 f"Repérage des Passages non recalculé ({avis_critique_id}): {exc}"
             )
 
+    def passages_calcules(
+        self, episode_oid: str, segments: list[Segment] | None = None
+    ) -> PassagesCalcules:
+        """Les Passages que `recalculer()` écrirait, sans rien écrire ni tenir
+        compte des Passages protégés. `segments` remplace les Segments
+        rectifiés de l'émission (par exemple ceux de whisper tels quels)."""
+        if segments is None:
+            segments = self.segments_rectifies(episode_oid).segments
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
+        citations = self._citations(episode_oid, noms, lignes)
+        citation_de = {livre: citation for citation, livre in citations.items()}
+        reperes = [
+            (citation_de[repere.livre], repere)
+            for repere in reperer_passages(segments, lignes).passages
+            # ligne du même critique : une seule citation
+            if repere.livre in citation_de
+        ]
+        return PassagesCalcules(citations, reperes, noms)
+
     def recalculer(self, episode_oid: str) -> None:
         """Repère de nouveau les Passages de l'épisode, corrections conservées.
 
@@ -431,28 +568,21 @@ class PassagesService:
         ou supprimé protège sa citation, qu'elle soit retrouvée par l'id du livre
         ou par son titre.
         """
-        segments = self.segments_de(episode_oid)
+        segments = self.segments_rectifies(episode_oid).segments
         if not segments:
             return
-        lignes = self._livres_du_resume(episode_oid)
-        reperage = reperer_passages(
-            [Segment(s["debut_ms"], s["fin_ms"], s["texte"]) for s in segments],
-            lignes,
-        )
-        noms = self._noms_des_livres(episode_oid, lignes)
+        calcul = self.passages_calcules(episode_oid, segments)
         collection = self.mongodb_service.get_collection("passages")
         proteges = [
             p
             for p in collection.find({"episode_oid": episode_oid})
             if p.get("origine") == ORIGINE_CORRIGE or p.get("supprime")
         ]
-        citations = self._citations(episode_oid, noms, lignes)
-        citation_de = {livre: citation for citation, livre in citations.items()}
-        cles_protegees: set[tuple[str, str]] = set()
+        cles_protegees: set[Citation] = set()
         for protege in proteges:
-            cle, critique = self._cle_citation(protege, noms)
-            cles_protegees.add((cle, critique))
-            cles_protegees.add((self._cle(protege["titre"], None, {}), critique))
+            par_livre, par_titre = calcul.cles_du_stocke(protege)
+            cles_protegees |= {par_livre, par_titre}
+            cle = par_livre[0]
             # le livre d'un Passage corrigé avant sa validation lui est donné
             if not protege.get("livre_oid") and not cle.startswith("titre:"):
                 collection.update_one(
@@ -462,17 +592,10 @@ class PassagesService:
 
         maintenant = datetime.now(UTC)
         nouveaux = []
-        for repere in reperage.passages:
-            citation = citation_de.get(repere.livre)
-            if citation is None:  # ligne du même critique : une seule citation
+        for citation, repere in calcul.reperes:
+            if cles_protegees.intersection(calcul.cles_du_repere(citation, repere)):
                 continue
             cle, occurrence = citation
-            if (
-                citation in cles_protegees
-                or (self._cle(repere.livre.titre, None, {}), occurrence)
-                in cles_protegees
-            ):
-                continue
             document = {
                 "episode_oid": episode_oid,
                 "titre": repere.livre.titre,
@@ -751,7 +874,12 @@ class PassagesService:
             for p in stockes
             if p.get("supprime") and not p.get("a_placer")
         }
-        segments = self.segments_de(episode_oid) if avec_segments else []
+        rectifies = (
+            self.segments_rectifies(episode_oid)
+            if avec_segments
+            else SegmentsRectifies([])
+        )
+        segments = rectifies.segments
         a_des_segments = bool(segments) or (
             not avec_segments and self._a_des_segments(episode_oid)
         )
@@ -812,8 +940,8 @@ class PassagesService:
         corrigee = any(
             p.get("origine") == ORIGINE_CORRIGE or p.get("supprime") for p in stockes
         )
-        return {
-            "segments": [[s["debut_ms"], s["fin_ms"], s["texte"]] for s in segments],
+        reponse: dict[str, Any] = {
+            "segments": [[s.debut_ms, s.fin_ms, s.texte] for s in segments],
             "a_des_segments": a_des_segments,
             "valide": episode["valide"],
             "statut": _statut(episode["valide"], corrigee),
@@ -845,6 +973,20 @@ class PassagesService:
                 if citation not in avec_passage
             ],
         }
+        if avec_segments:
+            # mot rectifié : son Segment (index), sa position dans le texte
+            # rectifié en unités UTF-16 (celles des chaînes JavaScript), et
+            # l'écriture de whisper
+            reponse["rectifications"] = [
+                {
+                    "segment": r.segment,
+                    "position": _unites_utf16(segments[r.segment].texte[: r.position]),
+                    "whisper": r.whisper,
+                    "rectifie": r.rectifie,
+                }
+                for r in rectifies.rectifications
+            ]
+        return reponse
 
     def passages_du_livre(self, livre_oid: str) -> dict[str, Any]:
         """Les Passages d'un livre dans ses émissions, par date, les émissions

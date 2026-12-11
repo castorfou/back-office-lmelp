@@ -145,6 +145,30 @@ par épisode, remplacé à chaque nouveau `.json`. Les Segments vides ou réduit
 | `segments[].debut_ms` / `fin_ms` | Int | Position dans l'audio de l'épisode, en ms |
 | `segments[].texte` | String | Texte du Segment |
 
+Ce document garde le texte de whisper et n'est jamais modifié à la lecture. L'affichage et
+le repérage lisent les Segments **rectifiés** (`passages_service.segments_rectifies()`,
+module pur `utils/rectification.py`), recalculés à chaque lecture. Chaque entrée validée du cache
+livres-auteurs de l'émission (`status: "mongo"`) qui a un livre et un auteur en base (`book_id`, `author_id`)
+donne deux paires : son `auteur` (écriture du résumé) face au `nom` de l'auteur en base, et
+son `titre` face au `titre` du livre en base. Chaque paire est alignée mot à mot ; seuls les
+mots **substitués** comptent, jamais un mot ajouté ou retiré (« Terrasse, où notre baiser… »
+→ « Terrasses ou Notre long baiser… » rectifie « Terrasse » et n'ajoute pas « long »). Un mot
+substitué n'est retenu qu'avec 3 lettres au moins (après `normalize_for_matching`) et s'il
+ressemble au bon mot à l'écrit ou à l'oreille (`SEUIL_FAUTE`) : un autre auteur retenu à la
+validation (« Henri Matisse » → « Pierre Courthion ») n'est pas une faute de whisper. Un mot
+d'auteur est remplacé partout dans l'émission où il apparaît comme mot entier (« Godet » →
+« Gaudé ») ; un mot de titre seulement là où un autre mot de 3 lettres au moins du même titre
+est à 2 mots au plus (`VOISINAGE`) : « la terrasse d'un café » reste tel quel, et le titre
+d'un seul mot « Comme » validé en « Cosme » ne rectifie rien. Un mot vide de titre
+(`MOTS_VIDES_DE_TITRE` : article, déterminant, préposition, de part ou d'autre) n'est jamais
+rectifié : « des » validé en « les » reste « des ». Un mot que deux paires
+rectifient différemment n'est pas rectifié.
+`GET /api/episodes/{id}/passages` renvoie les Segments rectifiés et la liste
+`rectifications` : `{segment, position, whisper, rectifie}`, avec `segment` l'index du
+Segment dans `segments` et `position` la place du mot dans le texte rectifié, en unités
+UTF-16 (celles des chaînes JavaScript). Avec `segments=false`, ni Segments ni
+`rectifications`.
+
 ### Collection `passages`
 
 Un document par Passage : la portion de l'audio d'une émission où les critiques parlent
@@ -205,17 +229,47 @@ Chaque émission n'y est lue qu'une fois. Les pages sans contexte d'émission (P
 OnKindle, Mes recommandations, Auteur) s'en servent pour le bouton de lecture. Un dépôt reconnaît le livre par l'un ou l'autre et
 stocke le titre du résumé.
 
-Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la
-validation : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
+Le livre d'un Passage se retrouve à la lecture et au recalcul : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
 titre validé (`livresauteurs_cache`), et sous son titre en base (`livres` liés à
 l'épisode par `episodes`), qui reste quand un nouveau résumé vide le cache. La validation
-réécrit le résumé avec le titre validé : le Passage garde le titre d'origine et son livre
-est retrouvé par ces noms. Un livre a au plus un Passage par émission. Un Passage dont le
+réécrit le résumé avec le titre validé : un Passage corrigé garde le titre d'origine et son
+livre est retrouvé par ces noms. Un livre a au plus un Passage par émission. Un Passage dont le
 livre n'est plus dans le résumé (titre écarté) n'est pas rendu ; il revient, avec sa
 correction, si le titre est rétabli.
 
 Le repérage est recalculé quand les Segments arrivent, quand un nouveau résumé est
-enregistré et quand un titre est écarté ou rétabli.
+enregistré, quand un titre est écarté ou rétabli et quand un livre est validé
+(`POST /api/livres-auteurs/validate-suggestion`). Les deux routes qui enregistrent un
+résumé ou valident un livre le lancent hors de la boucle d'événements
+(`asyncio.to_thread`) ; un échec est journalisé sans faire échouer l'action.
+
+**Mesurer, puis rattraper le stock** : deux scripts se lancent à la main contre une base
+(`--mongo-url`, défaut `$MONGODB_URL` ; `--base`, défaut `masque_et_la_plume` ; `--episode`
+répétable pour viser des émissions).
+
+- `scripts/mesure_reperage_passages.py` calcule, sans écrire, les Passages que
+  `recalculer()` poserait (`passages_service.passages_calcules()`) pour chaque émission qui a des
+  Segments et un résumé, sans puis avec Rectification, et compare chaque Passage repéré à
+  son Passage corrigé à la main (Passages trouvés, livres sans Passage, écarts des bornes,
+  émissions améliorées et dégradées). Il ne lit la base qu'en lecture seule et se relance
+  autant qu'il faut, y compris contre la prod.
+- `scripts/rattrapage_passages.py` recalcule les Passages de chaque émission qui a des
+  Segments, par `passages_service.recalculer()` : les Passages corrigés, figés et supprimés
+  restent intacts, seuls les Passages `auto` sont refaits. Sans `--ecrire`, il liste les
+  émissions visées et n'écrit rien. Avec `--ecrire`, il finit par un compte rendu
+  (émissions traitées, erreurs avec leur `episode_oid`) ; une erreur sur une émission
+  n'arrête pas les suivantes, et le code de sortie vaut 1 s'il y en a eu.
+
+Le rattrapage est un geste manuel, fait une fois, **après lecture des chiffres de la
+mesure** sur la même base : il remplace les Passages `auto` de toutes les émissions, ce que
+seule une mesure jugée bonne justifie. Aucun bouton ne le lance, et la page de correction
+des passages n'écrit jamais en base à l'ouverture.
+
+```bash
+python scripts/mesure_reperage_passages.py --mongo-url mongodb://<hôte>:<port>
+python scripts/rattrapage_passages.py --mongo-url mongodb://<hôte>:<port>           # liste
+python scripts/rattrapage_passages.py --mongo-url mongodb://<hôte>:<port> --ecrire  # écrit
+```
 
 **Corrections à la main** (`CorrectionPassages`, page « Correction des passages ») : deux
 Passages voisins partagent une frontière. Déplacer le début d'un Passage déplace la fin du

@@ -56,11 +56,19 @@ function signalerRefus(raison) {
   if (raison) finBandeau = setTimeout(() => (etat.refus = null), DUREE_BANDEAU_MS);
 }
 
+function parSegment(rectifications) {
+  const par = {};
+  for (const r of rectifications) (par[r.segment] ||= []).push(r);
+  return par;
+}
+
 export function charger(episodeId, data) {
   signalerRefus(null);
   etat.ep = reactive({
     id: episodeId,
     segments: data.segments.map(([debut, fin, texte]) => [enSecondes(debut), enSecondes(fin), texte]),
+    // mots rectifiés, par index de Segment : { position, whisper, rectifie }
+    rectifications: parSegment(data.rectifications || []),
     passages: [],
     supprimes: [],
     livresSansPassage: [],
