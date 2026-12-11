@@ -1031,7 +1031,7 @@ describe('CorrectionPassages', () => {
       // un clic sur la carte du livre lié sélectionne le Passage qu'il partage
       await carte(page, lie).trigger('click');
 
-      expect(marques(page)).toEqual(expect.arrayContaining(['Paradisi', 'Gloria', 'Rouge', 'Truite']));
+      expect(marques(page)).toEqual(expect.arrayContaining(['Paradisi Gloria', 'Rouge Truite']));
       expect(marques(page)).not.toContain('Fondateur');
     });
 
@@ -1073,7 +1073,7 @@ describe('CorrectionPassages', () => {
       const dansA = page.findAll('.seg').filter((s) => s.text().includes('Arnaud'));
       expect(dansA).toHaveLength(1);
       expect(dansA[0].findAll('mark.repere')).toHaveLength(0);
-      expect(marques(page)).toContain('Paradisi'); // dans B lui-même, il reste surligné
+      expect(marques(page)).toContain('Paradisi Gloria'); // dans B lui-même, il reste surligné
     });
   });
 });
