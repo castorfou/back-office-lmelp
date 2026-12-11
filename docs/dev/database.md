@@ -145,6 +145,22 @@ par épisode, remplacé à chaque nouveau `.json`. Les Segments vides ou réduit
 | `segments[].debut_ms` / `fin_ms` | Int | Position dans l'audio de l'épisode, en ms |
 | `segments[].texte` | String | Texte du Segment |
 
+Ce document garde le texte de whisper et n'est jamais modifié à la lecture. L'affichage et
+le repérage lisent les Segments **rectifiés** (`passages_service.segments_rectifies()`,
+module pur `utils/rectification.py`), recalculés à chaque lecture : pour chaque entrée du
+cache livres-auteurs de l'émission qui a un livre et un auteur en base (`book_id`,
+`author_id`), l'`auteur` de l'entrée (écriture du résumé) est aligné mot à mot sur le `nom`
+de l'auteur en base ; chaque mot qui diffère (après `normalize_for_matching`, 3 lettres au
+moins) est remplacé partout dans l'émission où il apparaît comme mot entier (« Godet » →
+« Gaudé »), s'il ressemble au bon mot à l'écrit ou à l'oreille (`SEUIL_FAUTE`) : un autre
+auteur retenu à la validation (« Henri Matisse » → « Pierre Courthion ») n'est pas une faute
+de whisper. Un mot que deux paires rectifient différemment n'est pas rectifié.
+`GET /api/episodes/{id}/passages` renvoie les Segments rectifiés et la liste
+`rectifications` : `{segment, position, whisper, rectifie}`, avec `segment` l'index du
+Segment dans `segments` et `position` la place du mot dans le texte rectifié, en unités
+UTF-16 (celles des chaînes JavaScript). Avec `segments=false`, ni Segments ni
+`rectifications`.
+
 ### Collection `passages`
 
 Un document par Passage : la portion de l'audio d'une émission où les critiques parlent

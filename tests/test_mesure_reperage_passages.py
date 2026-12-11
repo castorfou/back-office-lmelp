@@ -60,6 +60,20 @@ def test_le_reperage_actuel_rate_la_presentation_du_livre_de_laurent_gaude(db):
     ]
 
 
+def test_avec_rectification_le_livre_de_laurent_gaude_quitte_le_sommaire(db):
+    [emission] = mesure.mesurer(db)
+
+    resultat = emission.par_variante["avec Rectification"]
+    terrasse = next(b for b in resultat.bornes if b.titre.startswith("Terrasse"))
+    assert terrasse.repere_debut_ms is not None
+    assert terrasse.repere_fin_ms is not None
+    # le Passage repéré couvre la présentation du livre (14:23)
+    assert terrasse.repere_debut_ms <= terrasse.corrige_debut_ms
+    assert terrasse.corrige_debut_ms < terrasse.repere_fin_ms
+    bilan = mesure.bilan([emission], "avec Rectification", "sans Rectification")
+    assert bilan.ameliorees == [EPISODE]
+
+
 def test_le_script_lance_sur_le_temoin_affiche_ses_chiffres_sans_rien_ecrire(
     db, capsys
 ):
