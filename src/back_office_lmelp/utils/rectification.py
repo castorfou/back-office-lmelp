@@ -98,11 +98,13 @@ MOTS_VIDES_DE_TITRE = MOTS_VIDES | {
 
 @dataclass(frozen=True)
 class _Regle:
-    """Le mot rectifié et, pour un mot de titre, les autres mots (normalisés)
-    de ses titres, dont l'un doit le côtoyer. `None` : rectifié partout."""
+    """Le mot rectifié et sa nature. Un mot d'auteur est rectifié partout ;
+    un mot de titre seulement si l'un des autres mots (normalisés) de ses
+    titres, `titres`, le côtoie."""
 
     bon: str
-    titres: frozenset[str] | None
+    nature: Nature
+    titres: frozenset[str] = frozenset()
 
 
 def _mots(texte: str) -> list[str]:
@@ -152,7 +154,8 @@ def _regles(paires: list[Paire]) -> dict[str, _Regle]:
     rectifient différemment est ambigu : il n'est pas rectifié. Un mot
     d'auteur rectifié partout l'emporte sur le même mot de titre."""
     bons: dict[str, str] = {}
-    titres: dict[str, frozenset[str] | None] = {}
+    natures: dict[str, Nature] = {}
+    titres: dict[str, frozenset[str]] = {}
     ambigus: set[str] = set()
     for paire in paires:
         mots_du_titre = frozenset(
@@ -170,11 +173,16 @@ def _regles(paires: list[Paire]) -> dict[str, _Regle]:
                 ambigus.add(cle)
             bons[cle] = bon
             if paire.nature is Nature.AUTEUR:
-                titres[cle] = None
-            elif (deja := titres.get(cle, frozenset())) is not None:
-                titres[cle] = deja | (mots_du_titre - {cle, _cle(bon)})
+                natures[cle] = Nature.AUTEUR
+            else:
+                natures.setdefault(cle, Nature.TITRE)
+                titres[cle] = titres.get(cle, frozenset()) | (
+                    mots_du_titre - {cle, _cle(bon)}
+                )
     return {
-        cle: _Regle(bon, titres[cle]) for cle, bon in bons.items() if cle not in ambigus
+        cle: _Regle(bon, natures[cle], titres.get(cle, frozenset()))
+        for cle, bon in bons.items()
+        if cle not in ambigus
     }
 
 
@@ -203,7 +211,9 @@ def rectifier(segments: list[Segment], paires: list[Paire]) -> SegmentsRectifies
             regle = regles.get(cles[i])
             if regle is None:
                 continue
-            if regle.titres is not None and not _voisin_du_titre(cles, i, regle.titres):
+            if regle.nature is Nature.TITRE and not _voisin_du_titre(
+                cles, i, regle.titres
+            ):
                 continue
             bon = regle.bon
             avant = segment.texte[fin : mot.start()]
