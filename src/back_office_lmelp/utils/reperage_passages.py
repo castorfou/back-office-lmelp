@@ -9,7 +9,8 @@ Règles, validées à l'écoute (#391) puis revues sur les émissions anciennes
 (#421) :
 
 - un Segment mentionne un livre si son titre (fenêtre glissante, comparaison
-  floue) ou le nom de famille d'un auteur y figure, ponctuation et tirets
+  floue, ou quatre mots du titre à la suite) ou le nom de famille d'un
+  auteur y figure, ponctuation et tirets
   ignorés ; les noms propres sont aussi comparés à la prononciation ;
 - chaque livre est placé par sa grappe de mentions la plus dense ;
 - livres débattus : découpage contigu aux phrases de transition, par
@@ -134,6 +135,8 @@ FINALE_ACCENTUEE = re.compile(r"[éÉ][eE]?[sS]?\b")
 FINALE_EN_E = re.compile(r"(e[tz]|ets|(?<=i)ers?|ai[st]?|aits)$")
 FINALE_E = "E"  # majuscule : aucune lettre de la clé ne la produit
 NOM_COURT = 4  # en dessous, le nom doit être écrit tel quel (« Luz », « Jul »)
+MOTS_A_LA_SUITE = 4  # mots du titre qui se suivent dans le texte
+MOTS_PLEINS_A_LA_SUITE = 2  # dont mots qui ne sont pas des mots vides
 
 
 # Le repérage teste chaque Segment contre chaque livre : ce qui ne dépend que
@@ -226,6 +229,37 @@ def _cite_le_titre(mots: tuple[str, ...], livre: LivreDuResume) -> bool:
     )
 
 
+@lru_cache(maxsize=2_000)
+def _suites_du_titre(titre: str) -> frozenset[tuple[str, ...]]:
+    """Suites de `MOTS_A_LA_SUITE` mots du titre qui ont au moins
+    `MOTS_PLEINS_A_LA_SUITE` mots pleins (« et de la » ne compte pas)."""
+    mots = _mots(titre)
+    suites = (
+        mots[i : i + MOTS_A_LA_SUITE] for i in range(len(mots) - MOTS_A_LA_SUITE + 1)
+    )
+    return frozenset(
+        suite
+        for suite in suites
+        if sum(m not in MOTS_VIDES for m in suite) >= MOTS_PLEINS_A_LA_SUITE
+    )
+
+
+def _cite_des_mots_du_titre_a_la_suite(
+    mots: tuple[str, ...], livre: LivreDuResume
+) -> bool:
+    """Le texte reprend-il plusieurs mots du titre, à la suite ?
+
+    « notre baiser si longtemps retardé » pour « Terrasses ou Notre long
+    baiser si longtemps retardé » : un mot en moins fait échouer la
+    comparaison au titre entier, pas la suite.
+    """
+    suites = _suites_du_titre(livre.titre)
+    return any(
+        mots[i : i + MOTS_A_LA_SUITE] in suites
+        for i in range(len(mots) - MOTS_A_LA_SUITE + 1)
+    )
+
+
 def _cite_un_auteur(mots: tuple[str, ...], livre: LivreDuResume) -> bool:
     # mots seuls et paires accolées après une élision (« L'Espade » → « lespade »)
     candidats = list(mots) + [
@@ -302,6 +336,7 @@ def mentionne(texte: str, livre: LivreDuResume) -> bool:
     mots = _mots(texte)
     return (
         _cite_le_titre(mots, livre)
+        or _cite_des_mots_du_titre_a_la_suite(mots, livre)
         or _cite_un_auteur(mots, livre)
         or _cite_un_nom_propre(texte, livre)
     )

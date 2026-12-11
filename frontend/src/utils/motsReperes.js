@@ -27,31 +27,81 @@ const normaliser = (mot) => removeAccents(mot).toLowerCase();
 
 const estRepere = (mot) => mot.length >= LONGUEUR_MIN && !MOTS_VIDES.has(mot);
 
-/** Les Mots repères (normalisés) de un ou plusieurs livres `{ auteur, titre }`. */
+// Entre deux mots d'une même expression : espaces, apostrophes, tirets, rien d'autre.
+const LIEN = /^[\s'’-]+$/;
+
+/**
+ * Les Mots repères (normalisés) de un ou plusieurs livres `{ auteur, titre }`.
+ *
+ * Le Set porte aussi `expressions` : le nom de l'auteur et le titre de chaque livre, mot à mot
+ * (mots vides et mots courts compris, normalisés), pour surligner d'un seul tenant une
+ * expression retrouvée dans la transcription.
+ */
 export function motsReperes(...livres) {
   const mots = new Set();
+  const expressions = [];
   for (const livre of livres) {
     for (const texte of [livre?.auteur, livre?.titre]) {
+      const expression = [];
       for (const [brut] of String(texte ?? '').matchAll(MOT)) {
         const mot = normaliser(brut);
+        expression.push(mot);
         if (estRepere(mot)) mots.add(mot);
       }
+      if (expression.length > 1) expressions.push(expression);
     }
   }
+  mots.expressions = expressions;
   return mots;
 }
 
 /**
- * Découpe un texte en morceaux `{ texte, repere, whisper }` : les mots entiers qui sont des Mots
- * repères, ou des mots rectifiés, ressortent à part, le reste est gardé tel quel. Les morceaux mis
- * bout à bout redonnent le texte.
+ * La plus longue suite de mots de `mots` (à partir du mot `i`) qui reprend, mot pour mot et
+ * séparés seulement par des espaces ou des apostrophes, une partie d'une expression.
+ * Elle ne compte que si elle contient au moins deux Mots repères : un mot vide ou une initiale
+ * seuls à côté d'un seul Mot repère ne font pas partie de l'expression.
+ */
+function suiteDExpression(mots, i, expressions, texte) {
+  let meilleure = 0;
+  for (const expression of expressions) {
+    for (let debut = 0; debut < expression.length; debut += 1) {
+      if (expression[debut] !== mots[i].norme) continue;
+      let k = 1;
+      while (
+        i + k < mots.length && debut + k < expression.length
+        && expression[debut + k] === mots[i + k].norme
+        && LIEN.test(texte.slice(mots[i + k - 1].fin, mots[i + k].debut))
+      ) k += 1;
+      const reperes = mots.slice(i, i + k).filter((m) => m.repere).length;
+      if (reperes >= 2 && k > meilleure) meilleure = k;
+    }
+  }
+  return meilleure;
+}
+
+/**
+ * Découpe un texte en morceaux `{ texte, repere, whisper }` : les Mots repères et les mots
+ * rectifiés ressortent à part, le reste est gardé tel quel. Les morceaux mis bout à bout redonnent
+ * le texte.
+ *
+ * Une expression de l'auteur ou du titre retrouvée en entier (deux Mots repères au moins) ressort
+ * d'un seul tenant, espaces et apostrophes compris, mots vides compris (« L'oiseau des Français »).
  *
  * `rectifications` : les mots rectifiés du texte, `{ position, whisper }`, position
- * du mot dans le texte ; un mot rectifié porte l'écriture de whisper (`whisper`).
+ * du mot dans le texte ; un mot rectifié porte l'écriture de whisper (`whisper`) et reste un
+ * morceau à part, même au milieu d'une expression.
  */
 export function decouper(texte, mots, rectifications = []) {
   const whisperA = new Map(rectifications.map((r) => [r.position, r.whisper]));
   if (!mots?.size && !whisperA.size) return [{ texte, repere: false }];
+  const expressions = mots?.expressions ?? [];
+  const lesMots = [...texte.matchAll(MOT)].map((m) => {
+    const norme = normaliser(m[0]);
+    return {
+      debut: m.index, fin: m.index + m[0].length, norme,
+      repere: !!mots?.has(norme), whisper: whisperA.get(m.index),
+    };
+  });
   const morceaux = [];
   let debut = 0;
   const pousser = (fin, repere, whisper) => {
@@ -59,15 +109,33 @@ export function decouper(texte, mots, rectifications = []) {
     const morceau = { texte: texte.slice(debut, fin), repere };
     if (whisper) morceau.whisper = whisper;
     morceaux.push(morceau);
+    debut = fin;
   };
-  for (const m of texte.matchAll(MOT)) {
-    const repere = !!mots?.has(normaliser(m[0]));
-    const whisper = whisperA.get(m.index);
-    if (!repere && !whisper) continue;
-    pousser(m.index, false);
-    debut = m.index;
-    pousser(m.index + m[0].length, repere, whisper);
-    debut = m.index + m[0].length;
+  for (let i = 0; i < lesMots.length;) {
+    const taille = expressions.length ? suiteDExpression(lesMots, i, expressions, texte) : 0;
+    if (taille > 1) {
+      // groupes : les mots rectifiés seuls, les autres mots réunis
+      const groupes = [];
+      for (const mot of lesMots.slice(i, i + taille)) {
+        const dernier = groupes[groupes.length - 1];
+        if (!mot.whisper && dernier && !dernier.whisper) dernier.fin = mot.fin;
+        else groupes.push({ debut: mot.debut, fin: mot.fin, whisper: mot.whisper });
+      }
+      pousser(groupes[0].debut, false);
+      groupes.forEach((groupe, g) => {
+        const suivant = groupes[g + 1];
+        // l'espace entre deux groupes va au groupe non rectifié (au précédent si les deux le sont)
+        const fin = !suivant || (groupe.whisper && !suivant.whisper) ? groupe.fin : suivant.debut;
+        pousser(fin, true, groupe.whisper);
+      });
+      i += taille;
+      continue;
+    }
+    const mot = lesMots[i];
+    i += 1;
+    if (!mot.repere && !mot.whisper) continue;
+    pousser(mot.debut, false);
+    pousser(mot.fin, mot.repere, mot.whisper);
   }
   pousser(texte.length, false);
   return morceaux.length ? morceaux : [{ texte, repere: false }];

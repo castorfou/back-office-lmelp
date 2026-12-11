@@ -353,3 +353,34 @@ def test_un_coup_de_coeur_cite_seulement_avant_les_debats_n_a_pas_de_passage():
     # non reconnu ; le débat de Luz garde son Passage
     assert reperage.sans_passage == [coup]
     assert [p.livre for p in reperage.passages] == [luz]
+
+
+# ------------------------------------------------- mots du titre qui se suivent
+GAUDE = LivreDuResume(
+    Section.DEBATTU,
+    "Terrasses ou Notre long baiser si longtemps retardé",
+    "Laurent Gaudé",
+    "Actes Sud",
+)
+
+
+def test_un_titre_cite_avec_un_mot_en_moins_est_reconnu_par_ses_mots_qui_se_suivent():
+    # Émission du 23/06/2024, Segment de 14:27 : « long » manque et « Terrasse »
+    # perd son s ; la comparaison au titre entier donne 84,9 pour un seuil de 85.
+    data = json.loads((FIXTURES / "temoin_2024-06-23.json").read_text())
+    texte = next(t for debut, _, t in data["segments"] if debut == 867800)
+
+    assert "Notre baiser si longtemps retardé" in texte
+    assert mentionne(texte, GAUDE)
+
+
+def test_une_suite_de_mots_vides_du_titre_n_est_pas_une_mention():
+    livre = LivreDuResume(Section.DEBATTU, "Des fleurs et de la neige", "Ana Ruiz")
+
+    assert not mentionne("Il parle de son père et de la guerre.", livre)
+
+
+def test_une_suite_courte_et_banale_du_titre_n_est_pas_une_mention():
+    livre = LivreDuResume(Section.DEBATTU, "Le goût de la mer", "Ana Ruiz")
+
+    assert not mentionne("Elle habite au bord de la mer.", livre)
