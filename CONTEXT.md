@@ -142,6 +142,13 @@ début et de fin dans l'audio ; mis bout à bout, les segments d'un épisode red
 transcription. Le repérage des passages s'appuie sur eux.
 _Avoid_: horodatage, timestamp, séquence
 
+**Rectification**:
+Un mot de la transcription montré et cherché sous l'orthographe du livre validé, là où
+whisper l'avait mal entendu (« Godet » rectifié en « Gaudé ») ; elle ne vaut que pour les
+livres validés de l'émission, ne remplace qu'un mot mal écrit (jamais un mot ajouté ou
+retiré) et laisse intacte la transcription d'origine.
+_Avoid_: correction (réservé aux Passages), substitution, transcription corrigée
+
 **Clé d'écoute**:
 Le secret partagé par le petit cercle des auditeurs, sans lequel l'audio des émissions
 n'est pas écoutable depuis internet ; lmelp la remet sous forme de QR code, et la changer
