@@ -2,8 +2,9 @@
   <!-- Résumé de l'émission et validation de ses Passages (🟢), dans les deux pages -->
   <div class="validation">
     <span class="resume">{{ bilan.total }} Passages · {{ nbSansPassage }} livre(s) sans Passage</span>
-    <button data-test="valider" :class="['btn', 'btn-sm', valide ? 'btn-secondary' : 'btn-primary']"
-      :disabled="!valide && !bilan.validable" :title="titre" @click="basculerValidation">
+    <button data-test="valider" :class="['btn', 'btn-sm', valide ? 'btn-secondary' : 'btn-primary', { rebond }]"
+      :disabled="!valide && !bilan.validable" :title="titre" @click="basculerValidation"
+      @animationend="rebond = false">
       {{ libelle }}</button>
   </div>
 </template>
@@ -13,10 +14,14 @@ import * as s from '../../services/correctionPassages.js';
 
 export default {
   name: 'BoutonValidation',
+  data: () => ({ rebond: false }),
   computed: {
     valide: () => !!s.etat.ep?.valide,
     bilan: () => s.bilanFigeage(),
     nbSansPassage: () => s.etat.ep?.livresSansPassage.length || 0,
+    situation() {
+      return { id: s.etat.ep?.id, validable: this.bilan.validable, valide: this.valide };
+    },
     libelle() {
       if (this.valide) return '🟢 Passages validés (annuler)';
       if (this.bilan.validable) return '✅ Valider les Passages';
@@ -34,6 +39,14 @@ export default {
       return raisons.length ? raisons.join(' — ') : 'Valider les Passages de l\'émission';
     },
   },
+  watch: {
+    // le bouton rebondit quand l'émission ouverte devient validable, pas quand on en ouvre
+    // une déjà prête ni quand on annule sa validation
+    situation(apres, avant) {
+      if (apres.id !== avant.id || !apres.validable) this.rebond = false;
+      else if (!avant.validable && !avant.valide && !apres.valide) this.rebond = true;
+    },
+  },
   methods: { basculerValidation: s.basculerValidation },
 };
 </script>
@@ -45,4 +58,16 @@ export default {
 .btn-secondary:hover:not(:disabled) { background: #545b62; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn-sm { padding: .3rem .6rem; font-size: .8rem; font-weight: 500; }
+
+/* joué même avec « réduire les animations » : bref, une seule fois, et c'est le signal attendu */
+.rebond { animation: rebond 1.1s ease; }
+@keyframes rebond {
+  0% { transform: scale(1); }
+  15% { transform: scale(1.35); }
+  30% { transform: scale(.92); }
+  45% { transform: scale(1.2); }
+  60% { transform: scale(.97); }
+  75% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
 </style>
