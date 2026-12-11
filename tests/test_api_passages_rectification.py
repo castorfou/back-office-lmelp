@@ -121,6 +121,7 @@ def test_seuls_les_mots_qui_different_de_l_auteur_en_base_sont_rectifies(
         ("Godet", "Gaudé"),
         ("Hazard", "Azar"),
         ("Nafizi", "Nafisi"),
+        ("Terrasse", "Terrasses"),
     }
     # le sommaire garde « Gaudet », que le résumé n'a jamais écrit
     _, sommaire = segment_a(data, 25_000)
@@ -173,3 +174,43 @@ def test_sans_segments_la_reponse_ne_change_pas(client, episode):
 
     assert data["segments"] == []
     assert "rectifications" not in data
+
+
+# heure du Segment de 14:27 : « … « Terrasse » ou « Notre baiser si longtemps
+# retardé ». », titre en base « Terrasses ou Notre long baiser… » (Issue #501)
+SEGMENT_14_27_MS = 867_800
+
+
+def test_l_api_montre_terrasses_a_14_27_sans_ajouter_long(client, episode):
+    data = client.get(f"/api/episodes/{episode}/passages").json()
+
+    index, texte = segment_a(data, SEGMENT_14_27_MS)
+    # « long », absent de l'audio, n'est jamais ajouté
+    assert texte == (
+        "et qui publie en ce printemps « Terrasses » ou "
+        "« Notre baiser si longtemps retardé »."
+    )
+    assert next(r for r in data["rectifications"] if r["segment"] == index) == {
+        "segment": index,
+        "position": texte.index("Terrasses"),
+        "whisper": "Terrasse",
+        "rectifie": "Terrasses",
+    }
+
+
+def test_un_mot_de_titre_isole_n_est_pas_rectifie(client, episode):
+    """Comme « ours » pour « Peau d'ours » validé en « Peau d'ourse » : un mot
+    de titre n'est rectifié que voisin d'un autre mot du même titre."""
+    data = client.get(f"/api/episodes/{episode}/passages").json()
+
+    # « terrasse » sans autre mot de « Terrasses ou Notre long baiser… »
+    _, cafe = segment_a(data, 2_407_780)
+    assert cafe == "C'est la question que je me pose à la terrasse d'un café."
+    # le titre « Comme », validé en « Cosme », n'a pas d'autre mot : les
+    # dizaines de « comme » de l'émission restent tels quels
+    _, repas = segment_a(data, 109_780)
+    assert "c'est comme un repas" in repas
+    assert "Cosme" not in {r["rectifie"] for r in data["rectifications"]}
+    # alors que « Terrasse, où notre baiser… » est bien rectifié
+    _, annonce = segment_a(data, 1_374_980)
+    assert annonce.startswith("Terrasses, où notre baiser")
