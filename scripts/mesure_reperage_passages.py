@@ -14,8 +14,10 @@ que contre la prod.
 
 Variantes : chaque `Variante` prépare les Segments d'une émission avant le
 repérage. La première de la liste sert de référence ; pour les suivantes, le
-script compte les émissions améliorées et dégradées. Une variante « avec
-Rectification » s'ajoute à `VARIANTES` en donnant sa fonction de préparation.
+script compte les émissions améliorées et dégradées. « sans Rectification »
+garde la transcription de whisper ; « avec Rectification » lit les Segments
+rectifiés d'après les livres validés de l'émission. Une nouvelle piste
+s'ajoute à `VARIANTES` en donnant sa fonction de préparation.
 
 Usage :
     python scripts/mesure_reperage_passages.py                    # MONGODB_URL
@@ -44,6 +46,7 @@ from back_office_lmelp.services.passages_service import (  # noqa: E402
     ORIGINE_CORRIGE,
     PassagesService,
 )
+from back_office_lmelp.utils.rectification import rectifier  # noqa: E402
 from back_office_lmelp.utils.reperage_passages import (  # noqa: E402
     Segment,
     reperer_passages,
@@ -102,8 +105,16 @@ def _segments_tels_quels(
     return segments
 
 
+def _segments_rectifies(
+    service: PassagesService, episode_oid: str, segments: list[Segment]
+) -> list[Segment]:
+    """Les Segments rectifiés d'après les livres validés de l'émission."""
+    return rectifier(segments, service.paires_de_rectification(episode_oid)).segments
+
+
 SANS_RECTIFICATION = Variante("sans Rectification", _segments_tels_quels)
-VARIANTES: list[Variante] = [SANS_RECTIFICATION]
+AVEC_RECTIFICATION = Variante("avec Rectification", _segments_rectifies)
+VARIANTES: list[Variante] = [SANS_RECTIFICATION, AVEC_RECTIFICATION]
 
 
 # ------------------------------------------------------------------ mesures

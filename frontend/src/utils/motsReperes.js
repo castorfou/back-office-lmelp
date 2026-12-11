@@ -42,21 +42,31 @@ export function motsReperes(...livres) {
 }
 
 /**
- * Découpe un texte en morceaux `{ texte, repere }` : les mots entiers qui sont des Mots repères
- * ressortent à part, le reste est gardé tel quel. Les morceaux mis bout à bout redonnent le texte.
+ * Découpe un texte en morceaux `{ texte, repere, whisper }` : les mots entiers qui sont des Mots
+ * repères, ou des mots rectifiés, ressortent à part, le reste est gardé tel quel. Les morceaux mis
+ * bout à bout redonnent le texte.
+ *
+ * `rectifications` : les mots rectifiés du texte (Issue #500), `{ position, whisper }`, position
+ * du mot dans le texte ; un mot rectifié porte l'écriture de whisper (`whisper`).
  */
-export function decouper(texte, mots) {
-  if (!mots?.size) return [{ texte, repere: false }];
+export function decouper(texte, mots, rectifications = []) {
+  const whisperA = new Map(rectifications.map((r) => [r.position, r.whisper]));
+  if (!mots?.size && !whisperA.size) return [{ texte, repere: false }];
   const morceaux = [];
   let debut = 0;
-  const pousser = (fin, repere) => {
-    if (fin > debut) morceaux.push({ texte: texte.slice(debut, fin), repere });
+  const pousser = (fin, repere, whisper) => {
+    if (fin <= debut) return;
+    const morceau = { texte: texte.slice(debut, fin), repere };
+    if (whisper) morceau.whisper = whisper;
+    morceaux.push(morceau);
   };
   for (const m of texte.matchAll(MOT)) {
-    if (!mots.has(normaliser(m[0]))) continue;
+    const repere = !!mots?.has(normaliser(m[0]));
+    const whisper = whisperA.get(m.index);
+    if (!repere && !whisper) continue;
     pousser(m.index, false);
     debut = m.index;
-    pousser(m.index + m[0].length, true);
+    pousser(m.index + m[0].length, repere, whisper);
     debut = m.index + m[0].length;
   }
   pousser(texte.length, false);
