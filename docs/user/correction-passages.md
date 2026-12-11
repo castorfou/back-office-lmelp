@@ -161,6 +161,9 @@ livre.
 
 ## Valider
 
+Le bouton de validation s'active quand tous les Passages sont figés sur un livre traité. À
+cet instant il rebondit : il ne reste plus qu'à valider.
+
 **✅ Valider les Passages** marque l'émission comme vérifiée (🟢). Un second clic retire la
 validation. Toute correction ultérieure la retire aussi (🔵). Le même bouton figure dans la
 section « Écouter l'émission » de la page Livres et Auteurs.
