@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rattrapage des Passages des émissions déjà repérées (Issue #502).
+"""Rattrapage des Passages des émissions déjà repérées.
 
 Recalcule les Passages de chaque émission qui a des Segments, pour que les
 émissions repérées avant la Rectification en profitent. Chaque émission passe

@@ -302,7 +302,7 @@ export default {
     morceaux(texte, i) {
       return decouper(texte, this.dansFige(i) ? null : this.motsSelection, s.etat.ep.rectifications?.[i]);
     },
-    // mot rectifié (Issue #500) : l'écriture de whisper au survol
+    // mot rectifié : l'écriture de whisper au survol
     infobulle(m) { return m.whisper ? `whisper : ${m.whisper}` : null; },
     dansFige(i) {
       return this.liste.some((p) => p.fige && this.idx[p.id] && this.idx[p.id].d <= i && i <= this.idx[p.id].f);
@@ -526,7 +526,7 @@ aside { flex: none; overflow-y: auto; padding: 3px; box-sizing: border-box; } /*
 .seg:hover { background: #f5f5f5; } .seg.cible:hover { background: #fff59d; }
 .seg.dans-choisi { background: #f1f6fd; } .seg.courant { background: #ffebee; } .seg.transition { font-weight: 600; }
 .seg mark.repere { background: color-mix(in srgb, var(--c) 35%, transparent); color: inherit; border-radius: 2px; }
-/* mot rectifié : écrit comme le livre validé, whisper l'avait mal entendu (Issue #500) */
+/* mot rectifié : écrit comme le livre validé, whisper l'avait mal entendu */
 .seg .rectifie { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .seg .h { color: #999; font-family: monospace; font-size: .72rem; margin-right: .3rem; }
 .seg .h:hover { color: #d32f2f; }

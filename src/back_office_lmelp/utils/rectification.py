@@ -1,4 +1,4 @@
-"""Rectification des Segments d'une émission (Issue #495).
+"""Rectification des Segments d'une émission.
 
 Une Rectification montre et fait chercher un mot de la transcription sous
 l'orthographe du livre validé, là où whisper l'avait mal entendu (« Godet »

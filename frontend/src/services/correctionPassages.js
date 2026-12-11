@@ -67,7 +67,7 @@ export function charger(episodeId, data) {
   etat.ep = reactive({
     id: episodeId,
     segments: data.segments.map(([debut, fin, texte]) => [enSecondes(debut), enSecondes(fin), texte]),
-    // mots rectifiés, par index de Segment : { position, whisper, rectifie } (Issue #500)
+    // mots rectifiés, par index de Segment : { position, whisper, rectifie }
     rectifications: parSegment(data.rectifications || []),
     passages: [],
     supprimes: [],

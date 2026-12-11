@@ -46,7 +46,7 @@ export function motsReperes(...livres) {
  * repères, ou des mots rectifiés, ressortent à part, le reste est gardé tel quel. Les morceaux mis
  * bout à bout redonnent le texte.
  *
- * `rectifications` : les mots rectifiés du texte (Issue #500), `{ position, whisper }`, position
+ * `rectifications` : les mots rectifiés du texte, `{ position, whisper }`, position
  * du mot dans le texte ; un mot rectifié porte l'écriture de whisper (`whisper`).
  */
 export function decouper(texte, mots, rectifications = []) {

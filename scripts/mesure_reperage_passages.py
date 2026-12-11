@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Mesure du repérage des Passages contre les Passages corrigés à la main
-(Issue #498).
+"""Mesure du repérage des Passages contre les Passages corrigés à la main.
 
 Pour chaque émission qui a des Segments et un résumé, le script calcule les
 Passages qu'écrirait le recalcul (`PassagesService.passages_calcules()`) et
