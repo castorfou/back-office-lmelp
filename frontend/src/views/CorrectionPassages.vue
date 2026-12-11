@@ -44,6 +44,7 @@
             </div>
             <BoutonValidation />
           </div>
+          <BandeauRefus />
           <audio ref="audio" :src="audioUrl" preload="metadata"></audio>
 
           <TranscriptionPassages ref="tp" />
@@ -63,6 +64,7 @@ import Navigation from '../components/Navigation.vue';
 import EpisodeDropdown from '../components/EpisodeDropdown.vue';
 import TranscriptionPassages from '../components/correction-passages/TranscriptionPassages.vue';
 import BoutonValidation from '../components/correction-passages/BoutonValidation.vue';
+import BandeauRefus from '../components/correction-passages/BandeauRefus.vue';
 import { emissionsService, passagesService } from '../services/api';
 import * as s from '../services/correctionPassages.js';
 import { arreter as arreterLecteurGlobal } from '../services/lecteurPassages.js';
@@ -71,7 +73,7 @@ const PASTILLE = { valide: 'passages_valides', en_cours: 'passages_en_cours', a_
 
 export default {
   name: 'CorrectionPassages',
-  components: { Navigation, EpisodeDropdown, TranscriptionPassages, BoutonValidation },
+  components: { Navigation, EpisodeDropdown, TranscriptionPassages, BoutonValidation, BandeauRefus },
   data: () => ({ emissions: [], emissionId: null, chargement: true, erreur: null, erreurEmission: null }),
   computed: {
     etat: () => s.etat,

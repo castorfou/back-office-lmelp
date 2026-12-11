@@ -5,7 +5,8 @@
  * Le serveur fait foi : chaque correction part à l'API, qui applique les règles
  * (frontière partagée, bornes à l'heure d'un Segment, dépôt dans un trou) et
  * renvoie l'état de l'émission, que la page affiche tel quel. Une correction
- * refusée laisse l'état inchangé et sa raison va au journal.
+ * refusée laisse l'état inchangé ; sa raison va au journal et s'affiche quelques
+ * secondes dans un bandeau.
  *
  * Les heures sont en secondes dans la page (comme dans le prototype) et en
  * millisecondes à l'API ; une borne garde l'heure exacte de son Segment.
@@ -19,10 +20,12 @@ export const etat = reactive({
   choisi: null, // id du Passage mis en avant
   glisse: null, // livre « À placer » en cours de glisser
   retour: null, // livre placé à la main glissé vers « À placer »
+  refus: null, // raison de la dernière correction refusée, affichée dans le bandeau
 });
 
 export const PASSAGE_COURT_S = 30;
 export const TROU_LONG_S = 120;
+export const DUREE_BANDEAU_MS = 8000;
 
 const enSecondes = (ms) => ms / 1000;
 const enMs = (s) => Math.round(s * 1000);
@@ -44,7 +47,17 @@ function appliquer(data) {
   }
 }
 
+let finBandeau = null;
+
+/** Affiche (ou efface, avec `null`) le bandeau ; un nouveau refus relance sa durée. */
+function signalerRefus(raison) {
+  clearTimeout(finBandeau);
+  etat.refus = raison;
+  if (raison) finBandeau = setTimeout(() => (etat.refus = null), DUREE_BANDEAU_MS);
+}
+
 export function charger(episodeId, data) {
+  signalerRefus(null);
   etat.ep = reactive({
     id: episodeId,
     segments: data.segments.map(([debut, fin, texte]) => [enSecondes(debut), enSecondes(fin), texte]),
@@ -65,6 +78,7 @@ export function actualiser(episodeId, data) {
 }
 
 export function fermer() {
+  signalerRefus(null);
   etat.ep = null;
   etat.choisi = null;
   etat.glisse = null;
@@ -184,6 +198,7 @@ async function corriger(action, description, corrigeId = null) {
     const data = await action();
     if (etat.ep !== ep) return null; // une autre émission a été ouverte entre-temps
     appliquer(data);
+    signalerRefus(null);
     if (description) log(description);
     journaliser(avant, corrigeId);
     if (etaitValide && !ep.valide && description !== VALIDATION_RETIREE) {
@@ -191,7 +206,10 @@ async function corriger(action, description, corrigeId = null) {
     }
     return data;
   } catch (e) {
-    if (etat.ep === ep) log(`refusé : ${e.message}`);
+    if (etat.ep === ep) {
+      log(`refusé : ${e.message}`);
+      signalerRefus(e.message);
+    }
     return null;
   }
 }

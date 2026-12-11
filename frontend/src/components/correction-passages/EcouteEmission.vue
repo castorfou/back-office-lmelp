@@ -12,6 +12,7 @@
       <span v-if="enCours" class="ee-encours">🎧 {{ enCours.titre }}</span>
       <BoutonValidation v-if="pret" class="ee-validation" />
     </div>
+    <BandeauRefus />
     <audio ref="audio" :src="audioUrl" preload="metadata"></audio>
     <TranscriptionPassages v-if="pret" ref="tp" />
   </div>
@@ -20,12 +21,13 @@
 <script>
 import TranscriptionPassages from './TranscriptionPassages.vue';
 import BoutonValidation from './BoutonValidation.vue';
+import BandeauRefus from './BandeauRefus.vue';
 import * as cp from '../../services/correctionPassages.js';
 import { ecoute, passageDe } from '../../services/ecouteEmission.js';
 
 export default {
   name: 'EcouteEmission',
-  components: { TranscriptionPassages, BoutonValidation },
+  components: { TranscriptionPassages, BoutonValidation, BandeauRefus },
   computed: {
     lecteur: () => cp.lecteur,
     audioUrl() { return `/api/episodes/${ecoute.episodeId}/audio`; },

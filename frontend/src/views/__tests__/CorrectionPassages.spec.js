@@ -50,6 +50,7 @@ const segment = (page, texte) => page.findAll('.seg').find((s) => s.text().inclu
 
 describe('CorrectionPassages', () => {
   afterEach(() => {
+    vi.useRealTimers();
     while (montees.length) montees.pop().unmount();
   });
 
@@ -177,6 +178,39 @@ describe('CorrectionPassages', () => {
 
     expect(page.find('.journal').text()).toContain('refusé : Le début passerait avant');
     expect(carte(page, PASSAGE_B).find('.badge').text()).toBe('repéré auto');
+  });
+
+  it('affiche la raison d\'une correction refusée dans un bandeau, quelques secondes', async () => {
+    passagesService.deplacerFin.mockRejectedValue(new Error('« Oeuvre érotique » est figé : la borne ne peut pas le chevaucher'));
+    const page = await monter();
+    expect(page.find('[role="alert"]').exists()).toBe(false);
+    vi.useFakeTimers();
+
+    await carte(page, PASSAGE_B).find('[title^="Placer la fin"]').trigger('click');
+    await segment(page, 'Le courrier').trigger('click');
+    await flushPromises();
+
+    expect(page.find('[role="alert"]').text()).toContain('« Oeuvre érotique » est figé : la borne ne peut pas le chevaucher');
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(page.find('[role="alert"]').exists()).toBe(false);
+  });
+
+  it('retire le bandeau dès qu\'une correction réussit', async () => {
+    passagesService.deplacerFin
+      .mockRejectedValueOnce(new Error('La borne ne peut pas chevaucher un Passage figé'))
+      .mockResolvedValueOnce(sansSegments(etatEmission()));
+    const page = await monter();
+    const poserFin = async () => {
+      await carte(page, PASSAGE_B).find('[title^="Placer la fin"]').trigger('click');
+      await segment(page, 'Le courrier').trigger('click');
+      await flushPromises();
+    };
+
+    await poserFin();
+    expect(page.find('[role="alert"]').exists()).toBe(true);
+    await poserFin();
+
+    expect(page.find('[role="alert"]').exists()).toBe(false);
   });
 
   it("valide les Passages de l'émission et passe sa pastille en 🟢", async () => {
