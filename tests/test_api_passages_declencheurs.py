@@ -1,9 +1,8 @@
 """Ce qui relance le repérage des Passages d'un épisode (Issue #427, tranche 2b).
 
-Le repérage est recalculé quand le résumé est enregistré ou qu'un titre est
-écarté ou rétabli. La validation d'un livre ne déclenche rien : le livre d'un
-Passage se retrouve à la lecture, par les noms connus du livre (cache
-livres-auteurs) et les livres de l'épisode en base.
+Le repérage est recalculé quand le résumé est enregistré, qu'un titre est
+écarté ou rétabli, ou qu'un livre est validé (Issue #499). Les Passages
+corrigés, figés ou supprimés ne sont jamais refaits par un recalcul.
 
 Les routes tournent sur une base mongomock branchée sur le vrai
 `mongodb_service` (vrais filtres, vrais types), avec le témoin du 15/11/2026.
@@ -50,6 +49,9 @@ def db() -> Iterator[Any]:
         "avis_critiques_collection": base.avis_critiques,
         "emissions_collection": base.emissions,
         "livresauteurs_cache_collection": base.livresauteurs_cache,
+        "auteurs_collection": base.auteurs,
+        "livres_collection": base.livres,
+        "editeurs_collection": base.editeurs,
     }
     with patch.multiple(mongodb_service, **collections):
         yield base
@@ -164,40 +166,102 @@ def valider(
     )
 
 
-def test_un_livre_valide_est_retrouve_a_la_lecture_sans_declencheur(
-    client, db, episode
-):
-    valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
+def valider_par_la_route(
+    client: TestClient, db: Any, episode: str, titre: str, auteur: str
+) -> dict[str, Any]:
+    """Valide un livre du résumé comme la page Livres et Auteurs."""
+    avis = db.avis_critiques.find_one({"episode_oid": episode})
+    response = client.post(
+        "/api/livres-auteurs/validate-suggestion",
+        json={
+            "episode_oid": episode,
+            "avis_critique_id": str(avis["_id"]),
+            "auteur": auteur,
+            "titre": titre,
+            "user_validated_author": auteur,
+            "user_validated_title": titre,
+        },
+    )
+    assert response.status_code == 200, response.text
+    return dict(response.json())
 
-    data = passages_et_sans_passage(client, episode)
 
-    vivre_apres = [p for p in data["passages"] if p["livre_id"] == LIVRE_VIVRE_APRES]
-    assert len(vivre_apres) == 1
-    assert vivre_apres[0]["auteur"] == "Jérôme Garcin"
-    assert data["sans_passage"] == []
+def passage_de(db: Any, episode: str, titre: str) -> dict[str, Any]:
+    return dict(db.passages.find_one({"episode_oid": episode, "titre": titre}))
 
 
-def test_un_passage_corrige_puis_valide_n_est_pas_double_par_un_recalcul(
-    client, db, episode
-):
-    from back_office_lmelp.services.passages_service import passages_service
+def test_valider_un_livre_relance_le_reperage(client, db, episode):
+    """Le Passage repéré est refait : il porte en base le livre validé, ce que
+    lit l'export de lmelp-mobile."""
+    assert livre_oid_en_base(db, episode, "Vivre après") is None
 
+    resultat = valider_par_la_route(client, db, episode, "Vivre après", "Jérôme Garcin")
+
+    assert livre_oid_en_base(db, episode, "Vivre après") == resultat["book_id"]
+    assert passage_de(db, episode, "Vivre après")["origine"] == "auto"
+
+
+def test_valider_un_livre_ne_deplace_pas_un_passage_corrige(client, db, episode):
     db.passages.update_one(
         {"episode_oid": episode, "titre": "Vivre après"},
         {"$set": {"debut_ms": 2_500_000, "origine": "corrige"}},
     )
-    valider(db, episode, "Vivre après", "Vivre après (récit)", LIVRE_VIVRE_APRES)
 
-    passages_service.recalculer(episode)
+    resultat = valider_par_la_route(client, db, episode, "Vivre après", "Jérôme Garcin")
 
     vivre_apres = [
         p
         for p in passages_et_sans_passage(client, episode)["passages"]
-        if p["livre_id"] == LIVRE_VIVRE_APRES
+        if p["livre_id"] == resultat["book_id"]
     ]
     assert len(vivre_apres) == 1
     assert vivre_apres[0]["debut_ms"] == 2_500_000
     assert vivre_apres[0]["origine"] == "corrige"
+
+
+def test_valider_un_livre_ne_refait_pas_un_passage_fige(client, db, episode):
+    valider_par_la_route(client, db, episode, "Vivre après", "Jérôme Garcin")
+    fige = passage_de(db, episode, "Vivre après")
+    assert client.post(f"/api/passages/{fige['_id']}/figer").status_code == 200
+
+    valider_par_la_route(client, db, episode, "Rouge Truite", "Pierric Bailly")
+
+    apres = passage_de(db, episode, "Vivre après")
+    assert db.passages.count_documents({"episode_oid": episode, "fige": True}) == 1
+    assert titres_des_passages(client, episode).count("Vivre après") == 1
+    assert apres["_id"] == fige["_id"]
+    assert apres["fige"] is True
+    assert (apres["debut_ms"], apres["fin_ms"]) == (fige["debut_ms"], fige["fin_ms"])
+
+
+def test_valider_un_livre_ne_recree_pas_un_passage_supprime(client, db, episode):
+    passage = passage_de(db, episode, "Vivre après")
+    assert client.post(f"/api/passages/{passage['_id']}/supprimer").status_code == 200
+
+    valider_par_la_route(client, db, episode, "Vivre après", "Jérôme Garcin")
+
+    assert "Vivre après" not in titres_des_passages(client, episode)
+    assert (
+        db.passages.count_documents({"episode_oid": episode, "titre": "Vivre après"})
+        == 1
+    )
+
+
+def test_un_echec_du_reperage_ne_fait_pas_echouer_la_validation(
+    client, db, episode, caplog
+):
+    from back_office_lmelp.services.passages_service import passages_service
+
+    with patch.object(
+        passages_service, "recalculer", side_effect=RuntimeError("segments illisibles")
+    ):
+        resultat = valider_par_la_route(
+            client, db, episode, "Vivre après", "Jérôme Garcin"
+        )
+
+    assert resultat["success"] is True
+    assert f"Passages non recalculés pour {episode}" in caplog.text
+    assert "segments illisibles" in caplog.text
 
 
 def test_un_nouveau_resume_garde_le_lien_des_livres_deja_en_base(client, db, episode):

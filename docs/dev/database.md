@@ -205,17 +205,19 @@ Chaque émission n'y est lue qu'une fois. Les pages sans contexte d'émission (P
 OnKindle, Mes recommandations, Auteur) s'en servent pour le bouton de lecture. Un dépôt reconnaît le livre par l'un ou l'autre et
 stocke le titre du résumé.
 
-Le livre d'un Passage se retrouve à la lecture et au recalcul, sans déclencheur à la
-validation : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
+Le livre d'un Passage se retrouve à la lecture et au recalcul : un livre est connu sous le titre extrait du résumé, le titre suggéré et le
 titre validé (`livresauteurs_cache`), et sous son titre en base (`livres` liés à
 l'épisode par `episodes`), qui reste quand un nouveau résumé vide le cache. La validation
-réécrit le résumé avec le titre validé : le Passage garde le titre d'origine et son livre
-est retrouvé par ces noms. Un livre a au plus un Passage par émission. Un Passage dont le
+réécrit le résumé avec le titre validé : un Passage corrigé garde le titre d'origine et son
+livre est retrouvé par ces noms. Un livre a au plus un Passage par émission. Un Passage dont le
 livre n'est plus dans le résumé (titre écarté) n'est pas rendu ; il revient, avec sa
 correction, si le titre est rétabli.
 
 Le repérage est recalculé quand les Segments arrivent, quand un nouveau résumé est
-enregistré et quand un titre est écarté ou rétabli.
+enregistré, quand un titre est écarté ou rétabli et quand un livre est validé
+(`POST /api/livres-auteurs/validate-suggestion`). Les deux routes qui enregistrent un
+résumé ou valident un livre le lancent hors de la boucle d'événements
+(`asyncio.to_thread`) ; un échec est journalisé sans faire échouer l'action.
 
 **Corrections à la main** (`CorrectionPassages`, page « Correction des passages ») : deux
 Passages voisins partagent une frontière. Déplacer le début d'un Passage déplace la fin du

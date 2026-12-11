@@ -3126,6 +3126,12 @@ async def validate_suggestion(request: ValidateSuggestionRequest) -> dict[str, A
                 request.babelio_url,
                 expected_title=request.user_validated_title,
             )
+        # livre validé, résumé corrigé : les Passages de l'émission sont
+        # repérés de nouveau, hors de la boucle d'événements
+        try:
+            await asyncio.to_thread(passages_service.recalculer, request.episode_oid)
+        except Exception as e:
+            logger.error(f"Passages non recalculés pour {request.episode_oid}: {e}")
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
