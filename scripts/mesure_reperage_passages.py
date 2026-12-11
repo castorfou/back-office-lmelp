@@ -2,9 +2,10 @@
 """Mesure du repérage des Passages contre les Passages corrigés à la main
 (Issue #498).
 
-Pour chaque émission qui a des Segments et un résumé, le script rejoue le
-repérage (`reperer_passages`) et compare chaque Passage repéré au Passage
-corrigé à la main (`origine: "corrige"`) de la même citation. Il affiche, par
+Pour chaque émission qui a des Segments et un résumé, le script calcule les
+Passages qu'écrirait le recalcul (`PassagesService.passages_calcules()`) et
+compare chaque Passage repéré au Passage corrigé à la main
+(`origine: "corrige"`) de la même citation. Il affiche, par
 émission et au total : Passages trouvés, livres sans Passage, écart des bornes
 repérées aux bornes corrigées.
 
@@ -46,11 +47,7 @@ from back_office_lmelp.services.passages_service import (  # noqa: E402
     ORIGINE_CORRIGE,
     PassagesService,
 )
-from back_office_lmelp.utils.rectification import rectifier  # noqa: E402
-from back_office_lmelp.utils.reperage_passages import (  # noqa: E402
-    Segment,
-    reperer_passages,
-)
+from back_office_lmelp.utils.reperage_passages import Segment  # noqa: E402
 
 
 BASE_PAR_DEFAUT = "masque_et_la_plume"
@@ -109,7 +106,7 @@ def _segments_rectifies(
     service: PassagesService, episode_oid: str, segments: list[Segment]
 ) -> list[Segment]:
     """Les Segments rectifiés d'après les livres validés de l'émission."""
-    return rectifier(segments, service.paires_de_rectification(episode_oid)).segments
+    return service.segments_rectifies(episode_oid).segments
 
 
 SANS_RECTIFICATION = Variante("sans Rectification", _segments_tels_quels)
@@ -195,10 +192,6 @@ def mesurer_emission(
         Segment(s["debut_ms"], s["fin_ms"], s["texte"])
         for s in service.segments_de(episode_oid)
     ]
-    lignes = service._livres_du_resume(episode_oid)
-    noms = service._noms_des_livres(episode_oid, lignes)
-    citations = service._citations(episode_oid, noms, lignes)
-    citation_de = {livre: citation for citation, livre in citations.items()}
     corriges = [
         p
         for p in service.mongodb_service.get_collection("passages").find(
@@ -209,31 +202,18 @@ def mesurer_emission(
 
     resultats: dict[str, MesureVariante] = {}
     for variante in variantes:
-        reperage = reperer_passages(
-            variante.preparer(service, episode_oid, list(segments)), lignes
+        calcul = service.passages_calcules(
+            episode_oid, variante.preparer(service, episode_oid, list(segments))
         )
-        # comme recalculer() : une citation est retrouvée par l'id de son
-        # livre ou par son titre brut
-        reperes: dict[tuple[str, str], Any] = {}
-        for repere in reperage.passages:
-            citation = citation_de.get(repere.livre)
-            if citation is None:  # ligne du même critique : une seule citation
-                continue
-            reperes.setdefault(citation, repere)
-            reperes.setdefault(
-                (service._cle(repere.livre.titre, None, {}), citation[1]), repere
-            )
-        resultat = MesureVariante(livres=len(citations))
-        for citation, livre in citations.items():
-            if citation in reperes:
+        avec_passage = {citation for citation, _ in calcul.reperes}
+        resultat = MesureVariante(livres=len(calcul.citations))
+        for citation, livre in calcul.citations.items():
+            if citation in avec_passage:
                 resultat.trouves += 1
             else:
                 resultat.sans_passage.append(livre.titre)
         for corrige in sorted(corriges, key=lambda p: p["debut_ms"]):
-            cle, critique = service._cle_citation(corrige, noms)
-            repere = reperes.get((cle, critique)) or reperes.get(
-                (service._cle(corrige["titre"], None, {}), critique)
-            )
+            repere = calcul.repere_du_stocke(corrige)
             resultat.bornes.append(
                 BorneComparee(
                     titre=corrige["titre"],

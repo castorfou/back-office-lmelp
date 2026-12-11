@@ -247,7 +247,8 @@ résumé ou valident un livre le lancent hors de la boucle d'événements
 (`--mongo-url`, défaut `$MONGODB_URL` ; `--base`, défaut `masque_et_la_plume` ; `--episode`
 répétable pour viser des émissions).
 
-- `scripts/mesure_reperage_passages.py` rejoue le repérage de chaque émission qui a des
+- `scripts/mesure_reperage_passages.py` calcule, sans écrire, les Passages que
+  `recalculer()` poserait (`passages_service.passages_calcules()`) pour chaque émission qui a des
   Segments et un résumé, sans puis avec Rectification, et compare chaque Passage repéré à
   son Passage corrigé à la main (Passages trouvés, livres sans Passage, écarts des bornes,
   émissions améliorées et dégradées). Il ne lit la base qu'en lecture seule et se relance

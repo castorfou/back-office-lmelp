@@ -25,6 +25,7 @@ automatiques voisins s'arrêtent à ses bornes.
 
 import logging
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -34,6 +35,7 @@ from rapidfuzz import fuzz
 from ..utils.rectification import Nature, Paire, SegmentsRectifies, rectifier
 from ..utils.reperage_passages import (
     LivreDuResume,
+    PassageRepere,
     Segment,
     livres_du_resume,
     reperer_passages,
@@ -192,6 +194,55 @@ def _partager_les_appels(
     for index, reference in reference_de.items():
         tous[index]["debut_ms"] = reference["debut_ms"]
         tous[index]["fin_ms"] = reference["fin_ms"]
+
+
+Citation = tuple[str, str]  # (livre, critique), voir `PassagesService._citations`
+
+
+@dataclass(frozen=True)
+class PassagesCalcules:
+    """Les Passages que `recalculer()` écrirait pour une émission, calculés
+    sans rien écrire : les citations du résumé et le Passage repéré de chaque
+    citation qui en a un, dans l'ordre du repérage."""
+
+    citations: dict[Citation, LivreDuResume]
+    reperes: list[tuple[Citation, PassageRepere]]
+    noms: dict[str, str]
+
+    @staticmethod
+    def cles_du_repere(
+        citation: Citation, repere: PassageRepere
+    ) -> tuple[Citation, Citation]:
+        """Un Passage repéré se retrouve par sa citation ou par son titre brut."""
+        return citation, (
+            PassagesService._cle(repere.livre.titre, None, {}),
+            citation[1],
+        )
+
+    def cles_du_stocke(self, stocke: dict[str, Any]) -> tuple[Citation, Citation]:
+        """Un Passage stocké se retrouve par sa citation (l'id de son livre)
+        ou par son titre brut."""
+        critique = normalize_for_matching(stocke.get("critique") or "")
+        return (
+            (
+                PassagesService._cle(
+                    stocke["titre"], stocke.get("livre_oid"), self.noms
+                ),
+                critique,
+            ),
+            (PassagesService._cle(stocke["titre"], None, {}), critique),
+        )
+
+    def repere_du_stocke(self, stocke: dict[str, Any]) -> PassageRepere | None:
+        """Le Passage repéré de la citation d'un Passage stocké, s'il y en a un."""
+        par_cle: dict[Citation, PassageRepere] = {}
+        for citation, repere in self.reperes:
+            for cle in self.cles_du_repere(citation, repere):
+                par_cle.setdefault(cle, repere)
+        return next(
+            (par_cle[cle] for cle in self.cles_du_stocke(stocke) if cle in par_cle),
+            None,
+        )
 
 
 class PassagesService:
@@ -490,6 +541,26 @@ class PassagesService:
                 f"Repérage des Passages non recalculé ({avis_critique_id}): {exc}"
             )
 
+    def passages_calcules(
+        self, episode_oid: str, segments: list[Segment] | None = None
+    ) -> PassagesCalcules:
+        """Les Passages que `recalculer()` écrirait, sans rien écrire ni tenir
+        compte des Passages protégés. `segments` remplace les Segments
+        rectifiés de l'émission (par exemple ceux de whisper tels quels)."""
+        if segments is None:
+            segments = self.segments_rectifies(episode_oid).segments
+        lignes = self._livres_du_resume(episode_oid)
+        noms = self._noms_des_livres(episode_oid, lignes)
+        citations = self._citations(episode_oid, noms, lignes)
+        citation_de = {livre: citation for citation, livre in citations.items()}
+        reperes = [
+            (citation_de[repere.livre], repere)
+            for repere in reperer_passages(segments, lignes).passages
+            # ligne du même critique : une seule citation
+            if repere.livre in citation_de
+        ]
+        return PassagesCalcules(citations, reperes, noms)
+
     def recalculer(self, episode_oid: str) -> None:
         """Repère de nouveau les Passages de l'épisode, corrections conservées.
 
@@ -500,22 +571,18 @@ class PassagesService:
         segments = self.segments_rectifies(episode_oid).segments
         if not segments:
             return
-        lignes = self._livres_du_resume(episode_oid)
-        reperage = reperer_passages(segments, lignes)
-        noms = self._noms_des_livres(episode_oid, lignes)
+        calcul = self.passages_calcules(episode_oid, segments)
         collection = self.mongodb_service.get_collection("passages")
         proteges = [
             p
             for p in collection.find({"episode_oid": episode_oid})
             if p.get("origine") == ORIGINE_CORRIGE or p.get("supprime")
         ]
-        citations = self._citations(episode_oid, noms, lignes)
-        citation_de = {livre: citation for citation, livre in citations.items()}
-        cles_protegees: set[tuple[str, str]] = set()
+        cles_protegees: set[Citation] = set()
         for protege in proteges:
-            cle, critique = self._cle_citation(protege, noms)
-            cles_protegees.add((cle, critique))
-            cles_protegees.add((self._cle(protege["titre"], None, {}), critique))
+            par_livre, par_titre = calcul.cles_du_stocke(protege)
+            cles_protegees |= {par_livre, par_titre}
+            cle = par_livre[0]
             # le livre d'un Passage corrigé avant sa validation lui est donné
             if not protege.get("livre_oid") and not cle.startswith("titre:"):
                 collection.update_one(
@@ -525,17 +592,10 @@ class PassagesService:
 
         maintenant = datetime.now(UTC)
         nouveaux = []
-        for repere in reperage.passages:
-            citation = citation_de.get(repere.livre)
-            if citation is None:  # ligne du même critique : une seule citation
+        for citation, repere in calcul.reperes:
+            if cles_protegees.intersection(calcul.cles_du_repere(citation, repere)):
                 continue
             cle, occurrence = citation
-            if (
-                citation in cles_protegees
-                or (self._cle(repere.livre.titre, None, {}), occurrence)
-                in cles_protegees
-            ):
-                continue
             document = {
                 "episode_oid": episode_oid,
                 "titre": repere.livre.titre,
