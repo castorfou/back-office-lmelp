@@ -29,7 +29,6 @@ Usage :
 from __future__ import annotations
 
 import argparse
-import os
 import statistics
 import sys
 from collections.abc import Callable, Iterable
@@ -40,9 +39,19 @@ from typing import Any
 from bson import ObjectId
 
 
-# le code du dépôt de ce script, même si le venv pointe sur un autre checkout
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+# le dépôt de ce script, pour le module partagé des scripts des Passages ;
+# importé en premier, il met le code du dépôt (src/) sur le chemin d'import
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# isort: off
+from scripts.passages_en_base import (  # noqa: E402
+    BaseEnLectureSeule,
+    ajouter_options_de_base,
+    base_ouverte,
+    emissions_avec_segments,
+)
+
+# isort: on
 from back_office_lmelp.services.passages_service import (  # noqa: E402
     ORIGINE_CORRIGE,
     PassagesService,
@@ -50,39 +59,7 @@ from back_office_lmelp.services.passages_service import (  # noqa: E402
 from back_office_lmelp.utils.reperage_passages import Segment  # noqa: E402
 
 
-BASE_PAR_DEFAUT = "masque_et_la_plume"
 BORNE_JUSTE_MS = 5_000  # une borne repérée à 5 s ou moins de la corrigée
-
-
-# ------------------------------------------------------------ lecture seule
-class EcritureInterditeError(RuntimeError):
-    pass
-
-
-class CollectionEnLectureSeule:
-    """Une collection dont seules les lectures sont accessibles."""
-
-    LECTURES = frozenset({"find", "find_one", "distinct", "count_documents"})
-
-    def __init__(self, collection: Any) -> None:
-        self._collection = collection
-
-    def __getattr__(self, nom: str) -> Any:
-        if nom not in self.LECTURES:
-            raise EcritureInterditeError(
-                f"{nom}() refusé : la mesure ne fait que lire la base"
-            )
-        return getattr(self._collection, nom)
-
-
-class BaseEnLectureSeule:
-    """Remplace `mongodb_service` pour le service des Passages."""
-
-    def __init__(self, db: Any) -> None:
-        self._db = db
-
-    def get_collection(self, nom: str) -> CollectionEnLectureSeule:
-        return CollectionEnLectureSeule(self._db[nom])
 
 
 # ---------------------------------------------------------------- variantes
@@ -169,10 +146,7 @@ class MesureEmission:
 
 def _emissions_a_mesurer(db: Any, episodes: Iterable[str] | None) -> list[str]:
     """Émissions qui ont des Segments et un résumé."""
-    filtre: dict[str, Any] = {"segments.0": {"$exists": True}}
-    if episodes is not None:
-        filtre["episode_oid"] = {"$in": list(episodes)}
-    avec_segments = set(db.episode_segments.distinct("episode_oid", filtre))
+    avec_segments = emissions_avec_segments(db, episodes)
     avec_resume = set(
         db.avis_critiques.distinct(
             "episode_oid",
@@ -348,25 +322,12 @@ def afficher(mesures: list[MesureEmission], variantes: list[Variante]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from pymongo import MongoClient
-
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument(
-        "--mongo-url",
-        default=os.getenv("MONGODB_URL", "mongodb://localhost:27017"),
-        help="URL MongoDB (défaut : $MONGODB_URL, sinon la base locale)",
-    )
-    parser.add_argument("--base", default=BASE_PAR_DEFAUT)
-    parser.add_argument(
-        "--episode", action="append", help="episode_oid à mesurer (répétable)"
-    )
+    ajouter_options_de_base(parser, "episode_oid à mesurer (répétable)")
     args = parser.parse_args(argv)
-    client: Any = MongoClient(args.mongo_url, serverSelectionTimeoutMS=10_000)
-    try:
-        mesures = mesurer(client[args.base], VARIANTES, args.episode)
+    with base_ouverte(args) as db:
+        mesures = mesurer(db, VARIANTES, args.episode)
         print(afficher(mesures, VARIANTES))
-    finally:
-        client.close()
     return 0
 
 
