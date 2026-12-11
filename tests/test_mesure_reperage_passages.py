@@ -3,8 +3,8 @@
 
 Le témoin est extrait de la base de prod : ses Passages corrigés à la main
 sont la référence. Whisper y a écrit « Laurent Godet » pour Laurent Gaudé :
-le repérage actuel rate les segments de 14:23 et 14:27 qui présentent son
-livre, et place son Passage dans le sommaire, avant le Passage corrigé.
+reconnu à la prononciation, son nom place le Passage du livre sur sa
+présentation (14:23), et non dans le sommaire, avec ou sans Rectification.
 """
 
 import copy
@@ -44,14 +44,17 @@ def contenu(db: Any) -> dict[str, list[dict[str, Any]]]:
     return {c: copy.deepcopy(list(db[c].find())) for c in COLLECTIONS}
 
 
-def test_le_reperage_actuel_rate_la_presentation_du_livre_de_laurent_gaude(db):
+def test_sans_rectification_le_livre_de_laurent_gaude_quitte_le_sommaire(db):
     [emission] = mesure.mesurer(db)
 
     resultat = emission.par_variante["sans Rectification"]
     terrasse = next(b for b in resultat.bornes if b.titre.startswith("Terrasse"))
     assert terrasse.corrige_debut_ms == 863_140  # 14:23, présentation du livre
+    assert terrasse.repere_debut_ms is not None
     assert terrasse.repere_fin_ms is not None
-    assert terrasse.repere_fin_ms <= terrasse.corrige_debut_ms
+    # le Passage repéré couvre la présentation du livre (14:23)
+    assert terrasse.repere_debut_ms <= terrasse.corrige_debut_ms
+    assert terrasse.corrige_debut_ms < terrasse.repere_fin_ms
     # les trois Passages corrigés à la main de l'émission
     assert sorted(b.titre for b in resultat.bornes) == [
         "Journal d'Arizona",
@@ -60,18 +63,15 @@ def test_le_reperage_actuel_rate_la_presentation_du_livre_de_laurent_gaude(db):
     ]
 
 
-def test_avec_rectification_le_livre_de_laurent_gaude_quitte_le_sommaire(db):
+def test_la_rectification_n_ajoute_rien_quand_la_prononciation_a_suffi(db):
     [emission] = mesure.mesurer(db)
 
-    resultat = emission.par_variante["avec Rectification"]
-    terrasse = next(b for b in resultat.bornes if b.titre.startswith("Terrasse"))
-    assert terrasse.repere_debut_ms is not None
-    assert terrasse.repere_fin_ms is not None
-    # le Passage repéré couvre la présentation du livre (14:23)
-    assert terrasse.repere_debut_ms <= terrasse.corrige_debut_ms
-    assert terrasse.corrige_debut_ms < terrasse.repere_fin_ms
+    sans = emission.par_variante["sans Rectification"]
+    avec = emission.par_variante["avec Rectification"]
+    assert avec.bornes == sans.bornes
     bilan = mesure.bilan([emission], "avec Rectification", "sans Rectification")
-    assert bilan.ameliorees == [EPISODE]
+    assert bilan.ameliorees == []
+    assert bilan.degradees == []
 
 
 def test_le_script_lance_sur_le_temoin_affiche_ses_chiffres_sans_rien_ecrire(

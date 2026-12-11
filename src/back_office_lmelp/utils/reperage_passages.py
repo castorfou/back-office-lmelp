@@ -25,7 +25,7 @@ Règles, validées à l'écoute (#391) puis revues sur les émissions anciennes
 
 import re
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from functools import lru_cache
 from typing import Any
@@ -126,6 +126,13 @@ SEUIL_AUTEUR = 85
 SEUIL_AUTEUR_LONG = 80  # noms de 6 lettres et plus
 SEUIL_NOM_COMPOSE = 88
 SEUIL_PHONETIQUE = 86
+# finales prononcées « é » : la finale accentuée (é, ée, és, ées) est d'abord
+# écrite « et », avant que la normalisation n'efface l'accent ; « es » reste
+# muet (Gilles, Jacques), « er » ne se prononce « é » qu'après un i (Mercier,
+# mais Devers) et la finale « ers » se prononce en entier
+FINALE_ACCENTUEE = re.compile(r"[éÉ][eE]?[sS]?\b")
+FINALE_EN_E = re.compile(r"(e[tz]|ets|(?<=i)ers?|ai[st]?|aits)$")
+FINALE_E = "E"  # majuscule : aucune lettre de la clé ne la produit
 NOM_COURT = 4  # en dessous, le nom doit être écrit tel quel (« Luz », « Jul »)
 
 
@@ -161,22 +168,49 @@ def _nom_sans_tiret(nom: str) -> str:
     return nom.replace("-", "")
 
 
+def _finale_accentuee_en_et(texte: str) -> str:
+    """« Gaudé » → « Gaudet » : la finale en é survit à la normalisation."""
+    return FINALE_ACCENTUEE.sub("et", texte)
+
+
+def _cle(mot: str, fine: bool) -> str:
+    cle = _nom_sans_tiret(normalize_for_matching(mot)).replace("'", "")
+    for avant, apres in (("ph", "f"), ("qu", "k"), ("w", "v"), ("y", "i"), ("h", "")):
+        cle = cle.replace(avant, apres)
+    if fine:
+        cle = cle.replace("eau", "o").replace("au", "o")
+    cle = re.sub(r"g(?=[ei])", "j", cle)
+    cle = re.sub(r"c(?=[ei])", "s", cle)
+    cle = cle.replace("c", "k")
+    cle = re.sub(r"(.)\1+", r"\1", cle)
+    if fine and FINALE_EN_E.search(cle):
+        return FINALE_EN_E.sub(FINALE_E, cle)
+    if fine and cle.endswith("ers"):
+        return cle  # Wauters, Devers : le s se prononce, Wauters n'est pas « voter »
+    return re.sub(r"(es|e|s|t|x|d)$", "", cle)
+
+
 @lru_cache(maxsize=50_000)
 def phonetique(mot: str) -> str:
     """Clé de prononciation française grossière : Gény = Jenni (« jeni »).
 
     Accents, tirets, apostrophes et h supprimés ; w→v, y→i, ph→f, qu→k ;
     g→j et c→s devant e/i, c→k sinon ; lettres doublées réduites ; finale
-    muette retirée.
+    muette retirée. Assez grossière pour une comparaison floue.
     """
-    cle = _nom_sans_tiret(normalize_for_matching(mot)).replace("'", "")
-    for avant, apres in (("ph", "f"), ("qu", "k"), ("w", "v"), ("y", "i"), ("h", "")):
-        cle = cle.replace(avant, apres)
-    cle = re.sub(r"g(?=[ei])", "j", cle)
-    cle = re.sub(r"c(?=[ei])", "s", cle)
-    cle = cle.replace("c", "k")
-    cle = re.sub(r"(.)\1+", r"\1", cle)
-    return re.sub(r"(es|e|s|t|x|d)$", "", cle)
+    return _cle(mot, fine=False)
+
+
+@lru_cache(maxsize=50_000)
+def prononciation(mot: str) -> str:
+    """Clé de prononciation fine, comparée à l'identique : Gaudé = Godet.
+
+    La clé de `phonetique()`, avec en plus eau/au→o et les finales prononcées
+    « é » (é, ée, és, et, ez, ier, ai, ais, ait) ramenées à une même marque,
+    `FINALE_E`. Ces règles raccourcissent la clé : comparée de façon floue,
+    elle confondrait « Maulin » et « moins », « Tellier » et « télé ».
+    """
+    return _cle(_finale_accentuee_en_et(mot), fine=True)
 
 
 def _cite_le_titre(mots: tuple[str, ...], livre: LivreDuResume) -> bool:
@@ -215,17 +249,33 @@ def _noms_propres(livre: LivreDuResume) -> list[str]:
     return propres + [_nom_sans_tiret(n) for n in _noms_auteur(livre.auteur)]
 
 
+def _noms_propres_prononces(livre: LivreDuResume) -> list[str]:
+    """Clés fines des noms propres ; la finale en é de l'auteur est lue avant
+    que `_noms_auteur()` n'efface l'accent."""
+    auteur = _finale_accentuee_en_et(livre.auteur)
+    return [prononciation(n) for n in _noms_propres(replace(livre, auteur=auteur))]
+
+
 @lru_cache(maxsize=20_000)
-def _mots_et_cles(texte: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Mots du texte (et paires accolées), et leurs clés phonétiques."""
-    mots = _mots(texte.replace("-", " "))
-    cles = [phonetique(m) for m in mots]
-    paires_cles = _paires(tuple(cles))
-    return (*mots, *_paires(mots)), (*cles, *paires_cles)
+def _mots_et_cles(
+    texte: str,
+) -> tuple[tuple[str, ...], tuple[str, ...], frozenset[str]]:
+    """Mots du texte (et paires accolées), leurs clés phonétiques et leurs
+    clés fines (`prononciation()`), sans paires : une clé fine accolée prend
+    « l'auto » pour Léautaud, « on aurait » pour Honoré."""
+    texte = texte.replace("-", " ")
+    mots = _mots(texte)
+    cles = tuple(phonetique(m) for m in mots)
+    fines = tuple(prononciation(m) for m in _mots(_finale_accentuee_en_et(texte)))
+    return (
+        (*mots, *_paires(mots)),
+        (*cles, *_paires(cles)),
+        frozenset(fines),
+    )
 
 
 def _cite_un_nom_propre(texte: str, livre: LivreDuResume) -> bool:
-    mots, cles = _mots_et_cles(texte)
+    mots, cles, fines = _mots_et_cles(texte)
     # nom composé écrit en un ou deux mots : « blangras », « blanc gras »
     for nom in map(_nom_sans_tiret, _noms_auteur(livre.auteur)):
         if len(nom) >= 8 and any(
@@ -240,7 +290,10 @@ def _cite_un_nom_propre(texte: str, livre: LivreDuResume) -> bool:
             for m in cles
         ):
             return True
-    return False
+    # prononciation fine, à l'identique : « Godet » pour Gaudé
+    return any(
+        len(cle) >= NOM_COURT and cle in fines for cle in _noms_propres_prononces(livre)
+    )
 
 
 def mentionne(texte: str, livre: LivreDuResume) -> bool:
