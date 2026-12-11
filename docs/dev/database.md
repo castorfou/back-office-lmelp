@@ -147,8 +147,8 @@ par épisode, remplacé à chaque nouveau `.json`. Les Segments vides ou réduit
 
 Ce document garde le texte de whisper et n'est jamais modifié à la lecture. L'affichage et
 le repérage lisent les Segments **rectifiés** (`passages_service.segments_rectifies()`,
-module pur `utils/rectification.py`), recalculés à chaque lecture. Chaque entrée du cache
-livres-auteurs de l'émission qui a un livre et un auteur en base (`book_id`, `author_id`)
+module pur `utils/rectification.py`), recalculés à chaque lecture. Chaque entrée validée du cache
+livres-auteurs de l'émission (`status: "mongo"`) qui a un livre et un auteur en base (`book_id`, `author_id`)
 donne deux paires : son `auteur` (écriture du résumé) face au `nom` de l'auteur en base, et
 son `titre` face au `titre` du livre en base. Chaque paire est alignée mot à mot ; seuls les
 mots **substitués** comptent, jamais un mot ajouté ou retiré (« Terrasse, où notre baiser… »

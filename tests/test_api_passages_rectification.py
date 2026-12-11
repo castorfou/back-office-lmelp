@@ -169,6 +169,23 @@ def test_une_entree_sans_livre_valide_ne_rectifie_rien(client, db, episode):
     assert "Laurent Godet" in texte
 
 
+def test_une_entree_non_validee_ne_rectifie_rien_meme_avec_livre_et_auteur(
+    client, db, episode
+):
+    """Seule une entrée validée (`status: "mongo"`) rectifie : une suggestion
+    Babelio en attente porte déjà `book_id`/`author_id` sans être validée."""
+    db.livresauteurs_cache.update_one(
+        {"episode_oid": episode, "auteur": "Laurent Godet"},
+        {"$set": {"status": "verified"}},
+    )
+
+    data = client.get(f"/api/episodes/{episode}/passages").json()
+
+    assert {"Godet", "Terrasse"}.isdisjoint(
+        {r["whisper"] for r in data["rectifications"]}
+    )
+
+
 def test_sans_segments_la_reponse_ne_change_pas(client, episode):
     data = client.get(f"/api/episodes/{episode}/passages?segments=false").json()
 

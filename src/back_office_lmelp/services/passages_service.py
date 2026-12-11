@@ -252,9 +252,9 @@ class PassagesService:
         return list(document["segments"]) if document else []
 
     def paires_de_rectification(self, episode_oid: str) -> list[Paire]:
-        """Les paires des livres validés de l'émission : l'écriture du résumé
-        (`auteur`, `titre` de l'entrée du cache) → le nom de l'auteur et le Titre
-        du livre en base.
+        """Les paires des livres validés de l'émission (entrées du cache au
+        statut `mongo`) : l'écriture du résumé (`auteur`, `titre` de l'entrée)
+        → le nom de l'auteur et le Titre du livre en base.
 
         Une requête sur le cache de l'émission, puis une sur `auteurs` et une
         sur `livres`. Une entrée sans livre ou sans auteur en base ne donne
@@ -265,6 +265,7 @@ class PassagesService:
             for e in self.mongodb_service.get_collection("livresauteurs_cache").find(
                 {
                     "episode_oid": episode_oid,
+                    "status": "mongo",
                     "book_id": {"$ne": None},
                     "author_id": {"$ne": None},
                 },
