@@ -159,7 +159,9 @@ validation (« Henri Matisse » → « Pierre Courthion ») n'est pas une faute 
 d'auteur est remplacé partout dans l'émission où il apparaît comme mot entier (« Godet » →
 « Gaudé ») ; un mot de titre seulement là où un autre mot de 3 lettres au moins du même titre
 est à 2 mots au plus (`VOISINAGE`) : « la terrasse d'un café » reste tel quel, et le titre
-d'un seul mot « Comme » validé en « Cosme » ne rectifie rien. Un mot que deux paires
+d'un seul mot « Comme » validé en « Cosme » ne rectifie rien. Un mot vide de titre
+(`MOTS_VIDES_DE_TITRE` : article, déterminant, préposition, de part ou d'autre) n'est jamais
+rectifié : « des » validé en « les » reste « des ». Un mot que deux paires
 rectifient différemment n'est pas rectifié.
 `GET /api/episodes/{id}/passages` renvoie les Segments rectifiés et la liste
 `rectifications` : `{segment, position, whisper, rectifie}`, avec `segment` l'index du

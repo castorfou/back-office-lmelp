@@ -16,7 +16,8 @@ règle « mot de whisper → mot rectifié ».
 - Titre : mêmes règles, mais le mot n'est rectifié que là où un autre mot
   du même titre le côtoie dans le Segment (à `VOISINAGE` mots au plus) :
   « Peau d'ours » validé en « Peau d'ourse » ne réécrit pas chaque « ours »
-  de l'émission.
+  de l'émission. Un mot vide (article, déterminant, préposition : « des »,
+  « tes », « sur ») n'est jamais rectifié dans un titre.
 
 Seuls les mots substitués comptent : un mot inséré dans la bonne écriture
 (« long » dans « Terrasses ou Notre long baiser… ») n'est jamais ajouté, un
@@ -37,7 +38,7 @@ from enum import Enum
 
 from rapidfuzz import fuzz
 
-from .reperage_passages import Segment, phonetique
+from .reperage_passages import MOTS_VIDES, Segment, phonetique
 from .text_utils import normalize_for_matching
 
 
@@ -81,6 +82,18 @@ LONGUEUR_MIN = 3
 SEUIL_FAUTE = 50
 # distance maximale (en mots) entre un mot de titre et un autre mot du titre
 VOISINAGE = 2
+# un mot vide de titre n'est jamais rectifié, ni ne rectifie : « des » validé en
+# « les » est un article lu de travers, pas un mot mal entendu. Ceux du repérage,
+# plus les Mots vides des Mots repères (frontend, `motsReperes.js`).
+_PETITS_MOTS = (
+    "les des aux une son ses mon mes ton tes ces cet cette dans sur sous pour "
+    "par avec sans chez vers entre contre est sont qui que quoi dont mais ou "
+    "donc car ni pas plus moins tout tous toute toutes elle elles ils nous vous "
+    "leur leurs notre nos votre vos"
+)
+MOTS_VIDES_DE_TITRE = MOTS_VIDES | {
+    normalize_for_matching(mot) for mot in _PETITS_MOTS.split()
+}
 
 
 @dataclass(frozen=True)
@@ -150,6 +163,8 @@ def _regles(paires: list[Paire]) -> dict[str, _Regle]:
             if len(cle) < LONGUEUR_MIN or len(_cle(bon)) < LONGUEUR_MIN:
                 continue
             if not _mal_ecrit(cle, _cle(bon)):
+                continue
+            if paire.nature is Nature.TITRE and {cle, _cle(bon)} & MOTS_VIDES_DE_TITRE:
                 continue
             if bons.get(cle, bon) != bon:
                 ambigus.add(cle)
