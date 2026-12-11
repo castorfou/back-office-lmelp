@@ -127,6 +127,21 @@ def test_seuls_les_mots_qui_different_de_l_auteur_en_base_sont_rectifies(
     assert sommaire == "les nouveaux romans de Laurent Gaudet,"
 
 
+def test_un_autre_auteur_valide_n_est_pas_une_rectification(client, db, episode):
+    """La validation a retenu un autre auteur (« Henri Matisse » validé en
+    « Pierre Courthion », l'auteur du livre d'entretiens) : ce n'est pas un nom
+    mal écrit, « Godet » ne devient pas « Thomas »."""
+    chantal_thomas = db.auteurs.find_one({"nom": "Chantal Thomas"})
+    db.livresauteurs_cache.update_one(
+        {"episode_oid": episode, "auteur": "Laurent Godet"},
+        {"$set": {"author_id": chantal_thomas["_id"]}},
+    )
+
+    data = client.get(f"/api/episodes/{episode}/passages").json()
+
+    assert "Godet" not in {r["whisper"] for r in data["rectifications"]}
+
+
 def test_lire_et_recalculer_ne_modifient_jamais_la_transcription(client, db, episode):
     from back_office_lmelp.services.passages_service import passages_service
 

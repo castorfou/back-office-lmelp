@@ -11,7 +11,8 @@ base. Les deux sont alignées mot à mot ; chaque mot qui diffère donne une
 règle « mot de whisper → mot rectifié ».
 
 - Auteur : le mot est rectifié partout dans l'émission où il apparaît comme
-  mot entier.
+  mot entier, s'il ressemble au bon mot (à l'écrit ou à l'oreille) : un
+  autre auteur retenu à la validation n'est pas une faute de whisper.
 
 Un mot est une suite de lettres ou de chiffres : une apostrophe ou un tiret
 coupe (« l'œuvre » → l, œuvre), comme le découpage des Mots repères côté
@@ -26,7 +27,9 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from enum import Enum
 
-from .reperage_passages import Segment
+from rapidfuzz import fuzz
+
+from .reperage_passages import Segment, phonetique
 from .text_utils import normalize_for_matching
 
 
@@ -65,6 +68,8 @@ class SegmentsRectifies:
 MOT = re.compile(r"[^\W_]+")
 # un mot plus court n'est jamais rectifié : « de » → « du » réécrirait l'émission
 LONGUEUR_MIN = 3
+# ressemblance minimale (écrit ou prononciation) entre le mot de whisper et le bon
+SEUIL_FAUTE = 50
 
 
 def _mots(texte: str) -> list[str]:
@@ -91,6 +96,24 @@ def _substitutions(origine: str, bonne: str) -> list[tuple[str, str]]:
     return substitutions
 
 
+def _mal_ecrit(whisper: str, bon: str) -> bool:
+    """Le mot de whisper est-il le bon mot mal écrit, et non un autre nom ?
+
+    La validation retient parfois un autre auteur (« Henri Matisse » validé
+    en « Pierre Courthion ») : ce n'est pas une faute de transcription. Sur
+    la prod, les vraies fautes ressemblent au bon mot à l'écrit ou à l'oreille
+    (« Godet »/« Gaudé » 60, « Cinetti »/« Sinety » 100 à l'oreille), les
+    autres noms jamais au-delà de 36.
+    """
+    return (
+        max(
+            fuzz.ratio(whisper, bon),
+            fuzz.ratio(phonetique(whisper), phonetique(bon)),
+        )
+        >= SEUIL_FAUTE
+    )
+
+
 def _regles(paires: list[Paire]) -> dict[str, str]:
     """Mot de whisper (normalisé) → mot rectifié. Un mot que deux paires
     rectifient différemment est ambigu : il n'est pas rectifié."""
@@ -100,6 +123,8 @@ def _regles(paires: list[Paire]) -> dict[str, str]:
         for whisper, bon in _substitutions(paire.origine, paire.bonne):
             cle = _cle(whisper)
             if len(cle) < LONGUEUR_MIN or len(_cle(bon)) < LONGUEUR_MIN:
+                continue
+            if not _mal_ecrit(cle, _cle(bon)):
                 continue
             if regles.get(cle, bon) != bon:
                 ambigus.add(cle)

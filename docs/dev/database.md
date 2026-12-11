@@ -152,7 +152,9 @@ cache livres-auteurs de l'émission qui a un livre et un auteur en base (`book_i
 `author_id`), l'`auteur` de l'entrée (écriture du résumé) est aligné mot à mot sur le `nom`
 de l'auteur en base ; chaque mot qui diffère (après `normalize_for_matching`, 3 lettres au
 moins) est remplacé partout dans l'émission où il apparaît comme mot entier (« Godet » →
-« Gaudé »). Un mot que deux paires rectifient différemment n'est pas rectifié.
+« Gaudé »), s'il ressemble au bon mot à l'écrit ou à l'oreille (`SEUIL_FAUTE`) : un autre
+auteur retenu à la validation (« Henri Matisse » → « Pierre Courthion ») n'est pas une faute
+de whisper. Un mot que deux paires rectifient différemment n'est pas rectifié.
 `GET /api/episodes/{id}/passages` renvoie les Segments rectifiés et la liste
 `rectifications` : `{segment, position, whisper, rectifie}`, avec `segment` l'index du
 Segment dans `segments` et `position` la place du mot dans le texte rectifié, en unités
