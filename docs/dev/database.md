@@ -241,6 +241,33 @@ enregistré, quand un titre est écarté ou rétabli et quand un livre est valid
 résumé ou valident un livre le lancent hors de la boucle d'événements
 (`asyncio.to_thread`) ; un échec est journalisé sans faire échouer l'action.
 
+**Mesurer, puis rattraper le stock** : deux scripts se lancent à la main contre une base
+(`--mongo-url`, défaut `$MONGODB_URL` ; `--base`, défaut `masque_et_la_plume` ; `--episode`
+répétable pour viser des émissions).
+
+- `scripts/mesure_reperage_passages.py` rejoue le repérage de chaque émission qui a des
+  Segments et un résumé, sans puis avec Rectification, et compare chaque Passage repéré à
+  son Passage corrigé à la main (Passages trouvés, livres sans Passage, écarts des bornes,
+  émissions améliorées et dégradées). Il ne lit la base qu'en lecture seule et se relance
+  autant qu'il faut, y compris contre la prod.
+- `scripts/rattrapage_passages.py` recalcule les Passages de chaque émission qui a des
+  Segments, par `passages_service.recalculer()` : les Passages corrigés, figés et supprimés
+  restent intacts, seuls les Passages `auto` sont refaits. Sans `--ecrire`, il liste les
+  émissions visées et n'écrit rien. Avec `--ecrire`, il finit par un compte rendu
+  (émissions traitées, erreurs avec leur `episode_oid`) ; une erreur sur une émission
+  n'arrête pas les suivantes, et le code de sortie vaut 1 s'il y en a eu.
+
+Le rattrapage est un geste manuel, fait une fois, **après lecture des chiffres de la
+mesure** sur la même base : il remplace les Passages `auto` de toutes les émissions, ce que
+seule une mesure jugée bonne justifie. Aucun bouton ne le lance, et la page de correction
+des passages n'écrit jamais en base à l'ouverture.
+
+```bash
+python scripts/mesure_reperage_passages.py --mongo-url mongodb://<hôte>:<port>
+python scripts/rattrapage_passages.py --mongo-url mongodb://<hôte>:<port>           # liste
+python scripts/rattrapage_passages.py --mongo-url mongodb://<hôte>:<port> --ecrire  # écrit
+```
+
 **Corrections à la main** (`CorrectionPassages`, page « Correction des passages ») : deux
 Passages voisins partagent une frontière. Déplacer le début d'un Passage déplace la fin du
 précédent s'ils se touchaient ou s'ils se chevaucheraient ; un trou entre eux reste un trou
