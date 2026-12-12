@@ -363,6 +363,81 @@ Les coups de coeur`;
     expect(api.episodeService.fetchEpisodePageUrl).toHaveBeenCalledWith('123');
   });
 
+  // Issue #508 : un livre oublié par le LLM disparaîtrait sans signal
+  it('lists the books the new summary no longer cites, without blocking the save', async () => {
+    api.avisCritiquesService.getEpisodesSansAvis.mockResolvedValue([
+      {
+        id: '123',
+        titre: 'Episode Test',
+        date: '2025-01-15T00:00:00',
+        transcription_length: 5000,
+        has_episode_page_url: true,
+        has_summary: false
+      }
+    ]);
+    api.avisCritiquesService.generateAvisCritiques.mockResolvedValue({
+      summary: `# Résumé
+
+## 1. LIVRES DISCUTÉS
+
+Liste des livres
+
+## 2. COUPS DE CŒUR DES CRITIQUES
+
+Les coups de coeur`,
+      summary_phase1: 'Phase 1',
+      metadata: { corrections: {} }
+    });
+    api.avisCritiquesService.saveAvisCritiques.mockResolvedValue({
+      success: true,
+      livres_non_cites: [{ titre: 'Journal de voyage en Italie', auteur: 'Michel de Montaigne' }]
+    });
+
+    wrapper = mount(GenerationAvisCritiques, { global: { plugins: [router] } });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    wrapper.vm.selectedEpisodeId = '123';
+    await wrapper.vm.$nextTick();
+
+    await wrapper.vm.generateAvisCritiques();
+    await wrapper.vm.$nextTick();
+
+    const block = wrapper.find('[data-testid="livres-non-cites"]');
+    expect(block.exists()).toBe(true);
+    expect(block.text()).toContain('Journal de voyage en Italie');
+    expect(block.text()).toContain('Michel de Montaigne');
+    expect(wrapper.vm.error).toBeFalsy();
+  });
+
+  it('shows no warning when every book of the old summary is still cited', async () => {
+    api.avisCritiquesService.getEpisodesSansAvis.mockResolvedValue([
+      { id: '123', titre: 'Episode Test', date: '2025-01-15T00:00:00', transcription_length: 5000, has_episode_page_url: true, has_summary: false }
+    ]);
+    api.avisCritiquesService.generateAvisCritiques.mockResolvedValue({
+      summary: `# Résumé
+
+## 1. LIVRES DISCUTÉS
+
+Liste des livres
+
+## 2. COUPS DE CŒUR DES CRITIQUES
+
+Les coups de coeur`,
+      summary_phase1: 'Phase 1',
+      metadata: { corrections: {} }
+    });
+    api.avisCritiquesService.saveAvisCritiques.mockResolvedValue({ success: true, livres_non_cites: [] });
+
+    wrapper = mount(GenerationAvisCritiques, { global: { plugins: [router] } });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    wrapper.vm.selectedEpisodeId = '123';
+    await wrapper.vm.$nextTick();
+
+    await wrapper.vm.generateAvisCritiques();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="livres-non-cites"]').exists()).toBe(false);
+  });
+
   // Tests de validation (Issue #165)
   describe('Failed generation validation', () => {
     it('should NOT save when summary is empty', async () => {

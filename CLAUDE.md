@@ -637,6 +637,21 @@ status (`needsBabelioValidation()`). Two consequences:
   **summary** title (`titre_resume`) in `handle_book_validation()`; otherwise the book
   comes back « à valider ».
 
+**Saving a new summary detaches the episode's books; finishing the validation purges the
+ones that did not come back.** `POST /api/avis-critiques/save` pulls the episode from every
+book (`livres.episodes`, `livres.avis_critiques`) and records their ids in
+`avis_critiques.livres_detaches`, deleting nothing: a book still cited is revalidated onto
+the **same document** (`create_book_if_not_exists()` finds it by `url_babelio`, then by
+normalized title), so it keeps its `_id` and the corrected Passages that point at it by
+`livre_oid`. Deleting at save time would recreate every book under a new `_id` and lose
+those corrections and the Babelio enrichment. The purge
+(`mongodb_service.purger_livres_detaches()`) runs from
+`CollectionsManagementService.purger_si_emission_traitee()`, which applies the « traité »
+criterion above (every cache entry `mongo` and `books_missing_from_partial_cache()` empty).
+**Every path that settles books must call it**: `handle_book_validation()`,
+`auto_process_verified_books()` and `set_validation_results()`: a new validation path that
+forgets it leaves orphans. A book still cited elsewhere is only unlinked.
+
 ### Calibre SQLite File: Retry on Open, Cache on mtime, Test on a Real File
 
 The served Calibre library (`metadata.db`) is a file that Synology Drive can replace at any

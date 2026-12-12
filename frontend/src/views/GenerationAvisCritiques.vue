@@ -108,6 +108,17 @@
           <div v-html="renderMarkdown(generationResult.summary)"></div>
         </div>
 
+        <!-- Livres de l'ancien résumé absents du nouveau : sans frise, rien d'autre ne les signale (Issue #508) -->
+        <div v-if="livresNonCites.length" class="warnings alert" data-testid="livres-non-cites">
+          <h3>⚠️ Livres de l'ancien résumé que le nouveau ne cite plus</h3>
+          <ul>
+            <li v-for="livre in livresNonCites" :key="livre.titre">
+              {{ livre.auteur }} - <strong>{{ livre.titre }}</strong>
+            </li>
+          </ul>
+          <p>Le résumé est sauvegardé. Ces livres seront retirés de l'émission à la fin de la validation ; relancer la génération si le LLM en a oublié un.</p>
+        </div>
+
         <div v-if="generationResult.warnings && generationResult.warnings.length" class="warnings alert">
           <h3>⚠️ Avertissements</h3>
           <ul>
@@ -145,6 +156,8 @@ export default {
     const isGenerating = ref(false);
     const currentPhase = ref('');
     const generationResult = ref(null);
+    // Livres de l'ancien résumé que le nouveau ne cite plus (Issue #508)
+    const livresNonCites = ref([]);
     const navLock = ref(false);  // Prévenir navigation pendant génération
 
     // Computed properties
@@ -264,6 +277,7 @@ export default {
 
     // Handle episode change
     const onEpisodeChange = async () => {
+      livresNonCites.value = [];
       if (!selectedEpisodeId.value) {
         generationResult.value = null;
         return;
@@ -400,12 +414,13 @@ export default {
         setPhase('save');
 
         // Sauvegarde automatique (seulement si validation OK)
-        await avisCritiquesService.saveAvisCritiques({
+        const saved = await avisCritiquesService.saveAvisCritiques({
           episode_id: selectedEpisodeId.value,
           summary: result.summary,
           summary_phase1: result.summary_phase1,
           metadata: result.metadata
         });
+        livresNonCites.value = saved?.livres_non_cites || [];
 
         // Afficher le résultat
         generationResult.value = result;
@@ -466,6 +481,7 @@ export default {
       isGenerating,
       currentPhase,
       generationResult,
+      livresNonCites,
       generateAvisCritiques,
       renderMarkdown,
       isSummaryEmpty,

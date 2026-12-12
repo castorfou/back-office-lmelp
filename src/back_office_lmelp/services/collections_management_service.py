@@ -1,5 +1,6 @@
 """Service de gestion automatique des collections auteurs/livres (Issue #66)."""
 
+import logging
 from typing import Any
 
 from bson import ObjectId
@@ -8,12 +9,45 @@ from .livres_auteurs_cache_service import livres_auteurs_cache_service
 from .mongodb_service import mongodb_service
 
 
+logger = logging.getLogger(__name__)
+
+
 class CollectionsManagementService:
     """Service pour gérer automatiquement les collections auteurs et livres."""
 
     def __init__(self):
         """Initialise le service de gestion des collections."""
         self.mongodb_service = mongodb_service
+
+    def purger_si_emission_traitee(self, episode_oid: str) -> dict[str, int] | None:
+        """Purge les livres détachés de l'émission une fois tous ses livres validés.
+
+        Même critère que la pastille « traité » de Livres et Auteurs : toutes les
+        entrées du cache sont au statut `mongo` et aucun livre du résumé n'est
+        sans entrée de cache. Un échec est journalisé : il ne doit pas faire
+        échouer la validation qui vient d'aboutir.
+
+        Returns:
+            Le rapport de purge, ou None si l'émission n'est pas encore traitée.
+        """
+        from .books_extraction_service import books_extraction_service
+
+        try:
+            cache = livres_auteurs_cache_service.get_books_by_episode_oid(episode_oid)
+            if not cache or any(entree.get("status") != "mongo" for entree in cache):
+                return None
+            avis = self.mongodb_service.get_critical_review_by_episode_oid(episode_oid)
+            if not avis:
+                return None
+            if books_extraction_service.books_missing_from_partial_cache([avis], cache):
+                return None
+            rapport: dict[str, int] = self.mongodb_service.purger_livres_detaches(
+                episode_oid
+            )
+            return rapport
+        except Exception as e:
+            logger.error(f"Purge des livres détachés de {episode_oid} échouée: {e}")
+            return None
 
     def get_statistics(self) -> dict[str, int]:
         """
@@ -136,6 +170,9 @@ class CollectionsManagementService:
                 updated_references += 1
 
                 processed_count += 1
+
+            for episode_oid in {str(book["episode_oid"]) for book in verified_books}:
+                self.purger_si_emission_traitee(episode_oid)
 
             return {
                 "processed_count": processed_count,
@@ -414,6 +451,9 @@ class CollectionsManagementService:
                         original_publisher=book_data.get("editeur"),
                         corrected_publisher=book_data.get("babelio_publisher"),
                     )
+
+            if book_data.get("episode_oid"):
+                self.purger_si_emission_traitee(book_data["episode_oid"])
 
             return {
                 "success": True,

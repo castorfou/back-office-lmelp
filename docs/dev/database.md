@@ -208,6 +208,21 @@ La section (débattu ou coup de cœur) et l'auteur ne sont pas stockés : ils se
 le résumé. Un recalcul refait les Passages `auto` et garde les Passages `corrige` ou
 `supprime` ; un Passage `auto` voisin s'arrête aux bornes d'un Passage corrigé.
 
+**Livres d'une émission dont le résumé a changé.** Sauvegarder un nouveau résumé retire
+l'épisode (et l'avis) de tous les livres de l'émission (`$pull` sur `livres.episodes` et
+`livres.avis_critiques`) et note leurs ids dans `avis_critiques.livres_detaches`
+(`[ObjectId]`, cumulés d'une sauvegarde à l'autre), sans rien supprimer. Un livre revalidé
+se rattache au même document : il garde son `_id`, donc ses Passages corrigés
+(`passages.livre_oid`). Quand toute l'émission est validée, les livres restés détachés
+sont purgés (`mongodb_service.purger_livres_detaches()`) : leurs Passages de l'émission et
+les `signalements` de ces Passages sont supprimés, puis le livre s'il n'a plus aucun
+épisode (son id quitte `auteurs.livres`), puis l'auteur s'il n'a plus aucun livre. Un livre
+cité par une autre émission est seulement délié. `livres_detaches` est ensuite vidé. La
+réponse de `POST /api/avis-critiques/save` liste dans `livres_non_cites` les livres de
+l'ancien résumé que le nouveau ne cite plus. Les livres déjà orphelins se retirent par
+`POST /api/emissions/{id}/livres-orphelins/retirer` (`{"livre_oids": [...]}`), même purge ;
+un livre qu'un avis cite encore, ou qui n'est plus lié à l'épisode, est ignoré.
+
 **Un livre cité par plusieurs critiques** (un coup de cœur d'Olivia puis de Michel, avec
 un autre livre entre les deux) a un Passage par citation. Une citation est un couple
 (livre, critique) : la première citation du résumé n'a pas de champ `critique`, les

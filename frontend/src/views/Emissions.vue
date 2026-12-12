@@ -193,6 +193,17 @@
               class="livres-non-cites-list"
             >
               <li>Livres en base mais absents de l'avis critique ({{ avisMatchingStats.livres_mongo_non_cites.length }}) :</li>
+              <li>
+                <button
+                  class="btn-ecarter-livre"
+                  data-testid="retirer-livres-orphelins"
+                  :disabled="retirantOrphelins || avisLoading"
+                  title="Supprime ces livres de l'épisode, avec leurs Passages ; un livre cité par une autre émission est seulement délié"
+                  @click="retirerLivresOrphelins"
+                >
+                  {{ retirantOrphelins ? 'Retrait...' : "🗑️ Retirer ces livres de l'épisode" }}
+                </button>
+              </li>
               <li v-for="livre in avisMatchingStats.livres_mongo_non_cites" :key="livre.livre_oid">
                 <router-link :to="`/livre/${livre.livre_oid}`" class="book-link">
                   {{ livre.auteur }} - <strong>{{ livre.titre }}</strong>
@@ -430,6 +441,7 @@ export default {
     const avisError = ref(null);
     const avisExtracting = ref(false);
     const avisMatchingStats = ref(null);
+    const retirantOrphelins = ref(false);
 
     // Titres du résumé écartés (pas des livres) — Issue #380
     const livresEcartes = ref([]);
@@ -576,6 +588,38 @@ export default {
         ecartingTitre.value = null;
       }
       await reextractAvis();
+    };
+
+    /**
+     * Retire de l'épisode les livres que le résumé ne cite pas (Issue #508)
+     */
+    const retirerLivresOrphelins = async () => {
+      if (!selectedEmissionId.value || !avisMatchingStats.value) return;
+      const livres = avisMatchingStats.value.livres_mongo_non_cites || [];
+      if (livres.length === 0) return;
+      const liste = livres.map((l) => `• ${l.auteur} - ${l.titre}`).join('\n');
+      if (!confirm(`Retirer ${livres.length} livre(s) de cet épisode ?\n\n${liste}\n\nLeurs Passages et signalements de l'émission sont supprimés. Un livre sans autre épisode est supprimé, son auteur aussi s'il n'a plus de livre.`)) return;
+
+      retirantOrphelins.value = true;
+      try {
+        await avisService.retirerLivresOrphelins(
+          selectedEmissionId.value,
+          livres.map((l) => l.livre_oid)
+        );
+        const reloadResult = await avisService.getAvisByEmission(selectedEmissionId.value);
+        avis.value = reloadResult.avis || [];
+        avisMatchingStats.value = reloadResult.matching_stats || null;
+        livresEcartes.value = reloadResult.livres_ecartes || [];
+        try {
+          emissions.value = await emissionsService.getAllEmissions();
+        } catch (emissionsError) {
+          console.warn('Impossible de recharger les émissions:', emissionsError.message);
+        }
+      } catch (error) {
+        avisError.value = `Impossible de retirer ces livres : ${error.message}`;
+      } finally {
+        retirantOrphelins.value = false;
+      }
     };
 
     /**
@@ -984,6 +1028,8 @@ export default {
       ecartingTitre,
       ecarterLivre,
       retablirLivre,
+      retirantOrphelins,
+      retirerLivresOrphelins,
       // Fusion de doublons probables
       mergingLivreOid,
       mergeResult,

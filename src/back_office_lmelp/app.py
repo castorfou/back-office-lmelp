@@ -1752,6 +1752,47 @@ def retablir_livre(emission_id: str, titre: str) -> dict[str, Any]:
     return {"livres_ecartes": _serialize_livres_ecartes(livres_ecartes)}
 
 
+class RetirerLivresOrphelinsRequest(BaseModel):
+    """Livres de l'émission que la bannière dit absents de l'avis critique."""
+
+    livre_oids: list[str]
+
+
+@app.post("/api/emissions/{emission_id}/livres-orphelins/retirer")
+def retirer_livres_orphelins(
+    emission_id: str, request: RetirerLivresOrphelinsRequest
+) -> dict[str, Any]:
+    """Retire de l'émission des livres que son résumé ne cite pas (Issue #508).
+
+    Même purge qu'à la fin de la validation : Passages et signalements de
+    l'émission, livre sans autre épisode, auteur sans autre livre. La bannière
+    a pu vieillir : un livre qu'un avis cite maintenant, ou qui n'est plus lié
+    à l'épisode, est ignoré.
+    """
+    emission = _get_emission_for_livres_ecartes(emission_id)
+    episode_oid = str(emission.get("episode_id") or "")
+    if not episode_oid:
+        raise HTTPException(status_code=404, detail="Émission sans épisode associé")
+    assert mongodb_service.livres_collection is not None
+
+    cites = {
+        avis.get("livre_oid")
+        for avis in mongodb_service.get_avis_by_emission(emission_id)
+    }
+    demandes = [ObjectId(oid) for oid in request.livre_oids if ObjectId.is_valid(oid)]
+    rattaches = {
+        livre["_id"]
+        for livre in mongodb_service.livres_collection.find(
+            {"_id": {"$in": demandes}, "episodes": episode_oid}, {"_id": 1}
+        )
+    }
+    a_retirer = [oid for oid in demandes if oid in rattaches and str(oid) not in cites]
+    rapport = mongodb_service.retirer_livres_de_episode(
+        episode_oid, str(emission["avis_critique_id"]), a_retirer
+    )
+    return {**rapport, "ignores": len(request.livre_oids) - len(a_retirer)}
+
+
 @app.get("/api/emissions/{emission_id}/details", response_model=dict[str, Any])
 async def get_emission_details(emission_id: str) -> dict[str, Any]:
     """
@@ -2148,6 +2189,9 @@ async def set_validation_results(request: ValidationResultsRequest) -> dict[str,
                     )
 
             books_processed += 1
+
+        # Issue #508 : tous les livres peuvent être validés d'un coup (verified)
+        collections_management_service.purger_si_emission_traitee(request.episode_oid)
 
         return {"success": True, "books_processed": books_processed}
 
@@ -5380,6 +5424,31 @@ def _validate_summary(summary: str) -> tuple[bool, str | None]:
     return True, None
 
 
+def _livres_non_cites(
+    ancien_avis: dict[str, Any] | None, nouveau_resume: str
+) -> list[dict[str, str]]:
+    """Livres de l'ancien résumé que le nouveau ne cite plus (Issue #508).
+
+    Sans frise (émission sans transcription), rien d'autre ne signale un livre
+    que le LLM a oublié : la page de génération les affiche.
+    """
+    if not ancien_avis or not ancien_avis.get("summary"):
+        return []
+    from .utils.reperage_passages import livres_du_resume
+
+    ecartes = ancien_avis.get("livres_ecartes")
+    cites = {
+        normalize_for_matching(ligne.titre)
+        for ligne in livres_du_resume(nouveau_resume, ecartes)
+    }
+    perdus: dict[str, dict[str, str]] = {}
+    for ligne in livres_du_resume(ancien_avis["summary"], ecartes):
+        cle = normalize_for_matching(ligne.titre)
+        if cle not in cites:
+            perdus.setdefault(cle, {"titre": ligne.titre, "auteur": ligne.auteur})
+    return list(perdus.values())
+
+
 @app.post("/api/avis-critiques/save")
 async def save_avis_critiques(request: SaveAvisCritiquesRequest) -> JSONResponse:
     """
@@ -5454,6 +5523,9 @@ async def save_avis_critiques(request: SaveAvisCritiquesRequest) -> JSONResponse
             {"episode_oid": request.episode_id}
         )
 
+        # Issue #508 : livres de l'ancien résumé que le nouveau ne cite plus
+        livres_non_cites = _livres_non_cites(existing, request.summary)
+
         # Nettoyer metadata pour ne pas stocker page_text (trop volumineux)
         metadata_clean = {k: v for k, v in request.metadata.items() if k != "page_text"}
 
@@ -5484,6 +5556,13 @@ async def save_avis_critiques(request: SaveAvisCritiquesRequest) -> JSONResponse
             avis_id = str(insert_result.inserted_id)
             logger.info(f"Avis critique créé: {avis_id}")
 
+        # Issue #508 : les livres de l'émission se rattachent de nouveau à la
+        # revalidation ; ceux qui ne reviennent pas sont purgés en fin de validation
+        try:
+            mongodb_service.detacher_livres_de_episode(request.episode_id, avis_id)
+        except Exception as detach_err:
+            logger.error(f"Livres non détachés pour {request.episode_id}: {detach_err}")
+
         # Issue #185: Vider le cache livresauteurs_cache car le summary a changé
         try:
             deleted = livres_auteurs_cache_service.delete_cache_by_episode(
@@ -5505,7 +5584,13 @@ async def save_avis_critiques(request: SaveAvisCritiquesRequest) -> JSONResponse
         except Exception as e:
             logger.error(f"Passages non recalculés pour {request.episode_id}: {e}")
 
-        return JSONResponse(content={"success": True, "avis_critique_id": avis_id})
+        return JSONResponse(
+            content={
+                "success": True,
+                "avis_critique_id": avis_id,
+                "livres_non_cites": livres_non_cites,
+            }
+        )
 
     except HTTPException:
         # Re-raise HTTPException telles quelles (400, 404, etc.)

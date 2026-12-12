@@ -1,6 +1,7 @@
 """Service MongoDB pour la gestion des épisodes."""
 
 import contextlib
+import logging
 import os
 import re
 from collections.abc import Iterable
@@ -18,6 +19,9 @@ from .dashboard_stats_invalidation_listener import DashboardStatsInvalidationLis
 
 
 load_dotenv()
+
+
+logger = logging.getLogger(__name__)
 
 
 class MongoDBService:
@@ -2074,6 +2078,133 @@ class MongoDBService:
                 f"Erreur lors de la mise à jour de l'auteur {author_id} avec le livre {book_id}: {e}"
             )
             # Ne pas raise pour ne pas bloquer la création du livre
+
+    def detacher_livres_de_episode(
+        self, episode_oid: str, avis_critique_id: str
+    ) -> list[ObjectId]:
+        """Retire l'épisode (et son avis) de tous ses livres, sans en supprimer.
+
+        Un nouveau résumé remet en cause les livres de l'émission : ils se
+        rattachent de nouveau à la revalidation (même document, mêmes Passages
+        corrigés). Les ids détachés s'ajoutent à `avis_critiques.livres_detaches`
+        pour que la fin de la validation purge ceux qui ne sont pas revenus.
+
+        Returns:
+            Les ids des livres qui étaient rattachés à l'épisode.
+        """
+        assert self.livres_collection is not None
+        assert self.avis_critiques_collection is not None
+        livre_ids = [
+            livre["_id"]
+            for livre in self.livres_collection.find(
+                {"episodes": episode_oid}, {"_id": 1}
+            )
+        ]
+        if livre_ids:
+            self.livres_collection.update_many(
+                {"_id": {"$in": livre_ids}},
+                {
+                    "$pull": {
+                        "episodes": episode_oid,
+                        "avis_critiques": avis_critique_id,
+                    }
+                },
+            )
+            self.avis_critiques_collection.update_one(
+                {"_id": ObjectId(avis_critique_id)},
+                {"$addToSet": {"livres_detaches": {"$each": livre_ids}}},
+            )
+        return list(livre_ids)
+
+    def purger_livres_detaches(self, episode_oid: str) -> dict[str, int]:
+        """Purge les livres détachés de l'épisode qui ne sont pas revenus.
+
+        À appeler quand tous les livres de l'émission sont validés : un livre
+        noté dans `avis_critiques.livres_detaches` et toujours absent de
+        `livres.episodes` n'est plus cité par le résumé. `livres_detaches` est
+        vidé ensuite, y compris des livres revenus.
+        """
+        assert self.livres_collection is not None
+        assert self.avis_critiques_collection is not None
+        avis = self.avis_critiques_collection.find_one({"episode_oid": episode_oid})
+        detaches = [ObjectId(oid) for oid in (avis or {}).get("livres_detaches") or []]
+        if not avis or not detaches:
+            return self._rapport_purge()
+
+        revenus = {
+            livre["_id"]
+            for livre in self.livres_collection.find(
+                {"_id": {"$in": detaches}, "episodes": episode_oid}, {"_id": 1}
+            )
+        }
+        rapport = self._purger_livres(
+            episode_oid, [oid for oid in detaches if oid not in revenus]
+        )
+        self.avis_critiques_collection.update_one(
+            {"_id": avis["_id"]}, {"$set": {"livres_detaches": []}}
+        )
+        return rapport
+
+    def retirer_livres_de_episode(
+        self, episode_oid: str, avis_critique_id: str, livre_ids: list[ObjectId]
+    ) -> dict[str, int]:
+        """Détache puis purge des livres de l'épisode (orphelins déjà en base)."""
+        assert self.livres_collection is not None
+        self.livres_collection.update_many(
+            {"_id": {"$in": livre_ids}},
+            {"$pull": {"episodes": episode_oid, "avis_critiques": avis_critique_id}},
+        )
+        return self._purger_livres(episode_oid, livre_ids)
+
+    @staticmethod
+    def _rapport_purge() -> dict[str, int]:
+        return {
+            "livres_supprimes": 0,
+            "livres_delies": 0,
+            "auteurs_supprimes": 0,
+            "passages_supprimes": 0,
+            "signalements_supprimes": 0,
+        }
+
+    def _purger_livres(
+        self, episode_oid: str, livre_ids: list[ObjectId]
+    ) -> dict[str, int]:
+        """Pour des livres déjà détachés de l'épisode : supprime leurs Passages
+        de l'émission et les signalements, puis le livre s'il n'a plus aucun
+        épisode, puis son auteur s'il n'a plus aucun livre."""
+        assert self.livres_collection is not None
+        assert self.auteurs_collection is not None
+        passages = self.get_collection("passages")
+        signalements = self.get_collection("signalements")
+        rapport = self._rapport_purge()
+        for livre_id in livre_ids:
+            cle = {"episode_oid": episode_oid, "livre_oid": str(livre_id)}
+            rapport["passages_supprimes"] += passages.delete_many(cle).deleted_count
+            rapport["signalements_supprimes"] += signalements.delete_many(
+                cle
+            ).deleted_count
+            self.get_collection("livresauteurs_cache").delete_many(
+                {"episode_oid": episode_oid, "book_id": livre_id}
+            )
+            livre = self.livres_collection.find_one({"_id": livre_id})
+            if livre is None:
+                continue
+            if livre.get("episodes"):
+                rapport["livres_delies"] += 1
+                continue
+            self.livres_collection.delete_one({"_id": livre_id})
+            rapport["livres_supprimes"] += 1
+            auteur_id = livre.get("auteur_id")
+            if auteur_id is None:
+                continue
+            self.auteurs_collection.update_one(
+                {"_id": auteur_id}, {"$pull": {"livres": str(livre_id)}}
+            )
+            if not self.livres_collection.count_documents({"auteur_id": auteur_id}):
+                self.auteurs_collection.delete_one({"_id": auteur_id})
+                rapport["auteurs_supprimes"] += 1
+        logger.info(f"Purge des livres détachés de l'épisode {episode_oid}: {rapport}")
+        return rapport
 
     def _reuse_existing_book(
         self,
