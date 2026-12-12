@@ -59,7 +59,8 @@ export function motsReperes(...livres) {
  * La plus longue suite de mots de `mots` (à partir du mot `i`) qui reprend, mot pour mot et
  * séparés seulement par des espaces ou des apostrophes, une partie d'une expression.
  * Elle ne compte que si elle contient au moins deux Mots repères : un mot vide ou une initiale
- * seuls à côté d'un seul Mot repère ne font pas partie de l'expression.
+ * seuls à côté d'un seul Mot repère ne font pas partie de l'expression. Seule exception :
+ * l'expression retrouvée en entier compte dès un Mot repère (« Cet été-là » n'en a qu'un).
  */
 function suiteDExpression(mots, i, expressions, texte) {
   let meilleure = 0;
@@ -73,7 +74,8 @@ function suiteDExpression(mots, i, expressions, texte) {
         && LIEN.test(texte.slice(mots[i + k - 1].fin, mots[i + k].debut))
       ) k += 1;
       const reperes = mots.slice(i, i + k).filter((m) => m.repere).length;
-      if (reperes >= 2 && k > meilleure) meilleure = k;
+      const enEntier = debut === 0 && k === expression.length;
+      if ((reperes >= 2 || (enEntier && reperes >= 1)) && k > meilleure) meilleure = k;
     }
   }
   return meilleure;
