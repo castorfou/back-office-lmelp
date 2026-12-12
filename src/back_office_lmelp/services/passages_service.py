@@ -1381,12 +1381,18 @@ class CorrectionPassages:
         livre = next((s for s in etat["sans_passage"] if designe(s)), None)
         if livre is None:
             raise CorrectionRefuseeError(f"« {titre} » n'est pas un livre à placer")
+        # le trou est celui que la page montre : un Passage dont le livre n'est
+        # plus dans le résumé n'y est pas rendu, il ne bouche donc rien
+        lignes = self.service._livres_du_resume(episode_oid)
+        noms = self.service._noms_des_livres(episode_oid, lignes)
+        citations = self.service._citations(episode_oid, noms, lignes)
+        rendus = [
+            p
+            for p in self._visibles(episode_oid)
+            if self.service._cle_citation(p, noms) in citations
+        ]
         trou = next(
-            (
-                t
-                for t in self._trous(episode_oid, self._visibles(episode_oid))
-                if t[0] <= debut_ms < t[1]
-            ),
+            (t for t in self._trous(episode_oid, rendus) if t[0] <= debut_ms < t[1]),
             None,
         )
         debuts, _ = self._phrases(episode_oid)
@@ -1399,15 +1405,11 @@ class CorrectionPassages:
                 "Un livre commence au début d'une phrase du trou"
             )
         # une citation autre que la première d'un livre se reconnaît à son critique
-        lignes = self.service._livres_du_resume(episode_oid)
-        noms = self.service._noms_des_livres(episode_oid, lignes)
         citation_seconde = any(
             citation[1]
             and lv.titre == livre["titre_resume"]
             and lv.critique == livre["critique"]
-            for citation, lv in self.service._citations(
-                episode_oid, noms, lignes
-            ).items()
+            for citation, lv in citations.items()
         )
         # le Passage qu'on avait remis à placer est remplacé par celui-ci
         anciens: list[dict[str, Any]] = [{"titre": livre["titre_resume"]}]
