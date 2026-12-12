@@ -264,8 +264,11 @@ def test_un_echec_du_reperage_ne_fait_pas_echouer_la_validation(
     assert "segments illisibles" in caplog.text
 
 
-def test_un_nouveau_resume_garde_le_lien_des_livres_deja_en_base(client, db, episode):
-    # le livre est en base pour cet épisode ; un nouveau résumé vide le cache
+def test_un_nouveau_resume_detache_les_livres_jusqu_a_leur_revalidation(
+    client, db, episode
+):
+    """Le livre est détaché de l'épisode à la sauvegarde (Issue #508) : le
+    Passage n'a plus son lien jusqu'à la revalidation du livre, qui le rend."""
     db.livres.insert_one(
         {
             "_id": ObjectId(LIVRE_VIVRE_APRES),
@@ -287,7 +290,8 @@ def test_un_nouveau_resume_garde_le_lien_des_livres_deja_en_base(client, db, epi
     passages = {
         p["titre"]: p for p in passages_et_sans_passage(client, episode)["passages"]
     }
-    assert passages["Vivre après"]["livre_id"] == LIVRE_VIVRE_APRES
+    assert passages["Vivre après"]["livre_id"] != LIVRE_VIVRE_APRES
+    assert db.livres.find_one({"_id": ObjectId(LIVRE_VIVRE_APRES)})["episodes"] == []
 
 
 def test_un_passage_corrige_d_un_titre_ecarte_est_masque_puis_revient(
