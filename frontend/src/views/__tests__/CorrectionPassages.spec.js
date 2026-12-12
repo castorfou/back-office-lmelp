@@ -992,7 +992,7 @@ describe('CorrectionPassages', () => {
   });
 
   describe('Issue #472 — Mots repères du Passage sélectionné', () => {
-    // « On commence avec Le Fondateur. » : « Fondateur » est un Mot repère du titre de A
+    // « On commence avec Le Fondateur. » : « Le Fondateur » est le titre de A, surligné en entier
     const marques = (page) => page.findAll('mark.repere').map((m) => m.text());
 
     it('surligne dans la transcription les Mots repères du Passage sélectionné, à sa couleur', async () => {
@@ -1000,7 +1000,7 @@ describe('CorrectionPassages', () => {
 
       await carte(page, PASSAGE_A).trigger('click');
 
-      expect(marques(page)).toContain('Fondateur');
+      expect(marques(page)).toContain('Le Fondateur');
       const couleurA = carte(page, PASSAGE_A).attributes('style');
       const couleur = couleurA.match(/#[0-9a-f]{6}/i)[0];
       expect(page.find('mark.repere').attributes('style')).toContain(couleur);
@@ -1038,7 +1038,7 @@ describe('CorrectionPassages', () => {
     it('suit le titre du livre quand le Passage est rechargé (validation dans Livres et Auteurs)', async () => {
       const page = await monter();
       await carte(page, PASSAGE_A).trigger('click');
-      expect(marques(page)).toContain('Fondateur');
+      expect(marques(page)).toContain('Le Fondateur');
 
       // le livre validé a un autre titre en base : le Passage rechargé le porte
       actualiser(EPISODE_ID, sansSegments(etatEmission({
@@ -1046,7 +1046,7 @@ describe('CorrectionPassages', () => {
       })));
       await flushPromises();
 
-      expect(marques(page)).toEqual(['courrier']);
+      expect(marques(page)).toEqual(['Le courrier']);
     });
 
     it('ne surligne rien pour un Passage figé, même sélectionné', async () => {

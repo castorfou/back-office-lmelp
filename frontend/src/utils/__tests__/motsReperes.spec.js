@@ -59,8 +59,8 @@ describe('decouper', () => {
 
   it('isole chaque occurrence, casse et accents ignorés', () => {
     expect(decouper('On commence avec le FONDATEUR. Nelly Kaprielian dit', mots)).toEqual([
-      { texte: 'On commence avec le ', repere: false },
-      { texte: 'FONDATEUR', repere: true },
+      { texte: 'On commence avec ', repere: false },
+      { texte: 'le FONDATEUR', repere: true },
       { texte: '. ', repere: false },
       { texte: 'Nelly Kaprielian', repere: true },
       { texte: ' dit', repere: false },
@@ -94,6 +94,22 @@ describe('decouper', () => {
         { texte: ' Eliassine, des ', repere: false },
         { texte: 'Français', repere: true },
       ]);
+    });
+
+    it('surligne un titre court en entier même s\'il n\'a qu\'un seul Mot repère', () => {
+      // « Cet » est un mot vide et « là » a moins de 3 lettres : « été » est le seul Mot repère
+      const court = motsReperes({ auteur: 'Véronique Olmi', titre: 'Cet été-là' });
+      expect(decouper('Cet été-là, le huitième roman de Véronique Olmich', court)).toEqual([
+        { texte: 'Cet été-là', repere: true },
+        { texte: ', le huitième roman de ', repere: false },
+        { texte: 'Véronique', repere: true },
+        { texte: ' Olmich', repere: false },
+      ]);
+    });
+
+    it('ne surligne pas la seule partie d\'un titre court qui ne porte pas de Mot repère', () => {
+      const court = motsReperes({ auteur: 'Véronique Olmi', titre: 'Cet été-là' });
+      expect(decouper('là, cet homme', court).some((x) => x.repere)).toBe(false);
     });
 
     it('ne réunit pas deux mots séparés par une ponctuation', () => {
