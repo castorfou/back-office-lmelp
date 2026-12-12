@@ -374,6 +374,8 @@ def test_retirer_ne_touche_pas_un_livre_que_le_resume_cite_encore(client, db, ep
     assert db.passages.count_documents({"livre_oid": str(livre["livre_id"])}) == 1
 
 
+# chaque validation relance le repérage des Passages (~1,4 s en CI) : dix livres
+@pytest.mark.timeout(90)
 def test_regenerer_avec_un_titre_change_ne_laisse_qu_un_livre_et_un_passage(
     client, db, episode
 ):
