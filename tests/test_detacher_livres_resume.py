@@ -36,6 +36,7 @@ def db() -> Iterator[Any]:
         "db": base,
         "episodes_collection": base.episodes,
         "avis_critiques_collection": base.avis_critiques,
+        "avis_collection": base.avis,
         "emissions_collection": base.emissions,
         "livresauteurs_cache_collection": base.livresauteurs_cache,
         "auteurs_collection": base.auteurs,
@@ -331,6 +332,113 @@ def test_la_purge_a_lieu_aussi_quand_babelio_verifie_tous_les_livres(
             ],
         },
     )
+
+    assert response.status_code == 200, response.text
+    assert db.livres.find_one({"_id": vivre_apres["_id"]}) is None
+
+
+def retirer(client: TestClient, db: Any, episode: str, *livre_ids: ObjectId) -> Any:
+    emission = db.emissions.find_one({"episode_id": ObjectId(episode)})
+    return client.post(
+        f"/api/emissions/{emission['_id']}/livres-orphelins/retirer",
+        json={"livre_oids": [str(oid) for oid in livre_ids]},
+    )
+
+
+def test_retirer_un_livre_orphelin_le_purge_avec_ses_passages(client, db, episode):
+    montaigne = ajouter_livre(
+        db, episode, "Journal de voyage en Italie", "Michel de Montaigne"
+    )
+
+    response = retirer(client, db, episode, montaigne["livre_id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["livres_supprimes"] == 1
+    assert db.livres.find_one({"_id": montaigne["livre_id"]}) is None
+    assert db.auteurs.find_one({"_id": montaigne["auteur_id"]}) is None
+    assert db.passages.count_documents({"livre_oid": str(montaigne["livre_id"])}) == 0
+
+
+def test_retirer_ne_touche_pas_un_livre_que_le_resume_cite_encore(client, db, episode):
+    livre = ajouter_livre(db, episode, "Rouge Truite", "Pierric Bailly")
+    emission = db.emissions.find_one({"episode_id": ObjectId(episode)})
+    db.avis.insert_one(
+        {"emission_oid": str(emission["_id"]), "livre_oid": str(livre["livre_id"])}
+    )
+
+    response = retirer(client, db, episode, livre["livre_id"])
+
+    assert response.status_code == 200, response.text
+    assert response.json()["livres_supprimes"] == 0
+    assert db.livres.find_one({"_id": livre["livre_id"]})["episodes"] == [episode]
+    assert db.passages.count_documents({"livre_oid": str(livre["livre_id"])}) == 1
+
+
+def test_regenerer_avec_un_titre_change_ne_laisse_qu_un_livre_et_un_passage(
+    client, db, episode
+):
+    """Cas Montaigne (émission du 24/12/2023) : le nouveau résumé écrit le titre
+    plus long, la revalidation crée un second livre ; l'ancien et son Passage
+    corrigé ne doivent pas rester."""
+    from back_office_lmelp.services.passages_service import passages_service
+    from back_office_lmelp.utils.reperage_passages import livres_du_resume
+
+    ancien_titre = "Vivre après"
+    nouveau_titre = "Vivre après, ou la vie d'après"
+    sortie = {
+        "transcription": [
+            {"offsets": {"from": debut, "to": fin}, "text": texte}
+            for debut, fin, texte in TEMOIN["segments"]
+        ]
+    }
+    passages_service.enregistrer_segments(episode, sortie)
+    passages_service.recalculer(episode)
+    ancien_livre = db.livres.find_one({"titre": ancien_titre})
+    ancien_passage = db.passages.find_one(
+        {"episode_oid": episode, "livre_oid": str(ancien_livre["_id"])}
+    )
+    assert ancien_passage is not None
+    db.passages.update_one(
+        {"_id": ancien_passage["_id"]}, {"$set": {"origine": "corrige"}}
+    )
+
+    nouveau_resume = TEMOIN["resume"].replace(ancien_titre, nouveau_titre)
+    sauvegarder(client, episode, nouveau_resume)
+    lignes = list(
+        {ligne.titre: ligne for ligne in livres_du_resume(nouveau_resume)}.values()
+    )
+    for ligne in lignes:
+        valider_ligne(client, db, episode, ligne)
+
+    livres = list(db.livres.find({"titre": {"$regex": "^Vivre après"}}))
+    assert [livre["titre"] for livre in livres] == [nouveau_titre]
+    passages = list(
+        db.passages.find({"episode_oid": episode, "titre": {"$regex": "^Vivre après"}})
+    )
+    assert len(passages) == 1
+    assert passages[0]["livre_oid"] == str(livres[0]["_id"])
+    assert db.livres.count_documents({"episodes": episode}) == len(lignes)
+    assert db.auteurs.count_documents({"nom": "Jérôme Garcin"}) == 1
+
+
+def test_la_purge_a_lieu_aussi_apres_le_traitement_automatique(client, db, episode):
+    from back_office_lmelp.utils.reperage_passages import livres_du_resume
+
+    nouveau_resume = sans_la_ligne(TEMOIN["resume"], "Vivre après")
+    vivre_apres = db.livres.find_one({"titre": "Vivre après"})
+    sauvegarder(client, episode, nouveau_resume)
+    for ligne in livres_du_resume(nouveau_resume):
+        db.livresauteurs_cache.insert_one(
+            {
+                "episode_oid": episode,
+                "auteur": ligne.auteur,
+                "titre": ligne.titre,
+                "editeur": ligne.editeur,
+                "status": "verified",
+            }
+        )
+
+    response = client.post("/api/livres-auteurs/auto-process-verified")
 
     assert response.status_code == 200, response.text
     assert db.livres.find_one({"_id": vivre_apres["_id"]}) is None

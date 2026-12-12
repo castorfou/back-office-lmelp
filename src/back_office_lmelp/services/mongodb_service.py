@@ -2146,12 +2146,13 @@ class MongoDBService:
         return rapport
 
     def retirer_livres_de_episode(
-        self, episode_oid: str, livre_ids: list[ObjectId]
+        self, episode_oid: str, avis_critique_id: str, livre_ids: list[ObjectId]
     ) -> dict[str, int]:
         """Détache puis purge des livres de l'épisode (orphelins déjà en base)."""
         assert self.livres_collection is not None
         self.livres_collection.update_many(
-            {"_id": {"$in": livre_ids}}, {"$pull": {"episodes": episode_oid}}
+            {"_id": {"$in": livre_ids}},
+            {"$pull": {"episodes": episode_oid, "avis_critiques": avis_critique_id}},
         )
         return self._purger_livres(episode_oid, livre_ids)
 

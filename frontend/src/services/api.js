@@ -637,6 +637,19 @@ export const avisService = {
   },
 
   /**
+   * Retire de l'épisode des livres que le résumé ne cite pas (Issue #508)
+   * @param {string} emissionId - ID de l'émission
+   * @param {string[]} livreOids - IDs des livres listés par la bannière
+   * @returns {Promise<Object>} Rapport {livres_supprimes, livres_delies, auteurs_supprimes, ignores, ...}
+   */
+  async retirerLivresOrphelins(emissionId, livreOids) {
+    const response = await api.post(`/emissions/${emissionId}/livres-orphelins/retirer`, {
+      livre_oids: livreOids,
+    });
+    return response.data;
+  },
+
+  /**
    * Met à jour un avis (résolution manuelle d'entité)
    * @param {string} avisId - ID de l'avis
    * @param {Object} data - Données à mettre à jour

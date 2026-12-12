@@ -1752,6 +1752,47 @@ def retablir_livre(emission_id: str, titre: str) -> dict[str, Any]:
     return {"livres_ecartes": _serialize_livres_ecartes(livres_ecartes)}
 
 
+class RetirerLivresOrphelinsRequest(BaseModel):
+    """Livres de l'émission que la bannière dit absents de l'avis critique."""
+
+    livre_oids: list[str]
+
+
+@app.post("/api/emissions/{emission_id}/livres-orphelins/retirer")
+def retirer_livres_orphelins(
+    emission_id: str, request: RetirerLivresOrphelinsRequest
+) -> dict[str, Any]:
+    """Retire de l'émission des livres que son résumé ne cite pas (Issue #508).
+
+    Même purge qu'à la fin de la validation : Passages et signalements de
+    l'émission, livre sans autre épisode, auteur sans autre livre. La bannière
+    a pu vieillir : un livre qu'un avis cite maintenant, ou qui n'est plus lié
+    à l'épisode, est ignoré.
+    """
+    emission = _get_emission_for_livres_ecartes(emission_id)
+    episode_oid = str(emission.get("episode_id") or "")
+    if not episode_oid:
+        raise HTTPException(status_code=404, detail="Émission sans épisode associé")
+    assert mongodb_service.livres_collection is not None
+
+    cites = {
+        avis.get("livre_oid")
+        for avis in mongodb_service.get_avis_by_emission(emission_id)
+    }
+    demandes = [ObjectId(oid) for oid in request.livre_oids if ObjectId.is_valid(oid)]
+    rattaches = {
+        livre["_id"]
+        for livre in mongodb_service.livres_collection.find(
+            {"_id": {"$in": demandes}, "episodes": episode_oid}, {"_id": 1}
+        )
+    }
+    a_retirer = [oid for oid in demandes if oid in rattaches and str(oid) not in cites]
+    rapport = mongodb_service.retirer_livres_de_episode(
+        episode_oid, str(emission["avis_critique_id"]), a_retirer
+    )
+    return {**rapport, "ignores": len(request.livre_oids) - len(a_retirer)}
+
+
 @app.get("/api/emissions/{emission_id}/details", response_model=dict[str, Any])
 async def get_emission_details(emission_id: str) -> dict[str, Any]:
     """
