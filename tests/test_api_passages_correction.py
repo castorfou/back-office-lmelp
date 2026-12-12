@@ -507,6 +507,33 @@ def test_un_livre_depose_va_jusqu_a_la_fin_du_trou(client, episode, trou):
     assert response.status_code == 422
 
 
+def test_un_passage_non_rendu_ne_bouche_pas_le_trou_affiche(client, db, episode, trou):
+    """Un Passage dont le livre n'est plus dans le résumé n'est pas rendu : le
+    trou que la page montre est donc entier, et le livre s'y dépose jusqu'à sa
+    fin (livre recréé sous un autre titre, son ancien Passage reste en base)."""
+    db.passages.insert_one(
+        {
+            "episode_oid": episode,
+            "titre": "Un livre qui n'est plus au résumé",
+            "debut_ms": trou["debut_ms"],
+            "fin_ms": trou["debut_ms"] + (trou["fin_ms"] - trou["debut_ms"]) // 3,
+            "origine": "auto",
+            "supprime": False,
+        }
+    )
+    affiches = [p["titre"] for p in lire(client, episode)["passages"]]
+    assert "Un livre qui n'est plus au résumé" not in affiches
+
+    response = deposer(client, episode, trou)
+
+    assert response.status_code == 200, response.text
+    depose = passage(client, episode, "Vivre après")
+    assert (depose["debut_ms"], depose["fin_ms"]) == (
+        trou["debut_ms"],
+        trou["fin_ms"],
+    )
+
+
 def test_un_livre_depose_peut_commencer_a_une_phrase_du_trou(client, episode, trou):
     debut = phrase_apres(trou["debut_ms"], 3)
 
