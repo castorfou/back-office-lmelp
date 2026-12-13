@@ -573,6 +573,41 @@ class LivresAuteursCacheService:
         result = cache_collection.delete_many({"_id": {"$in": ids}})
         return int(result.deleted_count)
 
+    def reopen_entry(self, cache_id: ObjectId) -> bool:
+        """Remet une entrée `mongo` à traiter, sans aucune trace de sa validation.
+
+        L'entrée garde le livre tel que le résumé le cite (`auteur`, `titre`,
+        `titre_resume`, `editeur`) et passe à `not_found` : la ligne propose
+        « Ajouter » avec ces valeurs, sans suggestion Babelio à reprendre.
+
+        Returns:
+            True si l'entrée existe, False sinon
+        """
+        cache_collection = self.mongodb_service.get_collection("livresauteurs_cache")
+        result = cache_collection.update_one(
+            {"_id": cache_id},
+            {
+                "$set": {"status": "not_found", "updated_at": datetime.now()},
+                "$unset": dict.fromkeys(
+                    (
+                        "book_id",
+                        "author_id",
+                        "processed_at",
+                        "validated_author",
+                        "validated_title",
+                        "validation_status",
+                        "suggested_author",
+                        "suggested_title",
+                        "babelio_url",
+                        "babelio_publisher",
+                        "summary_corrected",
+                    ),
+                    "",
+                ),
+            },
+        )
+        return bool(result.matched_count > 0)
+
     def delete_cache_entry(self, cache_id: ObjectId) -> dict[str, Any] | None:
         """
         Supprime une entrée de cache précise par son `_id`.

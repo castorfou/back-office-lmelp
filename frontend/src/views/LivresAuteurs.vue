@@ -444,6 +444,15 @@
                       🗑️ Supprimer
                     </button>
                   </template>
+                  <button
+                    v-else-if="book.cache_id"
+                    @click="rouvrirLivre(book)"
+                    class="btn btn-outline-secondary btn-sm"
+                    data-testid="reopen-book-btn"
+                    title="Défaire la validation pour corriger ce livre"
+                  >
+                    ↩ Rouvrir
+                  </button>
                   <span v-else class="mongo-status">-</span>
                 </td>
               </tr>
@@ -2000,6 +2009,24 @@ export default {
       this.manualUrlError = null;
       this.manualUrlBlocked = false;
       this.manualExtractingFromUrl = false;
+    },
+
+    /**
+     * Défait la validation d'un livre « Traité » : le résumé retrouve sa ligne
+     * d'origine et le livre repasse à traiter.
+     */
+    async rouvrirLivre(book) {
+      if (!window.confirm(
+        `Rouvrir « ${book.titre} » ? Le livre validé est détaché de l'émission et le résumé retrouve sa ligne d'origine.`
+      )) return;
+      this.deleteError = null;
+      try {
+        await livresAuteursService.rouvrirLivre(book.cache_id);
+        await this.loadBooksForEpisode();
+        await this.refreshEpisodeBadges();
+      } catch (error) {
+        this.deleteError = `Réouverture de « ${book.titre} » impossible : ${error.message}`;
+      }
     },
 
     /**

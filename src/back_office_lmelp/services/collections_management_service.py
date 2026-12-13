@@ -464,6 +464,61 @@ class CollectionsManagementService:
         except Exception as e:
             raise Exception(f"Erreur lors de la validation/ajout: {e}") from e
 
+    def rouvrir_livre(self, cache_id: str) -> dict[str, Any]:
+        """Défait la validation d'un livre déjà traité pour pouvoir le corriger.
+
+        - le résumé retrouve la ligne qu'il avait avant la validation (auteur de
+          l'entrée de cache, `titre_resume`) ;
+        - l'entrée de cache repasse à traiter (`reopen_entry`) ;
+        - l'émission est détachée du livre validé, supprimé s'il n'est plus cité
+          nulle part (`retirer_livres_de_episode`).
+
+        Raises:
+            ValueError: entrée introuvable ou pas encore traitée.
+        """
+        from ..utils.summary_updater import replace_book_in_summary
+
+        object_id = ObjectId(cache_id)
+        entree = livres_auteurs_cache_service.get_cache_entry_by_id(object_id)
+        if entree is None:
+            raise ValueError("Entrée de cache non trouvée")
+        if entree.get("status") != "mongo":
+            raise ValueError("Ce livre n'est pas encore traité")
+
+        episode_oid = entree["episode_oid"]
+        avis_critique_id = str(entree["avis_critique_id"])
+        book_id = entree.get("book_id")
+        auteur_resume = entree["auteur"]
+        titre_resume = entree.get("titre_resume") or entree["titre"]
+        auteur_valide = entree.get("validated_author") or entree.get("suggested_author")
+        titre_valide = entree.get("validated_title") or entree.get("suggested_title")
+
+        if auteur_valide and titre_valide:
+            avis_critique = self.mongodb_service.get_avis_critique_by_id(
+                avis_critique_id
+            )
+            if avis_critique:
+                resume = replace_book_in_summary(
+                    summary=avis_critique.get("summary", ""),
+                    original_author=auteur_valide,
+                    original_title=titre_valide,
+                    corrected_author=auteur_resume,
+                    corrected_title=titre_resume,
+                )
+                self.mongodb_service.update_avis_critique(
+                    avis_critique_id, {"summary": resume}
+                )
+
+        # L'entrée perd son book_id avant la purge : celle-ci supprime les entrées
+        # de cache qui pointent sur le livre retiré.
+        livres_auteurs_cache_service.reopen_entry(object_id)
+        rapport: dict[str, int] = {}
+        if book_id:
+            rapport = self.mongodb_service.retirer_livres_de_episode(
+                episode_oid, avis_critique_id, [book_id]
+            )
+        return {"reopened": True, "cache_id": cache_id, "purge": rapport}
+
     def _update_summary_with_correction(
         self,
         avis_critique_id: str,

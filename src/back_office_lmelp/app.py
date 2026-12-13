@@ -191,6 +191,12 @@ class ValidateSuggestionRequest(BaseModel):
     programme: bool | None = None
 
 
+class RouvrirLivreRequest(BaseModel):
+    """Livre déjà traité à rouvrir pour le corriger."""
+
+    cache_id: str
+
+
 class AutoProcessVerifiedRequest(BaseModel):
     """Modèle pour cibler un livre précis lors de l'auto-processing (Issue #282)."""
 
@@ -3307,6 +3313,32 @@ def delete_cache_entry(cache_id: str) -> dict[str, Any]:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+
+
+@app.post("/api/livres-auteurs/rouvrir", response_model=dict[str, Any])
+async def rouvrir_livre(request: RouvrirLivreRequest) -> dict[str, Any]:
+    """Défait la validation d'un livre « Traité » : résumé, cache et lien à l'émission."""
+    if len(request.cache_id) != 24 or not all(
+        c in "0123456789abcdefABCDEF" for c in request.cache_id
+    ):
+        raise HTTPException(status_code=404, detail="Entrée de cache non trouvée")
+    try:
+        result = collections_management_service.rouvrir_livre(request.cache_id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=404 if "non trouvée" in str(e) else 409, detail=str(e)
+        ) from e
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+    entree = livres_auteurs_cache_service.get_cache_entry_by_id(
+        ObjectId(request.cache_id)
+    )
+    if entree:
+        try:
+            await asyncio.to_thread(passages_service.recalculer, entree["episode_oid"])
+        except Exception as e:
+            logger.error(f"Passages non recalculés pour {entree['episode_oid']}: {e}")
+    return result
 
 
 @app.post("/api/livres-auteurs/ecarter", response_model=dict[str, Any])

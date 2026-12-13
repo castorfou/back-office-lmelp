@@ -179,6 +179,11 @@ export const livresAuteursService = {
    * @param {string} auteur - Auteur tel qu'écrit dans le résumé
    * @returns {Promise<Object>} Registre à jour {livres_ecartes: [...]}
    */
+  async rouvrirLivre(cacheId) {
+    const response = await api.post('/livres-auteurs/rouvrir', { cache_id: cacheId });
+    return response.data;
+  },
+
   async ecarterLivreEpisode(episodeOid, titre, auteur) {
     const response = await api.post('/livres-auteurs/ecarter', {
       episode_oid: episodeOid,
