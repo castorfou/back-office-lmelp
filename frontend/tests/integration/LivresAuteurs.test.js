@@ -27,6 +27,7 @@ vi.mock('../../src/services/api.js', () => ({
     setValidationResults: vi.fn(),
     deleteCacheByEpisode: vi.fn(),
     ecarterLivreEpisode: vi.fn(),
+    rouvrirLivre: vi.fn(),
   },
   episodeService: {
     getAllEpisodes: vi.fn(),
@@ -613,6 +614,40 @@ describe('LivresAuteurs - Tests simplifiés', () => {
 
       const deleteButton = wrapper.find('[data-testid="delete-cache-entry-btn"]');
       expect(deleteButton.exists()).toBe(false);
+    });
+
+    it('propose "Rouvrir" pour un livre déjà en base, pas pour un livre à traiter', async () => {
+      await mountWithBooks([mockBookMongo]);
+      expect(wrapper.find('[data-testid="reopen-book-btn"]').exists()).toBe(true);
+
+      wrapper.unmount();
+      await mountWithBooks([mockBookNotFound]);
+      expect(wrapper.find('[data-testid="reopen-book-btn"]').exists()).toBe(false);
+    });
+
+    it('rouvre le livre par son cache_id après confirmation, puis recharge la liste', async () => {
+      await mountWithBooks([mockBookMongo]);
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      livresAuteursService.rouvrirLivre.mockResolvedValueOnce({ reopened: true });
+      livresAuteursService.getLivresAuteurs.mockResolvedValueOnce([
+        { ...mockBookMongo, status: 'not_found' }
+      ]);
+
+      await wrapper.find('[data-testid="reopen-book-btn"]').trigger('click');
+      await flushPromises();
+
+      expect(livresAuteursService.rouvrirLivre).toHaveBeenCalledWith(mockBookMongo.cache_id);
+      expect(wrapper.find('[data-testid="reopen-book-btn"]').exists()).toBe(false);
+    });
+
+    it('ne rouvre rien si la confirmation est refusée', async () => {
+      await mountWithBooks([mockBookMongo]);
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+      await wrapper.find('[data-testid="reopen-book-btn"]').trigger('click');
+      await flushPromises();
+
+      expect(livresAuteursService.rouvrirLivre).not.toHaveBeenCalled();
     });
 
     it('ouvre le modal de confirmation au clic sur "Supprimer"', async () => {
