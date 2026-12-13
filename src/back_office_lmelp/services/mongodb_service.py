@@ -1385,6 +1385,43 @@ class MongoDBService:
         # Sort: dates chronologically, critics alphabetically
         return sorted(date_tags) + sorted(critic_tags)
 
+    CALIBRE_ECARTS_IGNORES_COLLECTION = "calibre_ecarts_ignores"
+
+    def get_calibre_ecarts_ignores(self) -> dict[str, dict[str, Any]]:
+        """Écarts Calibre ignorés, par clé de contenu (au plus un document par clé)."""
+        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        return {doc["cle"]: doc for doc in collection.find({})}
+
+    def ignorer_calibre_ecart(
+        self,
+        cle: str,
+        type_: str,
+        calibre_id: int,
+        mongo_livre_id: str | None,
+        contenu: str,
+    ) -> None:
+        """Ignore un écart Calibre. Idempotent : un seul document par clé."""
+        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        collection.update_one(
+            {"cle": cle},
+            {
+                "$setOnInsert": {
+                    "cle": cle,
+                    "type": type_,
+                    "calibre_id": calibre_id,
+                    "mongo_livre_id": mongo_livre_id,
+                    "contenu": contenu,
+                    "ignore_le": datetime.now(UTC),
+                }
+            },
+            upsert=True,
+        )
+
+    def ne_plus_ignorer_calibre_ecart(self, cle: str) -> None:
+        """Annule l'ignore d'un écart Calibre. Idempotent."""
+        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        collection.delete_many({"cle": cle})
+
     def get_expected_calibre_tags(self, livre_ids: list[str]) -> dict[str, list[str]]:
         """Compute expected Calibre lmelp_ tags for multiple livres in bulk.
 

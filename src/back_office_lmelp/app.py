@@ -999,6 +999,39 @@ def get_calibre_ecarts() -> dict[str, Any] | JSONResponse:
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
+class CalibreEcartCle(BaseModel):
+    """Clé stable d'un écart Calibre (voir `get_ecarts`)."""
+
+    cle: str
+
+
+@app.post("/api/calibre/ecarts/ignorer", response_model=None)
+def ignorer_calibre_ecart(body: CalibreEcartCle) -> dict[str, str] | JSONResponse:
+    """Ignore un écart Calibre précis (idempotent). 404 si cet écart n'existe pas."""
+    try:
+        if not calibre_matching_service.ignorer_ecart(body.cle):
+            return JSONResponse(status_code=404, content={"error": "Écart inconnu"})
+        calibre_matching_service.invalidate_cache()
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error ignoring calibre ecart: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.post("/api/calibre/ecarts/ne-plus-ignorer", response_model=None)
+def ne_plus_ignorer_calibre_ecart(
+    body: CalibreEcartCle,
+) -> dict[str, str] | JSONResponse:
+    """Annule l'ignore d'un écart Calibre (idempotent)."""
+    try:
+        calibre_matching_service.ne_plus_ignorer_ecart(body.cle)
+        calibre_matching_service.invalidate_cache()
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error un-ignoring calibre ecart: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
 @app.post("/api/calibre/cache/invalidate", response_model=None)
 async def invalidate_calibre_cache() -> dict[str, str] | JSONResponse:
     """Invalide le cache du matching Calibre.

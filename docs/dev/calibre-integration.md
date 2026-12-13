@@ -100,7 +100,10 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
 - `get_ecarts()` : même liste groupée pour la page :
   - `auteurs`, `titres` : un écart par entrée
   - `tags` : une entrée par livre (`ecarts` typés, `tags_manquants`, `all_tags_to_copy` avec l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
-  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`
+  - `ignores` : les écarts ignorés qui existent encore (écart + `libelle` lisible + `ignore_le`)
+  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`, `total_ignores` (les compteurs d'écarts excluent les ignores)
+
+**Écarts ignorés** : collection MongoDB `calibre_ecarts_ignores`, un document par clé d'écart (`cle`, `type`, `calibre_id`, `mongo_livre_id`, `contenu`, `ignore_le`). Seule la clé exacte est ignorée : un écart de contenu différent sur le même livre reste visible. Les documents ne sont jamais purgés ; `_separer_ignores()` ne remonte que ceux dont l'écart existerait encore, et un ignore dont l'écart disparaît puis revient reste actif. `list_ecarts()` exclut les ignorés. La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`. Les gestes (`MongoDBService.ignorer_calibre_ecart()` par upsert, `ne_plus_ignorer_calibre_ecart()` par suppression) sont idempotents. `ignorer_ecart(cle)` retrouve l'écart dans le calcul courant : le serveur ne fait jamais confiance au contenu envoyé par le client.
 
 Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
 
@@ -114,6 +117,8 @@ Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tag
 |----------|---------|-------------|
 | `/api/calibre/matching` | GET | Résultats complets du matching avec statistiques par tier |
 | `/api/calibre/ecarts` | GET | Écarts typés groupés (auteurs, titres, tags manquants) |
+| `/api/calibre/ecarts/ignorer` | POST | Ignore un écart (`{"cle": ...}`), idempotent ; 404 si l'écart n'existe pas |
+| `/api/calibre/ecarts/ne-plus-ignorer` | POST | Annule l'ignore d'un écart (`{"cle": ...}`), idempotent |
 | `/api/calibre/cache/invalidate` | POST | Invalide le cache de 5 minutes |
 
 | `/api/calibre/onkindle` | GET | Livres Calibre tagués `onkindle`, enrichis MongoDB |

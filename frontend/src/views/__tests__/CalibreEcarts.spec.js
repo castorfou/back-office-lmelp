@@ -477,4 +477,94 @@ describe('CalibreEcarts.vue', () => {
       expect(wrapper.find('[data-test="stat-tags-link"]').exists()).toBe(true);
     });
   });
+
+  describe('Écarts ignorés (Issue #514)', () => {
+    const ecartIgnore = {
+      cle: 'tag_manquant|55|ghi|lmelp_160313',
+      type: 'tag_manquant',
+      calibre_id: 55,
+      calibre_title: 'La seule histoire',
+      mongo_livre_id: 'ghi',
+      tag: 'lmelp_160313',
+      libelle: 'Tag manquant : lmelp_160313',
+      ignore_le: '2026-12-13T08:00:00',
+    };
+
+    it('offers Ignorer on author rows, title rows and each tag', async () => {
+      await mountComponent();
+
+      // 2 auteurs + 1 titre
+      expect(wrapper.findAll('[data-test="ignore-btn"]').length).toBe(3);
+      // 3 tags manquants au total
+      expect(wrapper.findAll('[data-test="ignore-tag-btn"]').length).toBe(3);
+    });
+
+    it('ignoring one tag posts its own key only, then reloads', async () => {
+      await mountComponent();
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      axios.get.mockClear();
+
+      const boutons = wrapper.findAll('[data-test="ignore-tag-btn"]');
+      await boutons[2].trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ignorer', {
+        cle: 'tag_manquant|66|jkl|lmelp_michel_crement',
+      });
+      expect(axios.get).toHaveBeenCalledWith('/api/calibre/ecarts');
+    });
+
+    it('ignoring an author gap posts the gap key', async () => {
+      await mountComponent();
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+
+      await wrapper.findAll('[data-test="ignore-btn"]')[0].trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ignorer', {
+        cle: mockEcartsData.auteurs[0].cle,
+      });
+    });
+
+    it('lists applicable ignored gaps in a collapsed section', async () => {
+      await mountComponent({
+        ...mockEcartsData,
+        ignores: [ecartIgnore],
+      });
+
+      expect(wrapper.find('[data-test="ignored-count"]').text()).toBe('1');
+      expect(wrapper.findAll('[data-test="ignored-row"]').length).toBe(0);
+
+      await wrapper.find('[data-test="section-ignored-header"]').trigger('click');
+
+      const rows = wrapper.findAll('[data-test="ignored-row"]');
+      expect(rows.length).toBe(1);
+      expect(rows[0].find('[data-test="ignored-label"]').text()).toBe(
+        'Tag manquant : lmelp_160313'
+      );
+    });
+
+    it('Ne plus ignorer posts the key and reloads', async () => {
+      await mountComponent({ ...mockEcartsData, ignores: [ecartIgnore] });
+      await wrapper.find('[data-test="section-ignored-header"]').trigger('click');
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      axios.get.mockClear();
+
+      await wrapper.find('[data-test="un-ignore-btn"]').trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ne-plus-ignorer', {
+        cle: ecartIgnore.cle,
+      });
+      expect(axios.get).toHaveBeenCalledWith('/api/calibre/ecarts');
+    });
+
+    it('shows an empty message when nothing is ignored', async () => {
+      await mountComponent();
+      await wrapper.find('[data-test="section-ignored-header"]').trigger('click');
+
+      expect(wrapper.find('[data-test="ignored-count"]').text()).toBe('0');
+      expect(wrapper.text()).toContain('Aucun écart ignoré.');
+    });
+  });
 });

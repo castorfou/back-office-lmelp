@@ -122,6 +122,14 @@
                   >
                     Copier
                   </button>
+                  <button
+                    class="btn-ignore"
+                    @click="ignorer(item.cle)"
+                    title="Ignorer cet écart d'auteur"
+                    data-test="ignore-btn"
+                  >
+                    Ignorer
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -179,6 +187,14 @@
                   >
                     Copier
                   </button>
+                  <button
+                    class="btn-ignore"
+                    @click="ignorer(item.cle)"
+                    title="Ignorer cette différence de titre"
+                    data-test="ignore-btn"
+                  >
+                    Ignorer
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -227,12 +243,18 @@
                 </td>
                 <td>
                   <span
-                    v-for="tag in item.tags_manquants"
-                    :key="tag"
+                    v-for="ecart in item.ecarts"
+                    :key="ecart.cle"
                     class="tag-chip tag-chip-missing"
                     data-test="missing-tag"
                   >
-                    {{ tag }}
+                    {{ ecart.tag }}
+                    <button
+                      class="btn-ignore-tag"
+                      @click="ignorer(ecart.cle)"
+                      :title="'Ignorer le tag ' + ecart.tag"
+                      data-test="ignore-tag-btn"
+                    >&times;</button>
                   </span>
                   <span v-if="!item.tags_manquants || item.tags_manquants.length === 0" class="no-tags">
                     Aucun tag attendu
@@ -247,6 +269,50 @@
                     data-test="copy-tags-btn"
                   >
                     Copier
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Écarts ignorés (liste repliée) -->
+      <div class="ecart-section" data-test="section-ignored">
+        <div
+          class="section-header"
+          @click="toggleSection('ignored')"
+          data-test="section-ignored-header"
+        >
+          <span class="section-toggle">{{ sections.ignored ? '&#9660;' : '&#9654;' }}</span>
+          <h2>&Eacute;carts ignor&eacute;s</h2>
+          <span class="count-badge" data-test="ignored-count">
+            {{ ignoredEcarts.length }}
+          </span>
+        </div>
+        <div v-if="sections.ignored" class="section-body">
+          <div v-if="ignoredEcarts.length === 0" class="empty-section">
+            Aucun &eacute;cart ignor&eacute;.
+          </div>
+          <table v-else class="ecarts-table">
+            <thead>
+              <tr>
+                <th>Livre</th>
+                <th>&Eacute;cart</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in ignoredEcarts" :key="item.cle" data-test="ignored-row">
+                <td>{{ item.calibre_title }}</td>
+                <td data-test="ignored-label">{{ item.libelle }}</td>
+                <td>
+                  <button
+                    class="btn-copy"
+                    @click="nePlusIgnorer(item.cle)"
+                    data-test="un-ignore-btn"
+                  >
+                    Ne plus ignorer
                   </button>
                 </td>
               </tr>
@@ -295,6 +361,7 @@ export default {
         authors: true,
         titles: true,
         tags: true,
+        ignored: false,
       },
       copyFeedback: null,
     };
@@ -305,6 +372,10 @@ export default {
   },
 
   computed: {
+    ignoredEcarts() {
+      return this.ecarts.ignores || [];
+    },
+
     isCalibreStale() {
       const updatedAt = this.calibreStatus?.metadata_updated_at;
       if (!updatedAt) return false;
@@ -341,8 +412,9 @@ export default {
       });
     },
 
-    async loadEcarts() {
-      this.loading = true;
+    async loadEcarts({ silent = false } = {}) {
+      // silent : recharge après un geste, sans masquer la page par le chargement
+      this.loading = !silent;
       this.error = null;
 
       try {
@@ -354,6 +426,25 @@ export default {
       } finally {
         this.loading = false;
       }
+    },
+
+    async ignorer(cle) {
+      await this.changerIgnore('/api/calibre/ecarts/ignorer', cle);
+    },
+
+    async nePlusIgnorer(cle) {
+      await this.changerIgnore('/api/calibre/ecarts/ne-plus-ignorer', cle);
+    },
+
+    async changerIgnore(url, cle) {
+      try {
+        await axios.post(url, { cle });
+      } catch (err) {
+        console.error("Erreur lors du changement d'ignore:", err);
+        this.error = "Le geste n'a pas pu être enregistré.";
+        return;
+      }
+      await this.loadEcarts({ silent: true });
     },
 
     toggleSection(section) {
@@ -626,6 +717,38 @@ a.livre-link.mongodb-value {
 .btn-copy:hover {
   background: #667eea;
   color: white;
+}
+
+.btn-ignore {
+  margin-left: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  background: white;
+  color: #888;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.btn-ignore:hover {
+  background: #f0f0f0;
+  color: #555;
+}
+
+.btn-ignore-tag {
+  margin-left: 0.3rem;
+  padding: 0 0.25rem;
+  background: none;
+  border: none;
+  color: #856404;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.btn-ignore-tag:hover {
+  color: #c0392b;
 }
 
 /* Statistics */

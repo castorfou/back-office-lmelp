@@ -209,6 +209,12 @@ La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`), chacun da
 
 3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`.
 
+#### Ignorer un écart
+
+Quand l'association est juste mais que la différence est voulue (un titre gardé avec son sous-titre, par exemple), le bouton **Ignorer** de la ligne (ou le **×** à côté d'un tag) masque cet écart précis. Seul ce contenu exact est ignoré : ignorer un tag n'ignore pas les autres tags du livre, et un écart différent sur le même livre (nouveau tag attendu, titre Calibre modifié) reste visible.
+
+Les écarts ignorés disparaissent de la page et des compteurs. La liste repliée **Écarts ignorés** n'affiche que ceux dont l'écart existerait encore sans l'ignore ; **Ne plus ignorer** le fait réapparaître.
+
 #### Cache et rafraîchissement
 
 Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir corrigé Calibre.
