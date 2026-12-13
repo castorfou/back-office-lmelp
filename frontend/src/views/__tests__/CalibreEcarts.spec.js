@@ -613,6 +613,23 @@ describe('CalibreEcarts.vue', () => {
       });
     });
 
+    it('shows a saving banner and freezes the page while an ignore is being saved', async () => {
+      await mountComponent();
+      let finish;
+      axios.post.mockReturnValueOnce(new Promise(r => { finish = r; }));
+
+      await wrapper.findAll('[data-test="ignore-btn"]')[0].trigger('click');
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.find('[data-test="geste-en-cours"]').exists()).toBe(true);
+      expect(wrapper.find('[data-test="content"]').classes()).toContain('geste-en-cours');
+
+      finish({ data: { status: 'ok' } });
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(wrapper.find('[data-test="geste-en-cours"]').exists()).toBe(false);
+    });
+
     it('lists applicable ignored gaps in a collapsed section', async () => {
       await mountComponent({
         ...mockEcartsData,

@@ -17,7 +17,12 @@
     </div>
 
     <!-- Content -->
-    <div v-else class="ecarts-content" data-test="content">
+    <div v-else class="ecarts-content" :class="{ 'geste-en-cours': gesteEnCours }" data-test="content">
+      <!-- Retour visuel pendant l'enregistrement d'un geste (ignorer, ne plus ignorer) -->
+      <div v-if="gesteEnCours" class="geste-banner" role="status" data-test="geste-en-cours">
+        <div class="loading-spinner geste-spinner"></div>
+        Enregistrement en cours&hellip;
+      </div>
       <!-- Page header -->
       <div class="ecarts-header">
         <div class="header-title">
@@ -518,6 +523,7 @@ export default {
       },
       calibreStatus: null,
       loading: true,
+      gesteEnCours: false,
       error: null,
       calibreIcon: calibreIcon,
       sections: {
@@ -618,14 +624,19 @@ export default {
     },
 
     async changerIgnore(url, cle) {
+      this.gesteEnCours = true;
       try {
-        await axios.post(url, { cle });
-      } catch (err) {
-        console.error("Erreur lors du changement d'ignore:", err);
-        this.error = "Le geste n'a pas pu être enregistré.";
-        return;
+        try {
+          await axios.post(url, { cle });
+        } catch (err) {
+          console.error("Erreur lors du changement d'ignore:", err);
+          this.error = "Le geste n'a pas pu être enregistré.";
+          return;
+        }
+        await this.loadEcarts({ silent: true });
+      } finally {
+        this.gesteEnCours = false;
       }
-      await this.loadEcarts({ silent: true });
     },
 
     toggleSection(section) {
@@ -1145,5 +1156,31 @@ a.livre-link.mongodb-value {
   margin: 0 0 0.75rem 0;
   color: #666;
   font-size: 0.85rem;
+}
+
+/* Pendant l'enregistrement d'un geste : la page est figée et grisée, une bannière l'indique */
+.geste-en-cours .ecart-section,
+.geste-en-cours .statistics-grid {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.geste-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  padding: 0.6rem 1rem;
+  background: #f0f2ff;
+  color: #667eea;
+  border: 1px solid #667eea;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.geste-spinner {
+  width: 1rem;
+  height: 1rem;
+  border-width: 2px;
 }
 </style>

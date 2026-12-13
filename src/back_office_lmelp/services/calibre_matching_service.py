@@ -190,9 +190,13 @@ class CalibreMatchingService:
         refused = self._refused_pairs()
 
         # Index Calibre par titre normalisé
+        # (normalisé une seule fois : la boucle par inclusion compare chaque livre de
+        # la base à chaque livre Calibre, soit des centaines de milliers de paires)
         calibre_by_norm_title: dict[str, list[dict[str, Any]]] = {}
+        norm_title_by_calibre_id: dict[int, str] = {}
         for book in calibre_books:
             norm = normalize_for_matching(book["title"])
+            norm_title_by_calibre_id[book["id"]] = norm
             calibre_by_norm_title.setdefault(norm, []).append(book)
 
         matches: list[dict[str, Any]] = []
@@ -241,7 +245,7 @@ class CalibreMatchingService:
                 if (calibre_book["id"], livre["_id"]) in refused:
                     continue
 
-                norm_calibre = normalize_for_matching(calibre_book["title"])
+                norm_calibre = norm_title_by_calibre_id[calibre_book["id"]]
                 if not norm_calibre:
                     continue
 
