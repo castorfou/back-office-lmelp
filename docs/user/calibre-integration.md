@@ -211,6 +211,10 @@ La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`, `tag_en_tr
 
 4. **Tags `lmelp_*` en trop** : sur la même ligne que les tags manquants, en rouge et préfixés d'un « − », les tags `lmelp_` présents dans Calibre mais non attendus pour le livre (une date d'émission qui ne cite pas le livre, un critique qui n'en a pas fait un coup de cœur, un tag mal formé). Ils sont à retirer à la main dans Calibre : **Copier** ne fait qu'ajouter. Les tags qui ne commencent pas par `lmelp_` ne sont jamais signalés.
 
+#### Incohérences Calibre
+
+La section **Incohérences Calibre** signale les contradictions internes à la bibliothèque, sans rapport avec le Masque, pour tous les livres de la bibliothèque virtuelle (associés ou non) : un livre marqué lu (colonne Read) sans tag `lu`, un tag `lu` sans tag `babelio`, un tag `lu` avec encore le tag `onkindle`. Elles comptent dans le total des écarts, et s'ignorent comme les autres écarts.
+
 #### Ignorer un écart
 
 Quand l'association est juste mais que la différence est voulue (un titre gardé avec son sous-titre, par exemple), le bouton **Ignorer** de la ligne (ou le **×** à côté d'un tag) masque cet écart précis. Seul ce contenu exact est ignoré : ignorer un tag n'ignore pas les autres tags du livre, et un écart différent sur le même livre (nouveau tag attendu, titre Calibre modifié) reste visible.

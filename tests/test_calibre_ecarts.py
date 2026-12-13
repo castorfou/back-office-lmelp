@@ -78,7 +78,7 @@ class TestEcartsEndpoint:
         library.add_book(
             "Chanson douce - Prix Goncourt 2016",
             "Slimani| Leïla",
-            tags=["guillaume", "lu", "lmelp_220101"],
+            tags=["guillaume", "lu", "babelio", "lmelp_220101"],
         )
         base.attendus[base.livre_id] = ["lmelp_220101", "lmelp_160313", "lmelp_x"]
 
@@ -101,6 +101,7 @@ class TestEcartsEndpoint:
         # « Copier » : tag de bibliothèque virtuelle, notables présents, lmelp attendus
         assert livre["all_tags_to_copy"] == [
             "guillaume",
+            "babelio",
             "lu",
             "lmelp_220101",
             "lmelp_160313",
@@ -112,6 +113,7 @@ class TestEcartsEndpoint:
             "total_titres": 1,
             "total_tags_manquants": 2,
             "total_tags_en_trop": 0,
+            "total_incoherences": 0,
             "total_ecarts": 4,
             "total_ignores": 0,
         }

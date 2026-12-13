@@ -97,7 +97,7 @@ def _ajoute_livre(library):
     library.add_book(
         "Chanson douce - Prix Goncourt 2016",
         "Slimani| Leïla",
-        tags=["guillaume", "lu", "lmelp_220101"],
+        tags=["guillaume", "lu", "babelio", "lmelp_220101"],
     )
 
 

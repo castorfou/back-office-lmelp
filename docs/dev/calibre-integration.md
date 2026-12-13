@@ -100,9 +100,10 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
 - `get_ecarts()` : même liste groupée pour la page :
   - `auteurs`, `titres` : un écart par entrée
   - `tags` : une entrée par livre ayant des tags manquants ou en trop (`ecarts` typés, `tags_manquants`, `tags_en_trop`, `all_tags_to_copy`, sans jamais de tag en trop, dans l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
-  - `ignores` : les écarts ignorés qui existent encore (écart + `libelle` lisible + `ignore_le`)
+  - `incoherences` : contradictions internes à la bibliothèque virtuelle (`REGLES_INCOHERENCE` : `lu_sans_tag_lu` colonne Read sans tag `lu`, `lu_sans_babelio`, `lu_avec_onkindle`), sur tous les livres servis, associés ou non ; clé `incoherence|<calibre_id>||<règle>`, `mongo_livre_id` à `null`
+  - `ignores` : les écarts ignorés (incohérences comprises) qui existent encore (écart + `libelle` lisible + `ignore_le`)
   - `associations_refusees` : refus encore applicables (voir ci-dessous)
-  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_tags_en_trop`, `total_ecarts`, `total_ignores` (les compteurs d'écarts excluent les ignores)
+  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_tags_en_trop`, `total_incoherences`, `total_ecarts` (incohérences comprises), `total_ignores` (les compteurs d'écarts excluent les ignores)
 
 **Écarts ignorés** : collection MongoDB `calibre_ecarts_ignores`, un document par clé d'écart (`cle`, `type`, `calibre_id`, `mongo_livre_id`, `contenu`, `ignore_le`). Seule la clé exacte est ignorée : un écart de contenu différent sur le même livre reste visible. Les documents ne sont jamais purgés ; `_separer_ignores()` ne remonte que ceux dont l'écart existerait encore, et un ignore dont l'écart disparaît puis revient reste actif. `list_ecarts()` exclut les ignorés. La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`. Les gestes (`MongoDBService.ignorer_calibre_ecart()` par upsert, `ne_plus_ignorer_calibre_ecart()` par suppression) sont idempotents. `ignorer_ecart(cle)` retrouve l'écart dans le calcul courant : le serveur ne fait jamais confiance au contenu envoyé par le client.
 

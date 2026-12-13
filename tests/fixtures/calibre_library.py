@@ -254,6 +254,20 @@ class CalibreLibrary:
                 (title, title, last_modified, book_id),
             )
 
+    def set_tags(self, book_id: int, tags: list[str]) -> None:
+        """Remplace les tags d'un livre, comme une édition dans Calibre."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM books_tags_link WHERE book = ?", (book_id,))
+            for tag in tags:
+                conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?)", (tag,))
+                (tag_id,) = conn.execute(
+                    "SELECT id FROM tags WHERE name = ?", (tag,)
+                ).fetchone()
+                conn.execute(
+                    "INSERT INTO books_tags_link (book, tag) VALUES (?, ?)",
+                    (book_id, tag_id),
+                )
+
     def set_mtime(self, timestamp: float) -> None:
         """Fixe la date de modification de metadata.db (arrivée d'une synchro)."""
         os.utime(self.db_path, (timestamp, timestamp))

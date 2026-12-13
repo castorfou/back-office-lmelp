@@ -72,6 +72,12 @@
           </div>
           <div class="stat-label">Tags en trop</div>
         </div>
+        <div class="stat-card stat-card-clickable" @click="scrollToSection('incoherences')" data-test="stat-incoherences-link">
+          <div class="stat-value" data-test="stat-incoherences">
+            {{ ecarts.statistics.total_incoherences || 0 }}
+          </div>
+          <div class="stat-label">Incoh&eacute;rences</div>
+        </div>
       </div>
 
       <!-- Section 1: Auteurs a corriger -->
@@ -326,6 +332,53 @@
         </div>
       </div>
 
+      <!-- Incohérences Calibre : contradictions internes à la bibliothèque -->
+      <div class="ecart-section" ref="section-incoherences" data-test="section-incoherences">
+        <div
+          class="section-header"
+          @click="toggleSection('incoherences')"
+          data-test="section-incoherences-header"
+        >
+          <span class="section-toggle">{{ sections.incoherences ? '&#9660;' : '&#9654;' }}</span>
+          <h2>Incoh&eacute;rences Calibre</h2>
+          <span class="count-badge" data-test="incoherences-count">
+            {{ incoherences.length }}
+          </span>
+        </div>
+        <div v-if="sections.incoherences" class="section-body">
+          <div v-if="incoherences.length === 0" class="empty-section">
+            Aucune incoh&eacute;rence.
+          </div>
+          <table v-else class="ecarts-table">
+            <thead>
+              <tr>
+                <th>Titre Calibre</th>
+                <th>Auteur Calibre</th>
+                <th>Incoh&eacute;rence</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in incoherences" :key="item.cle" data-test="incoherence-row">
+                <td><span class="calibre-value">{{ item.calibre_title }}</span></td>
+                <td>{{ (item.calibre_authors || []).join(' ; ') }}</td>
+                <td data-test="incoherence-regle">{{ item.regle_libelle }}</td>
+                <td>
+                  <button
+                    class="btn-ignore"
+                    @click="ignorer(item.cle)"
+                    title="Ignorer cette incoh&eacute;rence"
+                    data-test="ignore-incoherence-btn"
+                  >
+                    Ignorer
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Associations refusées (repliée) -->
       <div class="ecart-section" data-test="section-refused">
         <div
@@ -465,6 +518,7 @@ export default {
         authors: true,
         titles: true,
         tags: true,
+        incoherences: true,
         refused: false,
         ignored: false,
       },
@@ -477,6 +531,10 @@ export default {
   },
 
   computed: {
+    incoherences() {
+      return this.ecarts.incoherences || [];
+    },
+
     ignoredEcarts() {
       return this.ecarts.ignores || [];
     },

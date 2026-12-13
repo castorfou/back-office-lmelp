@@ -635,6 +635,77 @@ describe('CalibreEcarts.vue', () => {
     });
   });
 
+  describe('Incohérences Calibre (#516)', () => {
+    const incoherence = {
+      cle: 'incoherence|77||lu_sans_babelio',
+      type: 'incoherence',
+      regle: 'lu_sans_babelio',
+      regle_libelle: 'lu sans tag babelio',
+      calibre_id: 77,
+      mongo_livre_id: null,
+      calibre_title: 'Hamnet',
+      calibre_authors: ["O'Farrell| Maggie"],
+      current_tags: ['guillaume', 'lu'],
+    };
+    const donnees = {
+      ...mockEcartsData,
+      incoherences: [incoherence],
+      statistics: { ...mockEcartsData.statistics, total_incoherences: 1, total_ecarts: 7 },
+    };
+
+    it('lists each incoherence with its rule, in its own section', async () => {
+      await mountComponent(donnees);
+
+      expect(wrapper.find('[data-test="incoherences-count"]').text()).toBe('1');
+      const lignes = wrapper.findAll('[data-test="incoherence-row"]');
+      expect(lignes.length).toBe(1);
+      expect(lignes[0].text()).toContain('Hamnet');
+      expect(lignes[0].find('[data-test="incoherence-regle"]').text()).toBe(
+        'lu sans tag babelio'
+      );
+      expect(wrapper.find('[data-test="stat-incoherences"]').text()).toBe('1');
+    });
+
+    it('shows an empty message when the API sends no incoherence', async () => {
+      await mountComponent();
+
+      expect(wrapper.find('[data-test="incoherences-count"]').text()).toBe('0');
+      expect(wrapper.text()).toContain('Aucune incohérence.');
+    });
+
+    it('ignoring an incoherence posts its key, then reloads', async () => {
+      await mountComponent(donnees);
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      axios.get.mockClear();
+
+      await wrapper.find('[data-test="ignore-incoherence-btn"]').trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ignorer', {
+        cle: incoherence.cle,
+      });
+      expect(axios.get).toHaveBeenCalledWith('/api/calibre/ecarts');
+    });
+
+    it('an ignored incoherence appears in the ignored list and can come back', async () => {
+      await mountComponent({
+        ...mockEcartsData,
+        incoherences: [],
+        ignores: [{ ...incoherence, libelle: 'Incohérence : lu sans tag babelio' }],
+      });
+      await wrapper.find('[data-test="section-ignored-header"]').trigger('click');
+
+      expect(wrapper.find('[data-test="ignored-label"]').text()).toBe(
+        'Incohérence : lu sans tag babelio'
+      );
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      await wrapper.find('[data-test="un-ignore-btn"]').trigger('click');
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ne-plus-ignorer', {
+        cle: incoherence.cle,
+      });
+    });
+  });
+
   describe('Associations refusées (#513)', () => {
     const refus = {
       calibre_id: 1,

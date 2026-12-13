@@ -16,6 +16,7 @@ Issue #199
 import logging
 import re
 import time
+from collections.abc import Callable
 from typing import Any
 
 from ..utils.text_utils import normalize_for_matching
@@ -28,6 +29,20 @@ MIN_CONTAINMENT_LENGTH = 4
 
 # Tags Calibre à préserver dans la copie s'ils sont déjà présents
 NOTABLE_TAGS = ("babelio", "lu", "onkindle")
+
+# Règles d'incohérence Calibre : nom -> (condition(lu, tags), libellé).
+# `lu` est la colonne personnalisée Read ; `tags` les tags du livre.
+REGLES_INCOHERENCE: dict[str, tuple[Callable[[bool, set[str]], bool], str]] = {
+    "lu_sans_tag_lu": (lambda lu, tags: lu and "lu" not in tags, "lu sans tag lu"),
+    "lu_sans_babelio": (
+        lambda lu, tags: "lu" in tags and "babelio" not in tags,
+        "lu sans tag babelio",
+    ),
+    "lu_avec_onkindle": (
+        lambda lu, tags: "lu" in tags and "onkindle" in tags,
+        "lu avec encore le tag onkindle",
+    ),
+}
 
 
 class CalibreMatchingService:
@@ -438,6 +453,39 @@ class CalibreMatchingService:
             if tag.startswith("lmelp_") and tag not in attendus
         ]
 
+    # --- Incohérences Calibre (Issue #516) --------------------------------
+
+    def _incoherences_calibre(self) -> list[dict[str, Any]]:
+        """Contradictions internes à la bibliothèque virtuelle.
+
+        Porte sur tous les livres servis, associés ou non à un livre de la base.
+        Une incohérence porte sur un livre et une règle ; sa clé est
+        (identifiant Calibre, règle). Une nouvelle règle s'ajoute dans
+        `REGLES_INCOHERENCE`.
+        """
+        calibre_books = self._get_data()[0]
+        incoherences: list[dict[str, Any]] = []
+        for book in calibre_books:
+            tags = set(book.get("tags") or [])
+            for regle, (condition, libelle) in REGLES_INCOHERENCE.items():
+                if condition(bool(book.get("read")), tags):
+                    incoherences.append(
+                        {
+                            "type": "incoherence",
+                            "regle": regle,
+                            "regle_libelle": libelle,
+                            "cle": self._cle_ecart(
+                                "incoherence", book["id"], "", regle
+                            ),
+                            "calibre_id": book["id"],
+                            "mongo_livre_id": None,
+                            "calibre_title": book["title"],
+                            "calibre_authors": book.get("authors") or [],
+                            "current_tags": sorted(tags),
+                        }
+                    )
+        return incoherences
+
     def _associations_with_ecarts(
         self,
     ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], list[str], list]]]:
@@ -460,11 +508,9 @@ class CalibreMatchingService:
         """
         _, rows = self._associations_with_ecarts()
         ignores = self._mongodb_service.get_calibre_ecarts_ignores()
-        return [
-            e
-            for _, _, ecarts in rows
-            for e in self._separer_ignores(ecarts, ignores)[0]
-        ]
+        ecarts = [e for _, _, ecarts in rows for e in ecarts]
+        ecarts += self._incoherences_calibre()
+        return self._separer_ignores(ecarts, ignores)[0]
 
     def get_ecarts(self) -> dict[str, Any]:
         """Écarts à reporter dans Calibre, groupés pour l'affichage.
@@ -521,12 +567,18 @@ class CalibreMatchingService:
                 }
             )
 
+        incoherences, incoherences_ignorees = self._separer_ignores(
+            self._incoherences_calibre(), ignores
+        )
+        ecarts_ignores += incoherences_ignorees
+
         total_tags_manquants = sum(len(t["tags_manquants"]) for t in tags)
         total_tags_en_trop = sum(len(t["tags_en_trop"]) for t in tags)
         return {
             "auteurs": auteurs,
             "titres": titres,
             "tags": tags,
+            "incoherences": incoherences,
             "ignores": ecarts_ignores,
             "associations_refusees": self.list_associations_refusees(),
             "statistics": {
@@ -535,10 +587,12 @@ class CalibreMatchingService:
                 "total_titres": len(titres),
                 "total_tags_manquants": total_tags_manquants,
                 "total_tags_en_trop": total_tags_en_trop,
+                "total_incoherences": len(incoherences),
                 "total_ecarts": len(auteurs)
                 + len(titres)
                 + total_tags_manquants
-                + total_tags_en_trop,
+                + total_tags_en_trop
+                + len(incoherences),
                 "total_ignores": len(ecarts_ignores),
             },
         }
@@ -558,6 +612,8 @@ class CalibreMatchingService:
             return f"Tag manquant : {ecart['tag']}"
         if type_ == "tag_en_trop":
             return f"Tag en trop : {ecart['tag']}"
+        if type_ == "incoherence":
+            return f"Incohérence : {REGLES_INCOHERENCE[ecart['regle']][1]}"
         return f"{type_} : {ecart['cle']}"
 
     @staticmethod
@@ -584,17 +640,18 @@ class CalibreMatchingService:
     def ignorer_ecart(self, cle: str) -> bool:
         """Ignore l'écart de clé `cle` (idempotent). False si cet écart n'existe pas."""
         _, rows = self._associations_with_ecarts()
-        for _, _, ecarts in rows:
-            for ecart in ecarts:
-                if ecart["cle"] == cle:
-                    self._mongodb_service.ignorer_calibre_ecart(
-                        cle=cle,
-                        type_=ecart["type"],
-                        calibre_id=ecart["calibre_id"],
-                        mongo_livre_id=ecart["mongo_livre_id"],
-                        contenu=self._libelle_ecart(ecart),
-                    )
-                    return True
+        candidats = [e for _, _, ecarts in rows for e in ecarts]
+        candidats += self._incoherences_calibre()
+        for ecart in candidats:
+            if ecart["cle"] == cle:
+                self._mongodb_service.ignorer_calibre_ecart(
+                    cle=cle,
+                    type_=ecart["type"],
+                    calibre_id=ecart["calibre_id"],
+                    mongo_livre_id=ecart["mongo_livre_id"],
+                    contenu=self._libelle_ecart(ecart),
+                )
+                return True
         return False
 
     def ne_plus_ignorer_ecart(self, cle: str) -> None:
