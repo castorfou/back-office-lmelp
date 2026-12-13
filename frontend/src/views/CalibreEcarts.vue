@@ -76,7 +76,7 @@
           <div class="stat-value" data-test="stat-incoherences">
             {{ ecarts.statistics.total_incoherences || 0 }}
           </div>
-          <div class="stat-label">Incoh&eacute;rences</div>
+          <div class="stat-label" title="Contradictions entre tes propres tags Calibre, sans rapport avec le Masque">Incoh&eacute;rences Calibre</div>
         </div>
       </div>
 
@@ -346,6 +346,12 @@
           </span>
         </div>
         <div v-if="sections.incoherences" class="section-body">
+          <p class="section-help" data-test="incoherences-help">
+            Contradictions entre tes propres tags dans Calibre, sans rapport avec le
+            Masque : un livre lu sans tag <code>lu</code>, un livre <code>lu</code>
+            sans tag <code>babelio</code>, un livre <code>lu</code> encore tagu&eacute;
+            <code>onkindle</code>.
+          </p>
           <div v-if="incoherences.length === 0" class="empty-section">
             Aucune incoh&eacute;rence.
           </div>
@@ -1133,5 +1139,11 @@ a.livre-link.mongodb-value {
   width: 100%;
   margin: 0 0 0.35rem 0;
   text-align: left;
+}
+
+.section-help {
+  margin: 0 0 0.75rem 0;
+  color: #666;
+  font-size: 0.85rem;
 }
 </style>
