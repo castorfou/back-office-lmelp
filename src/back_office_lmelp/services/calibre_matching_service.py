@@ -13,6 +13,7 @@ Fonctionnalités :
 Issue #199
 """
 
+import copy
 import logging
 import re
 import time
@@ -187,6 +188,11 @@ class CalibreMatchingService:
             logger.error(f"Erreur lors de la récupération des données: {e}")
             return []
 
+        # Résultat déjà calculé sur ces mêmes données : le refus d'une association
+        # (qui change le résultat) invalide tout le cache.
+        if self._cache and "matches" in self._cache:
+            return copy.deepcopy(self._cache["matches"])
+
         refused = self._refused_pairs()
 
         # Index Calibre par titre normalisé
@@ -291,6 +297,8 @@ class CalibreMatchingService:
                         matched_mongo_ids.add(livre["_id"])
                         break
 
+        if self._cache:
+            self._cache["matches"] = copy.deepcopy(matches)
         return matches
 
     def _build_match_result(

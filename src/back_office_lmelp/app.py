@@ -1011,7 +1011,8 @@ def ignorer_calibre_ecart(body: CalibreEcartCle) -> dict[str, str] | JSONRespons
     try:
         if not calibre_matching_service.ignorer_ecart(body.cle):
             return JSONResponse(status_code=404, content={"error": "Écart inconnu"})
-        calibre_matching_service.invalidate_cache()
+        # Pas d'invalidation du cache du matching : les ignores sont relus à chaque
+        # appel de get_ecarts() et ne changent pas les associations.
         return {"status": "ok"}
     except Exception as e:
         logger.error(f"Error ignoring calibre ecart: {e}")
@@ -1025,7 +1026,6 @@ def ne_plus_ignorer_calibre_ecart(
     """Annule l'ignore d'un écart Calibre (idempotent)."""
     try:
         calibre_matching_service.ne_plus_ignorer_ecart(body.cle)
-        calibre_matching_service.invalidate_cache()
         return {"status": "ok"}
     except Exception as e:
         logger.error(f"Error un-ignoring calibre ecart: {e}")
