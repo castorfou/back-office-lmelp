@@ -250,11 +250,11 @@
         </div>
         <div v-if="sections.tags" class="section-body">
           <p class="section-help" data-test="tags-help">
-            Tag <span class="tag-chip tag-chip-missing legend-chip">jaune</span> :
+            Tag <span class="tag-chip tag-chip-missing legend-chip">+ vert</span> :
             à ajouter dans Calibre.
             Tag <span class="tag-chip tag-chip-extra legend-chip">&minus; rouge</span> :
             à retirer de Calibre. « Copier tous les tags » copie tous les tags du livre, sans
-            les rouges et avec les jaunes : à coller dans le champ Tags de Calibre, à la place
+            les rouges et avec les verts : à coller dans le champ Tags de Calibre, à la place
             de son contenu.
           </p>
           <div v-if="ecarts.tags.length === 0" class="empty-section">
@@ -289,7 +289,7 @@
                     class="tag-chip tag-chip-missing"
                     data-test="missing-tag"
                   >
-                    {{ ecart.tag }}
+                    + {{ ecart.tag }}
                   </span>
                   <span
                     v-for="ecart in item.ecarts.filter(e => e.type === 'tag_en_trop')"
@@ -907,9 +907,9 @@ a.livre-link.mongodb-value {
 }
 
 .tag-chip-missing {
-  background: #fff3cd;
-  color: #856404;
-  border: 1px solid #ffc107;
+  background: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
 }
 
 .tag-chip-extra {
