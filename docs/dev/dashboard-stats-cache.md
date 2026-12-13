@@ -16,7 +16,8 @@ Structure du payload :
   "duplicate_books_count": 0,
   "duplicate_authors_count": 0,
   "orphaned_avis_count": 0,
-  "pap_remises_a_integrer_count": 0
+  "pap_remises_a_integrer_count": 0,
+  "calibre_ecarts_count": 0
 }
 ```
 
@@ -30,6 +31,13 @@ ces deux lectures simples. Ces lectures sont bloquantes (Mongo + disque) :
 `_compute_dashboard_stats()` les lance par `asyncio.to_thread()` dans son `asyncio.gather`.
 En cas d'échec, `_safe_count_pap_remises_a_integrer()` renvoie `null` et les autres tuiles
 restent affichées.
+
+`calibre_ecarts_count` (tuile « Écarts Calibre », masquée à 0, lien vers `/calibre-ecarts`)
+est `statistics.total_ecarts` de `calibre_matching_service.get_ecarts()` : le compteur de
+`GET /api/calibre/ecarts`, donc la tuile suit tout ce que cet endpoint compte. Le calcul lit la
+copie Calibre (SQLite) et MongoDB : `asyncio.to_thread()` dans le même `gather`. En cas d'échec,
+`_safe_count_calibre_ecarts()` renvoie `null` et seule cette tuile est vide. La copie servie ne
+change qu'à la synchronisation nocturne : le cache de 5 minutes suffit.
 
 ## Cache : TTL et invalidation manuelle
 

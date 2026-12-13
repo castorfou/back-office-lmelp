@@ -6423,10 +6423,31 @@ def _safe_count_pap_remises_a_integrer() -> int | None:
         return None
 
 
+def _safe_count_calibre_ecarts() -> int | None:
+    """Compte les écarts Calibre non ignorés, sans casser le reste du dashboard.
+
+    Même compteur que `GET /api/calibre/ecarts` (`statistics.total_ecarts`).
+    En cas d'échec (copie Calibre illisible, Mongo indisponible…), seule la
+    tuile « Écarts Calibre » reste vide (None).
+    """
+    try:
+        return int(calibre_matching_service.get_ecarts()["statistics"]["total_ecarts"])
+    except Exception as e:
+        logger.error(f"Erreur lors du comptage des écarts Calibre: {e}")
+        return None
+
+
 async def _compute_dashboard_stats() -> dict[str, Any]:
     """Agrège les sources de statistiques consommées par le dashboard (Issue #279)."""
     critiques_manquants_response = await get_critiques_manquants_count()
     critiques_manquants_data = json.loads(bytes(critiques_manquants_response.body))
+
+    # Lit la copie Calibre (SQLite) et MongoDB (I/O bloquantes) → thread,
+    # lancé en parallèle du gather. La copie servie ne change qu'à la
+    # synchronisation nocturne : le cache de 5 min suffit.
+    calibre_ecarts_task = asyncio.create_task(
+        asyncio.to_thread(_safe_count_calibre_ecarts)
+    )
 
     (
         statistics,
@@ -6448,6 +6469,7 @@ async def _compute_dashboard_stats() -> dict[str, Any]:
         # l'expiration du cache (5 min) ou par « Actualiser ».
         asyncio.to_thread(_safe_count_pap_remises_a_integrer),
     )
+    calibre_ecarts_count = await calibre_ecarts_task
 
     return {
         "statistics": statistics,
@@ -6457,6 +6479,7 @@ async def _compute_dashboard_stats() -> dict[str, Any]:
         "duplicate_authors_count": duplicate_authors_stats["total_duplicates"],
         "orphaned_avis_count": orphaned_avis_stats["orphaned_count"],
         "pap_remises_a_integrer_count": pap_remises_a_integrer_count,
+        "calibre_ecarts_count": calibre_ecarts_count,
     }
 
 
