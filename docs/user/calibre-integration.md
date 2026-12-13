@@ -209,6 +209,12 @@ La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`), chacun da
 
 3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`.
 
+#### Refuser une association
+
+Quand le matching associe deux livres différents (par exemple « L'amie prodigieuse » de Calibre au tome 2 de la base), le bouton **Refuser l'association** de chaque ligne d'écart déclare la paire fausse. Elle n'est plus jamais proposée et ses écarts disparaissent ; le livre de la base peut alors être associé à un autre livre Calibre, dont les vrais écarts apparaissent.
+
+La liste repliée **Associations refusées** montre les refus dont les deux livres existent encore, chacun avec **Annuler le refus** pour rétablir l'association.
+
 #### Cache et rafraîchissement
 
 Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir corrigé Calibre.

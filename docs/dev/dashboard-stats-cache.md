@@ -60,7 +60,7 @@ self.client = MongoClient(
 )
 ```
 
-Le listener intercepte toute commande `insert`, `update`, `delete`, `findAndModify`, `bulkWrite` visant l'une des collections surveillées (`DASHBOARD_WATCHED_COLLECTIONS` : `livres`, `auteurs`, `avis_critiques`, `critiques`, `emissions`, `avis`, `livresauteurs_cache`, `episodes`) et invalide le cache dashboard, quel que soit le point du code applicatif à l'origine de l'écriture.
+Le listener intercepte toute commande `insert`, `update`, `delete`, `findAndModify`, `bulkWrite` visant l'une des collections surveillées (`DASHBOARD_WATCHED_COLLECTIONS` : `livres`, `auteurs`, `avis_critiques`, `critiques`, `emissions`, `avis`, `livresauteurs_cache`, `episodes`, `calibre_associations_refusees`) et invalide le cache dashboard, quel que soit le point du code applicatif à l'origine de l'écriture.
 
 **Pourquoi ce choix** : ce backend a environ 59 points d'écriture MongoDB directs répartis sur 5 fichiers. Patcher individuellement chacun de ces sites serait fragile (risque d'oubli à chaque nouvelle fonctionnalité) et ne couvrirait pas le code ajouté ultérieurement. Le `CommandListener` se situe sous le driver pymongo lui-même : il intercepte toute écriture indépendamment de la façon dont le code applicatif a récupéré la collection.
 
