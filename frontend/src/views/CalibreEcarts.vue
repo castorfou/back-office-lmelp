@@ -66,6 +66,12 @@
           </div>
           <div class="stat-label">Tags manquants</div>
         </div>
+        <div class="stat-card stat-card-clickable" @click="scrollToSection('tags')" data-test="stat-extra-tags-link">
+          <div class="stat-value" data-test="stat-extra-tags">
+            {{ ecarts.statistics.total_tags_en_trop || 0 }}
+          </div>
+          <div class="stat-label">Tags en trop</div>
+        </div>
       </div>
 
       <!-- Section 1: Auteurs a corriger -->
@@ -194,7 +200,7 @@
           data-test="section-tags-header"
         >
           <span class="section-toggle">{{ sections.tags ? '&#9660;' : '&#9654;' }}</span>
-          <h2>Tags lmelp_ manquants</h2>
+          <h2>Tags lmelp_ manquants ou en trop</h2>
           <span class="count-badge" data-test="tags-count">
             {{ ecarts.tags.length }}
           </span>
@@ -234,13 +240,26 @@
                   >
                     {{ tag }}
                   </span>
-                  <span v-if="!item.tags_manquants || item.tags_manquants.length === 0" class="no-tags">
+                  <span
+                    v-for="tag in item.tags_en_trop"
+                    :key="'en-trop-' + tag"
+                    class="tag-chip tag-chip-extra"
+                    title="Tag lmelp_ non attendu : à retirer dans Calibre"
+                    data-test="extra-tag"
+                  >
+                    &minus; {{ tag }}
+                  </span>
+                  <span
+                    v-if="(!item.tags_manquants || item.tags_manquants.length === 0) && (!item.tags_en_trop || item.tags_en_trop.length === 0)"
+                    class="no-tags"
+                  >
                     Aucun tag attendu
                   </span>
                 </td>
                 <td>{{ item.author }}</td>
                 <td>
                   <button
+                    v-if="item.tags_manquants && item.tags_manquants.length > 0"
                     class="btn-copy"
                     @click="copyToClipboard(formatTagsForCopy(item.all_tags_to_copy))"
                     title="Copier tous les tags pour Calibre"
@@ -284,6 +303,7 @@ export default {
           total_auteurs: 0,
           total_titres: 0,
           total_tags_manquants: 0,
+          total_tags_en_trop: 0,
           total_ecarts: 0,
         },
       },
@@ -602,6 +622,12 @@ a.livre-link.mongodb-value {
   background: #fff3cd;
   color: #856404;
   border: 1px solid #ffc107;
+}
+
+.tag-chip-extra {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
 }
 
 .no-tags {
