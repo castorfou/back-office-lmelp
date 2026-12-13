@@ -190,10 +190,10 @@ class CalibreMatchingService:
         refused = self._refused_pairs()
 
         # Index Calibre par titre normalisé
-        calibre_by_norm_title: dict[str, dict[str, Any]] = {}
+        calibre_by_norm_title: dict[str, list[dict[str, Any]]] = {}
         for book in calibre_books:
             norm = normalize_for_matching(book["title"])
-            calibre_by_norm_title[norm] = book
+            calibre_by_norm_title.setdefault(norm, []).append(book)
 
         matches: list[dict[str, Any]] = []
         matched_calibre_ids: set[int] = set()
@@ -205,12 +205,17 @@ class CalibreMatchingService:
             if not norm_mongo:
                 continue
 
-            calibre_book = calibre_by_norm_title.get(norm_mongo)
-            if (
-                calibre_book
-                and calibre_book["id"] not in matched_calibre_ids
-                and (calibre_book["id"], livre["_id"]) not in refused
-            ):
+            # Premier livre Calibre de même titre, ni déjà pris ni refusé
+            calibre_book = next(
+                (
+                    b
+                    for b in calibre_by_norm_title.get(norm_mongo, [])
+                    if b["id"] not in matched_calibre_ids
+                    and (b["id"], livre["_id"]) not in refused
+                ),
+                None,
+            )
+            if calibre_book:
                 mongo_author = authors_by_id.get(livre.get("auteur_id", ""), "")
                 matches.append(
                     self._build_match_result(livre, mongo_author, calibre_book, "exact")
@@ -668,7 +673,10 @@ class CalibreMatchingService:
                 for r in self._mongodb_service.get_associations_refusees()
             }
         except Exception as e:
-            logger.error(f"Erreur lecture des associations refusées: {e}")
+            logger.error(
+                "Lecture des associations refusées impossible: les refus ne sont "
+                f"pas appliqués, le matching peut les reproposer ({e})"
+            )
             return set()
 
     def refuser_association(self, calibre_id: int, mongo_livre_id: str) -> None:
@@ -695,7 +703,10 @@ class CalibreMatchingService:
                 return []
             calibre_books, mongo_livres, authors_by_id = self._get_data()
         except Exception as e:
-            logger.error(f"Erreur lecture des associations refusées: {e}")
+            logger.error(
+                "Lecture des associations refusées impossible: la liste des refus "
+                f"est vide ({e})"
+            )
             return []
 
         calibre_by_id = {b["id"]: b for b in calibre_books}

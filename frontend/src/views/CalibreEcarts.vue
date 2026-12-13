@@ -523,11 +523,19 @@ export default {
         ignored: false,
       },
       copyFeedback: null,
+      copyTimer: null,
     };
   },
 
   async mounted() {
     await Promise.all([this.loadEcarts(), this.loadCalibreStatus()]);
+  },
+
+  beforeUnmount() {
+    if (this.copyTimer) {
+      clearTimeout(this.copyTimer);
+      this.copyTimer = null;
+    }
   },
 
   computed: {
@@ -644,8 +652,10 @@ export default {
       try {
         await navigator.clipboard.writeText(text);
         this.copyFeedback = text;
-        setTimeout(() => {
+        clearTimeout(this.copyTimer);
+        this.copyTimer = setTimeout(() => {
           this.copyFeedback = null;
+          this.copyTimer = null;
         }, 2000);
         // Invalidate cache since user will correct this entry in Calibre
         await this.invalidateCache();

@@ -215,6 +215,58 @@ class TestRefuserAssociation:
         assert reponse.status_code == 400
         assert base.refus == {}
 
+    def test_mongo_failure_returns_500_on_refuse_and_cancel(
+        self, client, base, serve, ferrante
+    ):
+        with serve():
+            from back_office_lmelp import app as app_module
+
+            matching = app_module.calibre_matching_service
+            matching._mongodb_service.refuser_association.side_effect = Exception(
+                "boom"
+            )
+            matching._mongodb_service.annuler_refus_association.side_effect = Exception(
+                "boom"
+            )
+            post = client.post(
+                "/api/calibre/associations-refusees",
+                json={"calibre_id": ferrante[1], "mongo_livre_id": base.tomes[2]},
+            )
+            delete = client.delete(
+                "/api/calibre/associations-refusees",
+                params={"calibre_id": ferrante[1], "mongo_livre_id": base.tomes[2]},
+            )
+        assert post.status_code == 500
+        assert post.json() == {"error": "boom"}
+        assert delete.status_code == 500
+
+
+class TestDoublonsDeTitre:
+    def test_second_calibre_book_with_same_title_is_tried_when_first_is_refused(
+        self, library
+    ):
+        premier = library.add_book("Le nouveau nom", "Ferrante| Elena", tags=["g"])
+        second = library.add_book("Le nouveau nom", "Ferrante| Elena", tags=["g"])
+        auteur_id = str(ObjectId())
+        livre_id = str(ObjectId())
+        mongo = MagicMock()
+        mongo.get_all_books.side_effect = lambda: [
+            {"_id": livre_id, "titre": "Le nouveau nom", "auteur_id": auteur_id}
+        ]
+        mongo.get_all_authors.return_value = [
+            {"_id": auteur_id, "nom": "Elena Ferrante"}
+        ]
+        mongo.get_associations_refusees.return_value = [
+            {"calibre_id": premier, "mongo_livre_id": livre_id, "refuse_le": None}
+        ]
+        matching = CalibreMatchingService(
+            make_service(library, "g"), mongo, virtual_library_tag="g"
+        )
+
+        matches = matching.match_all()
+
+        assert [m["calibre_id"] for m in matches] == [second]
+
 
 class TestPersistance:
     def test_mongodb_service_upserts_one_document_per_pair_with_real_types(self):

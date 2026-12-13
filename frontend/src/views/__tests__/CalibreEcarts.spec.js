@@ -355,6 +355,26 @@ describe('CalibreEcarts.vue', () => {
     });
   });
 
+  describe('Nettoyage du minuteur de copie', () => {
+    it('clears the feedback timer when unmounted', async () => {
+      Object.assign(navigator, {
+        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
+
+      await mountComponent();
+      await wrapper.vm.copyToClipboard('Chanson douce');
+      const timer = wrapper.vm.copyTimer;
+      expect(timer).toBeTruthy();
+
+      wrapper.unmount();
+
+      expect(clearSpy).toHaveBeenCalledWith(timer);
+      clearSpy.mockRestore();
+    });
+  });
+
   describe('Missing tags section', () => {
     it('displays missing tags count', async () => {
       await mountComponent();

@@ -15,7 +15,10 @@ from back_office_lmelp.app import app
 from back_office_lmelp.services.calibre_matching_service import (
     CalibreMatchingService,
 )
-from back_office_lmelp.services.mongodb_service import MongoDBService
+from back_office_lmelp.services.mongodb_service import (
+    CALIBRE_ECARTS_IGNORES_COLLECTION,
+    MongoDBService,
+)
 from tests.fixtures.calibre_library import CalibreLibrary
 from tests.test_calibre_freshness import make_service
 
@@ -221,6 +224,4 @@ class TestInvalidationDashboard:
             DASHBOARD_WATCHED_COLLECTIONS,
         )
 
-        assert MongoDBService.CALIBRE_ECARTS_IGNORES_COLLECTION in (
-            DASHBOARD_WATCHED_COLLECTIONS
-        )
+        assert CALIBRE_ECARTS_IGNORES_COLLECTION in (DASHBOARD_WATCHED_COLLECTIONS)

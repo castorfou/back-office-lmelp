@@ -1045,23 +1045,33 @@ def _valider_livre_id(mongo_livre_id: str) -> None:
 
 
 @app.post("/api/calibre/associations-refusees", response_model=None)
-def refuser_association_calibre(request: AssociationRefuseeRequest) -> dict[str, str]:
+def refuser_association_calibre(
+    request: AssociationRefuseeRequest,
+) -> dict[str, str] | JSONResponse:
     """Refuse une association Calibre (idempotent). Issue #513."""
     _valider_livre_id(request.mongo_livre_id)
-    calibre_matching_service.refuser_association(
-        request.calibre_id, request.mongo_livre_id
-    )
-    return {"status": "ok"}
+    try:
+        calibre_matching_service.refuser_association(
+            request.calibre_id, request.mongo_livre_id
+        )
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error refusing calibre association: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
 
 
 @app.delete("/api/calibre/associations-refusees", response_model=None)
 def annuler_refus_association_calibre(
     calibre_id: int, mongo_livre_id: str
-) -> dict[str, str]:
+) -> dict[str, str] | JSONResponse:
     """Annule le refus d'une association Calibre (idempotent). Issue #513."""
     _valider_livre_id(mongo_livre_id)
-    calibre_matching_service.annuler_refus_association(calibre_id, mongo_livre_id)
-    return {"status": "ok"}
+    try:
+        calibre_matching_service.annuler_refus_association(calibre_id, mongo_livre_id)
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error cancelling calibre association refusal: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
 
 
 @app.post("/api/calibre/cache/invalidate", response_model=None)

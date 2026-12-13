@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 # Collection des associations Calibre refusées (une paire par document)
 ASSOCIATIONS_REFUSEES_COLLECTION = "calibre_associations_refusees"
+# Collection des écarts Calibre ignorés (un document par clé)
+CALIBRE_ECARTS_IGNORES_COLLECTION = "calibre_ecarts_ignores"
 
 
 class MongoDBService:
@@ -1389,11 +1391,10 @@ class MongoDBService:
         # Sort: dates chronologically, critics alphabetically
         return sorted(date_tags) + sorted(critic_tags)
 
-    CALIBRE_ECARTS_IGNORES_COLLECTION = "calibre_ecarts_ignores"
-
     def get_calibre_ecarts_ignores(self) -> dict[str, dict[str, Any]]:
         """Écarts Calibre ignorés, par clé de contenu (au plus un document par clé)."""
-        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
         return {doc["cle"]: doc for doc in collection.find({})}
 
     def ignorer_calibre_ecart(
@@ -1405,7 +1406,8 @@ class MongoDBService:
         contenu: str,
     ) -> None:
         """Ignore un écart Calibre. Idempotent : un seul document par clé."""
-        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
         collection.update_one(
             {"cle": cle},
             {
@@ -1423,7 +1425,8 @@ class MongoDBService:
 
     def ne_plus_ignorer_calibre_ecart(self, cle: str) -> None:
         """Annule l'ignore d'un écart Calibre. Idempotent."""
-        collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
         collection.delete_many({"cle": cle})
 
     def get_associations_refusees(self) -> list[dict[str, Any]]:
