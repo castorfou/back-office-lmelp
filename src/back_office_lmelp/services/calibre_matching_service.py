@@ -459,7 +459,12 @@ class CalibreMatchingService:
         (statistiques du tableau de bord).
         """
         _, rows = self._associations_with_ecarts()
-        return [e for _, _, ecarts in rows for e in ecarts]
+        ignores = self._mongodb_service.get_calibre_ecarts_ignores()
+        return [
+            e
+            for _, _, ecarts in rows
+            for e in self._separer_ignores(ecarts, ignores)[0]
+        ]
 
     def get_ecarts(self) -> dict[str, Any]:
         """Écarts à reporter dans Calibre, groupés pour l'affichage.
@@ -472,11 +477,15 @@ class CalibreMatchingService:
             - statistics: compteurs
         """
         matches, rows = self._associations_with_ecarts()
+        ignores = self._mongodb_service.get_calibre_ecarts_ignores()
 
         auteurs: list[dict[str, Any]] = []
         titres: list[dict[str, Any]] = []
         tags: list[dict[str, Any]] = []
+        ecarts_ignores: list[dict[str, Any]] = []
         for match, expected, ecarts in rows:
+            ecarts, ignores_ici = self._separer_ignores(ecarts, ignores)
+            ecarts_ignores += ignores_ici
             auteurs += [e for e in ecarts if e["type"] == "auteur"]
             titres += [e for e in ecarts if e["type"] == "titre"]
             ecarts_tags = [
@@ -518,6 +527,7 @@ class CalibreMatchingService:
             "auteurs": auteurs,
             "titres": titres,
             "tags": tags,
+            "ignores": ecarts_ignores,
             "associations_refusees": self.list_associations_refusees(),
             "statistics": {
                 "total_matches": len(matches),
@@ -529,8 +539,67 @@ class CalibreMatchingService:
                 + len(titres)
                 + total_tags_manquants
                 + total_tags_en_trop,
+                "total_ignores": len(ecarts_ignores),
             },
         }
+
+    @staticmethod
+    def _libelle_ecart(ecart: dict[str, Any]) -> str:
+        """Contenu lisible d'un écart, pour la liste des écarts ignorés."""
+        type_ = ecart["type"]
+        if type_ == "auteur":
+            return (
+                f"Auteur : {' ; '.join(ecart['calibre_authors'])}"
+                f" → {ecart['mongodb_author']}"
+            )
+        if type_ == "titre":
+            return f"Titre : {ecart['calibre_title']} → {ecart['mongodb_title']}"
+        if type_ == "tag_manquant":
+            return f"Tag manquant : {ecart['tag']}"
+        if type_ == "tag_en_trop":
+            return f"Tag en trop : {ecart['tag']}"
+        return f"{type_} : {ecart['cle']}"
+
+    @staticmethod
+    def _separer_ignores(
+        ecarts: list[dict[str, Any]], ignores: dict[str, dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Sépare les écarts visibles des écarts ignorés (clé exacte).
+
+        Les écarts ignorés renvoyés sont ceux qui existent encore : un ignore dont
+        l'écart a disparu n'y figure pas (il reste en base, sans être purgé).
+        """
+        visibles = [e for e in ecarts if e["cle"] not in ignores]
+        ignores_ici = [
+            {
+                **e,
+                "libelle": CalibreMatchingService._libelle_ecart(e),
+                "ignore_le": ignores[e["cle"]].get("ignore_le"),
+            }
+            for e in ecarts
+            if e["cle"] in ignores
+        ]
+        return visibles, ignores_ici
+
+    def ignorer_ecart(self, cle: str) -> bool:
+        """Ignore l'écart de clé `cle` (idempotent). False si cet écart n'existe pas."""
+        _, rows = self._associations_with_ecarts()
+        for _, _, ecarts in rows:
+            for ecart in ecarts:
+                if ecart["cle"] == cle:
+                    self._mongodb_service.ignorer_calibre_ecart(
+                        cle=cle,
+                        type_=ecart["type"],
+                        calibre_id=ecart["calibre_id"],
+                        mongo_livre_id=ecart["mongo_livre_id"],
+                        contenu=self._libelle_ecart(ecart),
+                    )
+                    return True
+        return False
+
+    def ne_plus_ignorer_ecart(self, cle: str) -> None:
+        """Annule l'ignore de la clé `cle` (idempotent)."""
+        self._mongodb_service.ne_plus_ignorer_calibre_ecart(cle)
 
     # --- Associations refusées (Issue #513) -------------------------------
 

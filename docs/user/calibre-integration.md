@@ -211,6 +211,12 @@ La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`, `tag_en_tr
 
 4. **Tags `lmelp_*` en trop** : sur la même ligne que les tags manquants, en rouge et préfixés d'un « − », les tags `lmelp_` présents dans Calibre mais non attendus pour le livre (une date d'émission qui ne cite pas le livre, un critique qui n'en a pas fait un coup de cœur, un tag mal formé). Ils sont à retirer à la main dans Calibre : **Copier** ne fait qu'ajouter. Les tags qui ne commencent pas par `lmelp_` ne sont jamais signalés.
 
+#### Ignorer un écart
+
+Quand l'association est juste mais que la différence est voulue (un titre gardé avec son sous-titre, par exemple), le bouton **Ignorer** de la ligne (ou le **×** à côté d'un tag) masque cet écart précis. Seul ce contenu exact est ignoré : ignorer un tag n'ignore pas les autres tags du livre, et un écart différent sur le même livre (nouveau tag attendu, titre Calibre modifié) reste visible.
+
+Les écarts ignorés disparaissent de la page et des compteurs. La liste repliée **Écarts ignorés** n'affiche que ceux dont l'écart existerait encore sans l'ignore ; **Ne plus ignorer** le fait réapparaître.
+
 #### Refuser une association
 
 Quand le matching associe deux livres différents (par exemple « L'amie prodigieuse » de Calibre au tome 2 de la base), le bouton **Refuser l'association** de chaque ligne d'écart déclare la paire fausse. Elle n'est plus jamais proposée et ses écarts disparaissent ; le livre de la base peut alors être associé à un autre livre Calibre, dont les vrais écarts apparaissent.

@@ -113,6 +113,7 @@ class TestEcartsEndpoint:
             "total_tags_manquants": 2,
             "total_tags_en_trop": 0,
             "total_ecarts": 4,
+            "total_ignores": 0,
         }
         cles = [auteur["cle"], titre["cle"]] + [e["cle"] for e in livre["ecarts"]]
         assert len(set(cles)) == 4
