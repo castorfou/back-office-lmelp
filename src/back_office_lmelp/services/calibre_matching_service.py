@@ -8,7 +8,7 @@ Ce service implémente un algorithme de matching à 3 niveaux :
 Fonctionnalités :
 - Matching complet MongoDB ↔ Calibre
 - Enrichissement du palmarès avec données Calibre
-- Détection des corrections à appliquer dans Calibre
+- Détection des écarts Calibre (auteur, titre, tags lmelp manquants)
 
 Issue #199
 """
@@ -334,96 +334,150 @@ class CalibreMatchingService:
             item["calibre_rating"] = None
             item["calibre_current_tags"] = None
 
-    def get_corrections(self) -> dict[str, Any]:
-        """Calcule les corrections à appliquer dans Calibre.
+    @staticmethod
+    def _cle_ecart(type_: str, calibre_id: int, livre_id: str, contenu: str) -> str:
+        """Clé stable d'un écart : type, livre Calibre, livre de la base, contenu."""
+        return f"{type_}|{calibre_id}|{livre_id}|{contenu}"
+
+    def _ecarts_association(
+        self, match: dict[str, Any], expected_lmelp: list[str]
+    ) -> list[dict[str, Any]]:
+        """Écarts typés d'une association Calibre / livre de la base.
+
+        Chaque écart porte son type (`auteur`, `titre`, `tag_manquant`), une clé
+        stable construite sur son contenu, et de quoi l'afficher. Un nouveau type
+        d'écart s'ajoute ici.
+        """
+        calibre_id = match["calibre_id"]
+        livre_id = match["mongo_livre_id"]
+        commun = {
+            "calibre_id": calibre_id,
+            "mongo_livre_id": livre_id,
+            "calibre_title": match["calibre_title"],
+            "author": match["mongo_auteur"],
+            "match_type": match["match_type"],
+        }
+        ecarts: list[dict[str, Any]] = []
+
+        if match["author_differs"]:
+            contenu = (
+                f"{' ; '.join(match['calibre_authors'])} >> {match['mongo_auteur']}"
+            )
+            ecarts.append(
+                {
+                    **commun,
+                    "type": "auteur",
+                    "cle": self._cle_ecart("auteur", calibre_id, livre_id, contenu),
+                    "calibre_authors": match["calibre_authors"],
+                    "mongodb_author": match["mongo_auteur"],
+                }
+            )
+
+        if match["title_differs"]:
+            contenu = f"{match['calibre_title']} >> {match['mongo_titre']}"
+            ecarts.append(
+                {
+                    **commun,
+                    "type": "titre",
+                    "cle": self._cle_ecart("titre", calibre_id, livre_id, contenu),
+                    "mongodb_title": match["mongo_titre"],
+                }
+            )
+
+        calibre_tags = match.get("calibre_tags", [])
+        existing_lmelp = {t for t in calibre_tags if t.startswith("lmelp_")}
+        for tag in expected_lmelp:
+            if tag not in existing_lmelp:
+                ecarts.append(
+                    {
+                        **commun,
+                        "type": "tag_manquant",
+                        "cle": self._cle_ecart(
+                            "tag_manquant", calibre_id, livre_id, tag
+                        ),
+                        "tag": tag,
+                    }
+                )
+        return ecarts
+
+    def _associations_with_ecarts(
+        self,
+    ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], list[str], list]]]:
+        """Associations et leurs écarts : (matches, [(match, attendus, écarts)])."""
+        matches = self.match_all()
+        expected_tags_map = self._mongodb_service.get_expected_calibre_tags(
+            [m["mongo_livre_id"] for m in matches]
+        )
+        rows = []
+        for match in matches:
+            expected = expected_tags_map.get(match["mongo_livre_id"], [])
+            rows.append((match, expected, self._ecarts_association(match, expected)))
+        return matches, rows
+
+    def list_ecarts(self) -> list[dict[str, Any]]:
+        """Tous les écarts typés, à plat.
+
+        Synchrone et sans état de requête : réutilisable depuis un thread
+        (statistiques du tableau de bord).
+        """
+        _, rows = self._associations_with_ecarts()
+        return [e for _, _, ecarts in rows for e in ecarts]
+
+    def get_ecarts(self) -> dict[str, Any]:
+        """Écarts à reporter dans Calibre, groupés pour l'affichage.
 
         Returns:
-            Dict avec les corrections groupées par type :
-            - author_corrections: différences de noms d'auteurs
-            - title_corrections: différences de titres
-            - missing_lmelp_tags: livres avec tags lmelp_ manquants
+            - auteurs: écarts de type `auteur`
+            - titres: écarts de type `titre`
+            - tags: une entrée par livre ayant des écarts de tags
+              (`ecarts` typés, `tags_manquants`, `all_tags_to_copy`)
             - statistics: compteurs
         """
-        matches = self.match_all()
+        matches, rows = self._associations_with_ecarts()
 
-        author_corrections: list[dict[str, Any]] = []
-        title_corrections: list[dict[str, Any]] = []
+        auteurs: list[dict[str, Any]] = []
+        titres: list[dict[str, Any]] = []
+        tags: list[dict[str, Any]] = []
+        for match, expected, ecarts in rows:
+            auteurs += [e for e in ecarts if e["type"] == "auteur"]
+            titres += [e for e in ecarts if e["type"] == "titre"]
+            ecarts_tags = [e for e in ecarts if e["type"] == "tag_manquant"]
+            if not ecarts_tags:
+                continue
 
-        for match in matches:
-            # Correction d'auteur
-            if match["author_differs"]:
-                author_corrections.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "calibre_authors": match["calibre_authors"],
-                        "mongodb_author": match["mongo_auteur"],
-                        "mongo_livre_id": match["mongo_livre_id"],
-                        "match_type": match["match_type"],
-                    }
-                )
-
-            # Correction de titre
-            if match["title_differs"]:
-                title_corrections.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "mongodb_title": match["mongo_titre"],
-                        "author": match["mongo_auteur"],
-                        "mongo_livre_id": match["mongo_livre_id"],
-                        "match_type": match["match_type"],
-                    }
-                )
-
-        # Compute expected lmelp_ tags for all matched livres
-        all_livre_ids = [m["mongo_livre_id"] for m in matches]
-        expected_tags_map = self._mongodb_service.get_expected_calibre_tags(
-            all_livre_ids
-        )
-
-        # Detect missing lmelp_ tags
-        missing_lmelp_tags: list[dict[str, Any]] = []
-        for match in matches:
             calibre_tags = match.get("calibre_tags", [])
-            livre_id = match["mongo_livre_id"]
-            expected_lmelp = expected_tags_map.get(livre_id, [])
+            # Copier : [tag de bibliothèque virtuelle] + [notables] + [lmelp_ attendus]
+            all_tags_to_copy = list(expected)
+            notable = [t for t in NOTABLE_TAGS if t in calibre_tags]
+            for i, tag in enumerate(notable):
+                all_tags_to_copy.insert(i, tag)
+            if self._virtual_library_tag:
+                all_tags_to_copy.insert(0, self._virtual_library_tag)
 
-            # Find which expected tags are missing from Calibre
-            existing_lmelp = {t for t in calibre_tags if t.startswith("lmelp_")}
-            missing_tags = [t for t in expected_lmelp if t not in existing_lmelp]
+            tags.append(
+                {
+                    "calibre_id": match["calibre_id"],
+                    "calibre_title": match["calibre_title"],
+                    "current_tags": calibre_tags,
+                    "mongo_livre_id": match["mongo_livre_id"],
+                    "author": match["mongo_auteur"],
+                    "ecarts": ecarts_tags,
+                    "tags_manquants": [e["tag"] for e in ecarts_tags],
+                    "all_tags_to_copy": all_tags_to_copy,
+                }
+            )
 
-            if missing_tags:
-                # Build all_tags_to_copy: [virtual_library_tag] + [notable] + [lmelp_]
-                all_tags_to_copy = list(expected_lmelp)
-                # Preserve notable tags (lu, onkindle) if already in Calibre
-                notable = [t for t in NOTABLE_TAGS if t in calibre_tags]
-                for i, tag in enumerate(notable):
-                    all_tags_to_copy.insert(i, tag)
-                if self._virtual_library_tag:
-                    all_tags_to_copy.insert(0, self._virtual_library_tag)
-
-                missing_lmelp_tags.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "current_tags": calibre_tags,
-                        "mongo_livre_id": livre_id,
-                        "author": match["mongo_auteur"],
-                        "expected_lmelp_tags": missing_tags,
-                        "all_tags_to_copy": all_tags_to_copy,
-                    }
-                )
-
+        total_tags_manquants = sum(len(t["ecarts"]) for t in tags)
         return {
-            "author_corrections": author_corrections,
-            "title_corrections": title_corrections,
-            "missing_lmelp_tags": missing_lmelp_tags,
+            "auteurs": auteurs,
+            "titres": titres,
+            "tags": tags,
             "statistics": {
-                "total_author_corrections": len(author_corrections),
-                "total_title_corrections": len(title_corrections),
-                "total_missing_lmelp_tags": len(missing_lmelp_tags),
                 "total_matches": len(matches),
+                "total_auteurs": len(auteurs),
+                "total_titres": len(titres),
+                "total_tags_manquants": total_tags_manquants,
+                "total_ecarts": len(auteurs) + len(titres) + total_tags_manquants,
             },
         }
 

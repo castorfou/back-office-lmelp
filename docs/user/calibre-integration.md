@@ -179,11 +179,13 @@ Sur la page de détail d'un livre (`/livre/{id}`), des tags Calibre sont calcul�
 
 **Dégradation gracieuse** : Le tag de bibliothèque virtuelle est affiché dès que des tags `lmelp_*` existent, que le livre soit ou non dans Calibre. L'utilisateur dispose ainsi de tous les tags prêts à copier-coller. Si le livre n'a aucun avis, aucun tag n'est affiché.
 
-### Corrections Calibre
+### Écarts Calibre
 
-La page **Corrections Calibre** (`/calibre-corrections`) identifie les différences entre les données MongoDB et Calibre pour les livres matchés, et propose les corrections à appliquer dans Calibre.
+La page **Écarts Calibre** (`/calibre-ecarts`) identifie les différences entre les données MongoDB et Calibre pour les livres matchés, et indique ce qu'il faut reporter dans Calibre.
 
-**Accès** : Depuis le Dashboard, cliquez sur la carte **"Corrections Calibre"**.
+**Accès** : Depuis le Dashboard, cliquez sur la carte **"Écarts Calibre"**.
+
+**Fraîcheur** : en tête de page, l'âge de la copie Calibre lue par lmelp (orange au-delà d'1 h). Une correction faite dans Calibre n'apparaît qu'après la synchronisation nocturne.
 
 #### Matching MongoDB-Calibre
 
@@ -197,19 +199,19 @@ L'algorithme de matching utilise 3 niveaux successifs :
 
 La normalisation (`normalize_for_matching()`) applique : minuscules, suppression des accents, conversion des ligatures (œ→oe, æ→ae), normalisation des tirets et apostrophes typographiques.
 
-#### Sections de corrections
+#### Sections d'écarts
 
-La page affiche 3 catégories de corrections, chacune dans une section dépliable :
+La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`), chacun dans une section dépliable :
 
-1. **Corrections auteurs** : Livres dont le nom d'auteur diffère entre MongoDB et Calibre (formats différents, orthographe, pipe Calibre vs naturel MongoDB).
+1. **Auteurs à corriger** : Livres dont le nom d'auteur diffère entre MongoDB et Calibre (formats différents, orthographe, pipe Calibre vs naturel MongoDB).
 
-2. **Corrections titres** : Livres dont le titre diffère après matching (sous-titres, tomes, casse). Seuls les livres matchés par containment ou validation auteur sont concernés.
+2. **Titres différents** : Livres dont le titre diffère après matching (sous-titres, tomes, casse). Seuls les livres matchés par containment ou validation auteur sont concernés.
 
 3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`.
 
 #### Cache et rafraîchissement
 
-Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir appliqué des corrections dans Calibre.
+Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir corrigé Calibre.
 
 ### Page OnKindle
 

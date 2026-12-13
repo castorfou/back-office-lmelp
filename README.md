@@ -270,13 +270,14 @@ export BABELIO_CACHE_LOG=1
 - 📖 **Métadonnées complètes** : Auteurs, éditeur, ISBN, note, tags, colonnes personnalisées (#read, #paper, #text)
 - 🕒 **Fraîcheur Calibre** : la page « À propos » indique l'âge de la copie Calibre lue (orange au-delà d'1 h) et la dernière modification de livre vue
 
-#### Corrections Calibre
+#### Écarts Calibre
 - 🔗 **Matching MongoDB-Calibre** : Algorithme à 3 niveaux (exact, containment, validation auteur)
-- 👤 **Corrections auteurs** : Détection des différences de noms d'auteurs entre MongoDB et Calibre
-- 📖 **Corrections titres** : Identification des différences de titres après matching
+- 🕒 **Fraîcheur** : âge de la copie Calibre lue, en tête de page
+- 👤 **Écarts d'auteur** : Détection des différences de noms d'auteurs entre MongoDB et Calibre
+- 📖 **Écarts de titre** : Identification des différences de titres après matching
 - 🏷️ **Tags manquants** : Détection des tags `lmelp_` attendus mais absents dans Calibre
 - 📋 **Copier-coller** : Bouton de copie des tags complets (virtual library + notable + lmelp_) pour Calibre
-- 🔄 **Cache intelligent** : Cache de 5 minutes avec invalidation manuelle après corrections
+- 🔄 **Cache intelligent** : Cache de 5 minutes avec invalidation manuelle après correction
 
 #### Gestion des Critiques
 
@@ -375,7 +376,7 @@ GET /api/calibre/status           # Statut de l'intégration Calibre (+ fraîche
 GET /api/calibre/statistics       # Statistiques de la bibliothèque
 GET /api/calibre/books            # Liste des livres (pagination, tri, filtres)
 GET /api/calibre/matching         # Matching MongoDB-Calibre (3 niveaux)
-GET /api/calibre/corrections      # Corrections à appliquer (auteurs, titres, tags)
+GET /api/calibre/ecarts            # Écarts typés (auteurs, titres, tags)
 POST /api/calibre/cache/invalidate  # Invalider le cache matching
 
 # Version et changelog (Issue #205)

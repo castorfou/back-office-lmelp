@@ -1,12 +1,12 @@
 <template>
-  <div class="calibre-corrections-page">
+  <div class="calibre-ecarts-page">
     <!-- Navigation -->
-    <Navigation pageTitle="Corrections Calibre" />
+    <Navigation pageTitle="Écarts Calibre" />
 
     <!-- Loading state -->
     <div v-if="loading" class="loading-state" data-test="loading">
       <div class="loading-spinner"></div>
-      <span>Chargement des corrections Calibre...</span>
+      <span>Chargement des &eacute;carts Calibre...</span>
     </div>
 
     <!-- Error state -->
@@ -17,48 +17,59 @@
     </div>
 
     <!-- Content -->
-    <div v-else class="corrections-content" data-test="content">
+    <div v-else class="ecarts-content" data-test="content">
       <!-- Page header -->
-      <div class="corrections-header">
+      <div class="ecarts-header">
         <div class="header-title">
           <img :src="calibreIcon" alt="Calibre" class="header-icon" />
-          <h1>Corrections Calibre</h1>
+          <h1>&Eacute;carts Calibre</h1>
         </div>
         <span class="total-count" data-test="total-matches">
-          {{ corrections.statistics.total_matches }} livres match&eacute;s
+          {{ ecarts.statistics.total_matches }} livres match&eacute;s
         </span>
+      </div>
+
+      <!-- Fraîcheur Calibre -->
+      <div v-if="calibreStatus && calibreStatus.available && calibreStatus.metadata_updated_at" class="calibre-freshness" data-test="calibre-freshness">
+        <span class="freshness-label">Copie Calibre :</span>
+        <span
+          :class="{ stale: isCalibreStale }"
+          :title="formatDateTime(calibreStatus.metadata_updated_at)"
+          data-test="calibre-sync-age"
+        >mise &agrave; jour {{ relativeAge(calibreStatus.metadata_updated_at) }}</span>
+        <span class="freshness-hint">Une correction faite dans Calibre n'appara&icirc;t qu'apr&egrave;s la synchronisation nocturne.</span>
       </div>
 
       <!-- Statistics (always visible, clickable cards) -->
       <div class="statistics-grid" data-test="statistics-grid">
         <div class="stat-card">
           <div class="stat-value" data-test="stat-total-matches">
-            {{ corrections.statistics.total_matches }}
+            {{ ecarts.statistics.total_matches }}
           </div>
           <div class="stat-label">Total matches</div>
         </div>
         <div class="stat-card stat-card-clickable" @click="scrollToSection('authors')" data-test="stat-authors-link">
-          <div class="stat-value" data-test="stat-author-corrections">
-            {{ corrections.statistics.total_author_corrections }}
+          <div class="stat-value" data-test="stat-auteurs">
+            {{ ecarts.statistics.total_auteurs }}
           </div>
-          <div class="stat-label">Corrections auteurs</div>
+          <div class="stat-label">&Eacute;carts d'auteur</div>
         </div>
         <div class="stat-card stat-card-clickable" @click="scrollToSection('titles')" data-test="stat-titles-link">
-          <div class="stat-value" data-test="stat-title-corrections">
-            {{ corrections.statistics.total_title_corrections }}
+          <div class="stat-value" data-test="stat-titres">
+            {{ ecarts.statistics.total_titres }}
           </div>
-          <div class="stat-label">Corrections titres</div>
+          <div class="stat-label">&Eacute;carts de titre</div>
         </div>
         <div class="stat-card stat-card-clickable" @click="scrollToSection('tags')" data-test="stat-tags-link">
           <div class="stat-value" data-test="stat-missing-tags">
-            {{ corrections.statistics.total_missing_lmelp_tags }}
+            {{ ecarts.statistics.total_tags_manquants }}
           </div>
           <div class="stat-label">Tags manquants</div>
         </div>
       </div>
 
       <!-- Section 1: Auteurs a corriger -->
-      <div class="correction-section" ref="section-authors" data-test="section-authors">
+      <div class="ecart-section" ref="section-authors" data-test="section-authors">
         <div
           class="section-header"
           @click="toggleSection('authors')"
@@ -67,14 +78,14 @@
           <span class="section-toggle">{{ sections.authors ? '&#9660;' : '&#9654;' }}</span>
           <h2>Auteurs &agrave; corriger</h2>
           <span class="count-badge" data-test="authors-count">
-            {{ corrections.author_corrections.length }}
+            {{ ecarts.auteurs.length }}
           </span>
         </div>
         <div v-if="sections.authors" class="section-body">
-          <div v-if="corrections.author_corrections.length === 0" class="empty-section">
-            Aucune correction d'auteur n&eacute;cessaire.
+          <div v-if="ecarts.auteurs.length === 0" class="empty-section">
+            Aucun &eacute;cart d'auteur.
           </div>
-          <table v-else class="corrections-table">
+          <table v-else class="ecarts-table">
             <thead>
               <tr>
                 <th>Titre Calibre</th>
@@ -85,8 +96,8 @@
             </thead>
             <tbody>
               <tr
-                v-for="item in corrections.author_corrections"
-                :key="'author-' + item.calibre_id"
+                v-for="item in ecarts.auteurs"
+                :key="item.cle"
                 data-test="author-row"
               >
                 <td>
@@ -119,7 +130,7 @@
       </div>
 
       <!-- Section 2: Titres differents -->
-      <div class="correction-section" ref="section-titles" data-test="section-titles">
+      <div class="ecart-section" ref="section-titles" data-test="section-titles">
         <div
           class="section-header"
           @click="toggleSection('titles')"
@@ -128,14 +139,14 @@
           <span class="section-toggle">{{ sections.titles ? '&#9660;' : '&#9654;' }}</span>
           <h2>Titres diff&eacute;rents</h2>
           <span class="count-badge" data-test="titles-count">
-            {{ corrections.title_corrections.length }}
+            {{ ecarts.titres.length }}
           </span>
         </div>
         <div v-if="sections.titles" class="section-body">
-          <div v-if="corrections.title_corrections.length === 0" class="empty-section">
+          <div v-if="ecarts.titres.length === 0" class="empty-section">
             Aucune diff&eacute;rence de titre d&eacute;tect&eacute;e.
           </div>
-          <table v-else class="corrections-table">
+          <table v-else class="ecarts-table">
             <thead>
               <tr>
                 <th>Titre Calibre</th>
@@ -146,8 +157,8 @@
             </thead>
             <tbody>
               <tr
-                v-for="item in corrections.title_corrections"
-                :key="'title-' + item.calibre_id"
+                v-for="item in ecarts.titres"
+                :key="item.cle"
                 data-test="title-row"
               >
                 <td>{{ item.calibre_title }}</td>
@@ -176,7 +187,7 @@
       </div>
 
       <!-- Section 3: Tags lmelp_ manquants -->
-      <div class="correction-section" ref="section-tags" data-test="section-tags">
+      <div class="ecart-section" ref="section-tags" data-test="section-tags">
         <div
           class="section-header"
           @click="toggleSection('tags')"
@@ -185,14 +196,14 @@
           <span class="section-toggle">{{ sections.tags ? '&#9660;' : '&#9654;' }}</span>
           <h2>Tags lmelp_ manquants</h2>
           <span class="count-badge" data-test="tags-count">
-            {{ corrections.missing_lmelp_tags.length }}
+            {{ ecarts.tags.length }}
           </span>
         </div>
         <div v-if="sections.tags" class="section-body">
-          <div v-if="corrections.missing_lmelp_tags.length === 0" class="empty-section">
+          <div v-if="ecarts.tags.length === 0" class="empty-section">
             Tous les livres ont un tag lmelp_.
           </div>
-          <table v-else class="corrections-table">
+          <table v-else class="ecarts-table">
             <thead>
               <tr>
                 <th>Titre Calibre</th>
@@ -203,8 +214,8 @@
             </thead>
             <tbody>
               <tr
-                v-for="item in corrections.missing_lmelp_tags"
-                :key="'tag-' + item.calibre_id"
+                v-for="item in ecarts.tags"
+                :key="'tag-' + item.calibre_id + '-' + item.mongo_livre_id"
                 data-test="tag-row"
               >
                 <td>
@@ -216,14 +227,14 @@
                 </td>
                 <td>
                   <span
-                    v-for="tag in item.expected_lmelp_tags"
+                    v-for="tag in item.tags_manquants"
                     :key="tag"
                     class="tag-chip tag-chip-missing"
                     data-test="missing-tag"
                   >
                     {{ tag }}
                   </span>
-                  <span v-if="!item.expected_lmelp_tags || item.expected_lmelp_tags.length === 0" class="no-tags">
+                  <span v-if="!item.tags_manquants || item.tags_manquants.length === 0" class="no-tags">
                     Aucun tag attendu
                   </span>
                 </td>
@@ -253,8 +264,10 @@ import axios from 'axios';
 import Navigation from '../components/Navigation.vue';
 import calibreIcon from '../assets/calibre_logo.png';
 
+const CALIBRE_STALE_SECONDS = 3600;
+
 export default {
-  name: 'CalibreCorrections',
+  name: 'CalibreEcarts',
 
   components: {
     Navigation,
@@ -262,17 +275,19 @@ export default {
 
   data() {
     return {
-      corrections: {
-        author_corrections: [],
-        title_corrections: [],
-        missing_lmelp_tags: [],
+      ecarts: {
+        auteurs: [],
+        titres: [],
+        tags: [],
         statistics: {
-          total_author_corrections: 0,
-          total_title_corrections: 0,
-          total_missing_lmelp_tags: 0,
           total_matches: 0,
+          total_auteurs: 0,
+          total_titres: 0,
+          total_tags_manquants: 0,
+          total_ecarts: 0,
         },
       },
+      calibreStatus: null,
       loading: true,
       error: null,
       calibreIcon: calibreIcon,
@@ -286,20 +301,56 @@ export default {
   },
 
   async mounted() {
-    await this.loadCorrections();
+    await Promise.all([this.loadEcarts(), this.loadCalibreStatus()]);
+  },
+
+  computed: {
+    isCalibreStale() {
+      const updatedAt = this.calibreStatus?.metadata_updated_at;
+      if (!updatedAt) return false;
+      return (Date.now() - new Date(updatedAt).getTime()) / 1000 > CALIBRE_STALE_SECONDS;
+    },
   },
 
   methods: {
-    async loadCorrections() {
+    async loadCalibreStatus() {
+      try {
+        const response = await axios.get('/api/calibre/status');
+        this.calibreStatus = response.data;
+      } catch (err) {
+        // La fraîcheur est informative : son absence ne bloque pas la page
+        console.warn('Statut Calibre indisponible:', err);
+      }
+    },
+
+    relativeAge(isoDate) {
+      const seconds = Math.max(0, (Date.now() - new Date(isoDate).getTime()) / 1000);
+      if (seconds < 60) return "à l'instant";
+      if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
+      if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
+      return `il y a ${Math.floor(seconds / 86400)} j`;
+    },
+
+    formatDateTime(isoDate) {
+      return new Date(isoDate).toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    },
+
+    async loadEcarts() {
       this.loading = true;
       this.error = null;
 
       try {
-        const response = await axios.get('/api/calibre/corrections');
-        this.corrections = response.data;
+        const response = await axios.get('/api/calibre/ecarts');
+        this.ecarts = response.data;
       } catch (err) {
-        console.error('Erreur lors du chargement des corrections Calibre:', err);
-        this.error = 'Une erreur est survenue lors du chargement des corrections Calibre.';
+        console.error('Erreur lors du chargement des écarts Calibre:', err);
+        this.error = 'Une erreur est survenue lors du chargement des écarts Calibre.';
       } finally {
         this.loading = false;
       }
@@ -359,13 +410,13 @@ export default {
 </script>
 
 <style scoped>
-.calibre-corrections-page {
+.calibre-ecarts-page {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 2rem 2rem;
 }
 
-.corrections-header {
+.ecarts-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -384,7 +435,7 @@ export default {
   object-fit: contain;
 }
 
-.corrections-header h1 {
+.ecarts-header h1 {
   font-size: 1.5rem;
   color: #333;
   margin: 0;
@@ -400,7 +451,7 @@ export default {
 }
 
 /* Sections */
-.correction-section {
+.ecart-section {
   background: white;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
@@ -458,16 +509,16 @@ export default {
 }
 
 /* Tables */
-.corrections-table {
+.ecarts-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.corrections-table thead {
+.ecarts-table thead {
   background: #f8f9fa;
 }
 
-.corrections-table th {
+.ecarts-table th {
   padding: 0.7rem 1rem;
   text-align: left;
   font-weight: 600;
@@ -478,13 +529,13 @@ export default {
   border-bottom: 2px solid #e0e0e0;
 }
 
-.corrections-table td {
+.ecarts-table td {
   padding: 0.6rem 1rem;
   border-bottom: 1px solid #f0f0f0;
   vertical-align: middle;
 }
 
-.corrections-table tbody tr:hover {
+.ecarts-table tbody tr:hover {
   background: #f8f9ff;
 }
 
@@ -670,18 +721,18 @@ a.livre-link.mongodb-value {
 
 /* Responsive */
 @media (max-width: 768px) {
-  .calibre-corrections-page {
+  .calibre-ecarts-page {
     padding: 0 1rem 1rem;
   }
 
-  .corrections-header {
+  .ecarts-header {
     flex-direction: column;
     gap: 0.5rem;
     align-items: flex-start;
   }
 
-  .corrections-table th,
-  .corrections-table td {
+  .ecarts-table th,
+  .ecarts-table td {
     padding: 0.4rem 0.5rem;
     font-size: 0.85rem;
   }
@@ -689,5 +740,30 @@ a.livre-link.mongodb-value {
   .statistics-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* Fraîcheur Calibre */
+.calibre-freshness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.freshness-label {
+  font-weight: 600;
+}
+
+.calibre-freshness .stale {
+  color: #e67e22;
+  font-weight: 600;
+}
+
+.freshness-hint {
+  color: #888;
+  font-style: italic;
 }
 </style>

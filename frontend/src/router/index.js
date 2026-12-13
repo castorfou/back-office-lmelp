@@ -18,7 +18,7 @@ import GenerationAvisCritiques from '../views/GenerationAvisCritiques.vue';
 import DuplicateBooks from '../views/DuplicateBooks.vue';
 import OrphanedAvis from '../views/OrphanedAvis.vue';
 import Palmares from '../views/Palmares.vue';
-import CalibreCorrections from '../views/CalibreCorrections.vue';
+import CalibreEcarts from '../views/CalibreEcarts.vue';
 import OnKindle from '../views/OnKindle.vue';
 import Recommendations from '../views/Recommendations.vue';
 import BabelioControl from '../views/BabelioControl.vue';
@@ -163,11 +163,11 @@ const routes = [
     }
   },
   {
-    path: '/calibre-corrections',
-    name: 'CalibreCorrections',
-    component: CalibreCorrections,
+    path: '/calibre-ecarts',
+    name: 'CalibreEcarts',
+    component: CalibreEcarts,
     meta: {
-      title: 'Corrections Calibre - lmelp'
+      title: 'Écarts Calibre - lmelp'
     }
   },
   {

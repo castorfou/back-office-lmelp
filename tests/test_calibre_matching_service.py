@@ -476,15 +476,11 @@ class TestCalibreMatchingServiceCorrections:
         mongo_authors = [{"_id": "a1", "nom": "Nathacha Appanah"}]
 
         service = self._make_service(calibre_books, mongo_livres, mongo_authors)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        assert len(corrections["author_corrections"]) == 1
-        assert corrections["author_corrections"][0]["calibre_authors"] == [
-            "Appanah| Nathacha"
-        ]
-        assert corrections["author_corrections"][0]["mongodb_author"] == (
-            "Nathacha Appanah"
-        )
+        assert len(ecarts["auteurs"]) == 1
+        assert ecarts["auteurs"][0]["calibre_authors"] == ["Appanah| Nathacha"]
+        assert ecarts["auteurs"][0]["mongodb_author"] == ("Nathacha Appanah")
 
     def test_title_correction_detected(self):
         """Détecte les différences de titres."""
@@ -502,13 +498,13 @@ class TestCalibreMatchingServiceCorrections:
         mongo_authors = [{"_id": "a2", "nom": "Leïla Slimani"}]
 
         service = self._make_service(calibre_books, mongo_livres, mongo_authors)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        assert len(corrections["title_corrections"]) == 1
-        assert corrections["title_corrections"][0]["calibre_title"] == (
+        assert len(ecarts["titres"]) == 1
+        assert ecarts["titres"][0]["calibre_title"] == (
             "Chanson douce - Prix Goncourt 2016"
         )
-        assert corrections["title_corrections"][0]["mongodb_title"] == ("Chanson douce")
+        assert ecarts["titres"][0]["mongodb_title"] == ("Chanson douce")
 
     def test_missing_lmelp_tags_detected(self):
         """Détecte les livres matchés sans tag lmelp_."""
@@ -531,11 +527,11 @@ class TestCalibreMatchingServiceCorrections:
             mongo_authors,
             expected_tags={"ghi": ["lmelp_240922"]},
         )
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        assert len(corrections["missing_lmelp_tags"]) == 1
-        assert corrections["missing_lmelp_tags"][0]["calibre_id"] == 55
-        assert corrections["missing_lmelp_tags"][0]["current_tags"] == [
+        assert len(ecarts["tags"]) == 1
+        assert ecarts["tags"][0]["calibre_id"] == 55
+        assert ecarts["tags"][0]["current_tags"] == [
             "roman",
             "anglais",
         ]
@@ -573,11 +569,11 @@ class TestCalibreMatchingServiceCorrections:
         )
 
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # Should contain the expected lmelp_ tags (what's missing)
-        assert entry["expected_lmelp_tags"] == ["lmelp_240922", "lmelp_michel_crement"]
+        assert entry["tags_manquants"] == ["lmelp_240922", "lmelp_michel_crement"]
         # all_tags_to_copy = exactly what _build_calibre_tags() returns (same as livre detail)
         assert entry["all_tags_to_copy"] == [
             "lmelp_240922",
@@ -615,14 +611,14 @@ class TestCalibreMatchingServiceCorrections:
         )
 
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
         # This book has lmelp_240922 but is missing lmelp_michel_crement
         # So it should still appear in missing_lmelp_tags
-        assert len(corrections["missing_lmelp_tags"]) == 1
-        entry = corrections["missing_lmelp_tags"][0]
+        assert len(ecarts["tags"]) == 1
+        entry = ecarts["tags"][0]
         # Only the missing tag
-        assert entry["expected_lmelp_tags"] == ["lmelp_michel_crement"]
+        assert entry["tags_manquants"] == ["lmelp_michel_crement"]
         # all_tags_to_copy = exactly what _build_calibre_tags() returns (all expected lmelp_)
         assert entry["all_tags_to_copy"] == [
             "lmelp_240922",
@@ -660,10 +656,10 @@ class TestCalibreMatchingServiceCorrections:
         )
 
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
         # All expected lmelp_ tags already exist → should NOT appear
-        assert len(corrections["missing_lmelp_tags"]) == 0
+        assert len(ecarts["tags"]) == 0
 
     def test_all_tags_to_copy_includes_virtual_library_tag(self):
         """all_tags_to_copy inclut CALIBRE_VIRTUAL_LIBRARY_TAG en position 0 si configuré."""
@@ -698,9 +694,9 @@ class TestCalibreMatchingServiceCorrections:
         service = CalibreMatchingService(
             mock_calibre, mock_mongodb, virtual_library_tag="guillaume"
         )
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # "guillaume" should be prepended to all_tags_to_copy
         assert entry["all_tags_to_copy"] == [
             "guillaume",
@@ -740,9 +736,9 @@ class TestCalibreMatchingServiceCorrections:
 
         # No virtual_library_tag → no prepend
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         assert entry["all_tags_to_copy"] == ["lmelp_240922"]
 
     def test_all_tags_to_copy_preserves_notable_tags(self):
@@ -778,9 +774,9 @@ class TestCalibreMatchingServiceCorrections:
         service = CalibreMatchingService(
             mock_calibre, mock_mongodb, virtual_library_tag="guillaume"
         )
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # Order: virtual_library_tag, notable tags (lu, onkindle), lmelp_ tags
         assert entry["all_tags_to_copy"] == [
             "guillaume",
@@ -820,9 +816,9 @@ class TestCalibreMatchingServiceCorrections:
         )
 
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # Only onkindle present, no lu, no virtual_library_tag
         assert entry["all_tags_to_copy"] == ["onkindle", "lmelp_240922"]
 
@@ -857,9 +853,9 @@ class TestCalibreMatchingServiceCorrections:
         )
 
         service = CalibreMatchingService(mock_calibre, mock_mongodb)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # No notable tags present → just lmelp_ tags
         assert entry["all_tags_to_copy"] == ["lmelp_240922"]
 
@@ -896,9 +892,9 @@ class TestCalibreMatchingServiceCorrections:
         service = CalibreMatchingService(
             mock_calibre, mock_mongodb, virtual_library_tag="guillaume"
         )
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        entry = corrections["missing_lmelp_tags"][0]
+        entry = ecarts["tags"][0]
         # Order: virtual_library_tag, notable tags (babelio, lu, onkindle), lmelp_ tags
         assert entry["all_tags_to_copy"] == [
             "guillaume",
@@ -923,11 +919,11 @@ class TestCalibreMatchingServiceCorrections:
         mongo_authors = [{"_id": "a1", "nom": "Philippe Lançon"}]
 
         service = self._make_service(calibre_books, mongo_livres, mongo_authors)
-        corrections = service.get_corrections()
+        ecarts = service.get_ecarts()
 
-        assert len(corrections["author_corrections"]) == 0
-        assert len(corrections["title_corrections"]) == 0
-        assert len(corrections["missing_lmelp_tags"]) == 0
+        assert len(ecarts["auteurs"]) == 0
+        assert len(ecarts["titres"]) == 0
+        assert len(ecarts["tags"]) == 0
 
 
 class TestCalibreMatchingServiceEnrichPalmares:

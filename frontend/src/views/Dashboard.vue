@@ -409,14 +409,14 @@
 
           <div
             class="function-card clickable"
-            data-testid="function-calibre-corrections"
-            @click="navigateToCalibreCorrections"
+            data-testid="function-calibre-ecarts"
+            @click="navigateToCalibreEcarts"
           >
             <div class="function-icon">
               <img :src="calibreIcon" alt="Calibre" class="function-icon-img" />
             </div>
-            <h3>Corrections Calibre</h3>
-            <p>Liaison MongoDB-Calibre : auteurs, titres et tags manquants</p>
+            <h3>Écarts Calibre</h3>
+            <p>Liaison MongoDB-Calibre : écarts d'auteur, de titre et de tags</p>
             <div class="function-arrow">→</div>
           </div>
         </div>
@@ -867,8 +867,8 @@ export default {
       this.$router.push('/palmares');
     },
 
-    navigateToCalibreCorrections() {
-      this.$router.push('/calibre-corrections');
+    navigateToCalibreEcarts() {
+      this.$router.push('/calibre-ecarts');
     },
 
     navigateToOnKindle() {

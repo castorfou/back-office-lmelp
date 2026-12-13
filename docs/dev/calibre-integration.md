@@ -92,13 +92,17 @@ Trois niveaux appliqués séquentiellement :
 
 Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en cache en mémoire avec un TTL de 5 minutes (`_cache_ttl = 300`). Le cache est invalidable manuellement via `invalidate_cache()` (endpoint `POST /api/calibre/cache/invalidate`).
 
-### Corrections (`get_corrections()`)
+### Écarts (`list_ecarts()`, `get_ecarts()`)
 
-Retourne un dict avec 3 catégories + statistiques :
+`_ecarts_association(match, expected_lmelp)` produit les **écarts typés** d'une association. Chaque écart porte `type`, une `cle` stable construite sur son contenu (`type|calibre_id|mongo_livre_id|contenu`, le contenu étant le tag, ou le couple Calibre >> base), et de quoi l'afficher. Types : `auteur`, `titre`, `tag_manquant`. Un nouveau type s'ajoute dans cette fonction.
 
-- `author_corrections` : Livres matchés dont les noms d'auteurs diffèrent (après normalisation)
-- `title_corrections` : Livres matchés dont les titres diffèrent (matchés par containment ou author_validated)
-- `missing_lmelp_tags` : Livres matchés dont les tags `lmelp_*` attendus (calculés par `MongoDBService.get_expected_calibre_tags()`) sont absents des tags Calibre actuels. Chaque entrée fournit un champ `all_tags_to_copy` avec l'ordre : `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`
+- `list_ecarts()` : liste plate de tous les écarts, synchrone, sans état de requête (réutilisable depuis un thread).
+- `get_ecarts()` : même liste groupée pour la page :
+  - `auteurs`, `titres` : un écart par entrée
+  - `tags` : une entrée par livre (`ecarts` typés, `tags_manquants`, `all_tags_to_copy` avec l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
+  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`
+
+Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
 
 ### Enrichissement du palmarès
 
@@ -109,7 +113,7 @@ Retourne un dict avec 3 catégories + statistiques :
 | Endpoint | Méthode | Description |
 |----------|---------|-------------|
 | `/api/calibre/matching` | GET | Résultats complets du matching avec statistiques par tier |
-| `/api/calibre/corrections` | GET | Corrections groupées (auteurs, titres, tags manquants) |
+| `/api/calibre/ecarts` | GET | Écarts typés groupés (auteurs, titres, tags manquants) |
 | `/api/calibre/cache/invalidate` | POST | Invalide le cache de 5 minutes |
 
 | `/api/calibre/onkindle` | GET | Livres Calibre tagués `onkindle`, enrichis MongoDB |

@@ -985,17 +985,17 @@ async def get_calibre_matching() -> dict[str, Any] | JSONResponse:
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
-@app.get("/api/calibre/corrections", response_model=None)
-async def get_calibre_corrections() -> dict[str, Any] | JSONResponse:
-    """Retourne les corrections à appliquer dans Calibre.
+@app.get("/api/calibre/ecarts", response_model=None)
+def get_calibre_ecarts() -> dict[str, Any] | JSONResponse:
+    """Retourne les écarts Calibre : auteurs, titres, tags lmelp_ manquants.
 
-    Catégories : auteurs, titres, tags lmelp_ manquants.
-    Issue #199.
+    Chaque écart est typé et porte une clé stable. Synchrone : exécuté dans le
+    threadpool (lecture SQLite + MongoDB). Issues #199, #511.
     """
     try:
-        return calibre_matching_service.get_corrections()
+        return calibre_matching_service.get_ecarts()
     except Exception as e:
-        logger.error(f"Error getting calibre corrections: {e}")
+        logger.error(f"Error getting calibre ecarts: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 

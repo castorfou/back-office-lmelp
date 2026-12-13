@@ -1,5 +1,5 @@
 /**
- * Tests pour le composant CalibreCorrections.vue (Issue #199)
+ * Tests pour le composant CalibreEcarts.vue (Issues #199, #511)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -11,29 +11,29 @@ import axios from 'axios';
 vi.mock('axios');
 
 // Import after mocks
-import CalibreCorrections from '../CalibreCorrections.vue';
+import CalibreEcarts from '../CalibreEcarts.vue';
 
-const mockCorrectionsData = {
-  author_corrections: [
-    {
-      calibre_id: 42,
-      calibre_title: 'Tropique de la violence',
-      calibre_authors: ['Appanah| Nathacha'],
-      mongodb_author: 'Nathacha Appanah',
-      mongo_livre_id: 'abc',
-      match_type: 'exact',
-    },
-    {
-      calibre_id: 88,
-      calibre_title: 'Vernon Subutex',
-      calibre_authors: ['Despentes| Virginie'],
-      mongodb_author: 'Virginie Despentes',
-      mongo_livre_id: 'def',
-      match_type: 'exact',
-    },
+const ecartAuteur = (calibre_id, calibre_title, calibre_authors, mongodb_author, mongo_livre_id) => ({
+  cle: `auteur|${calibre_id}|${mongo_livre_id}|${calibre_authors.join(' ; ')} >> ${mongodb_author}`,
+  type: 'auteur',
+  calibre_id,
+  mongo_livre_id,
+  calibre_title,
+  author: mongodb_author,
+  match_type: 'exact',
+  calibre_authors,
+  mongodb_author,
+});
+
+const mockEcartsData = {
+  auteurs: [
+    ecartAuteur(42, 'Tropique de la violence', ['Appanah| Nathacha'], 'Nathacha Appanah', 'abc'),
+    ecartAuteur(88, 'Vernon Subutex', ['Despentes| Virginie'], 'Virginie Despentes', 'def'),
   ],
-  title_corrections: [
+  titres: [
     {
+      cle: 'titre|100|ghi_title|Chanson douce - Prix Goncourt 2016 >> Chanson douce',
+      type: 'titre',
       calibre_id: 100,
       calibre_title: 'Chanson douce - Prix Goncourt 2016',
       mongodb_title: 'Chanson douce',
@@ -42,14 +42,17 @@ const mockCorrectionsData = {
       match_type: 'containment',
     },
   ],
-  missing_lmelp_tags: [
+  tags: [
     {
       calibre_id: 55,
       calibre_title: 'La seule histoire',
       current_tags: ['roman'],
       mongo_livre_id: 'ghi',
       author: 'Julian Barnes',
-      expected_lmelp_tags: ['lmelp_240922'],
+      ecarts: [
+        { cle: 'tag_manquant|55|ghi|lmelp_240922', type: 'tag_manquant', tag: 'lmelp_240922' },
+      ],
+      tags_manquants: ['lmelp_240922'],
       all_tags_to_copy: ['lmelp_240922'],
     },
     {
@@ -58,31 +61,46 @@ const mockCorrectionsData = {
       current_tags: ['roman', 'temoignage'],
       mongo_livre_id: 'jkl',
       author: 'Philippe Lancon',
-      expected_lmelp_tags: ['lmelp_230315', 'lmelp_michel_crement'],
+      ecarts: [
+        { cle: 'tag_manquant|66|jkl|lmelp_230315', type: 'tag_manquant', tag: 'lmelp_230315' },
+        { cle: 'tag_manquant|66|jkl|lmelp_michel_crement', type: 'tag_manquant', tag: 'lmelp_michel_crement' },
+      ],
+      tags_manquants: ['lmelp_230315', 'lmelp_michel_crement'],
       all_tags_to_copy: ['lmelp_230315', 'lmelp_michel_crement'],
     },
   ],
   statistics: {
-    total_author_corrections: 2,
-    total_title_corrections: 1,
-    total_missing_lmelp_tags: 2,
     total_matches: 45,
+    total_auteurs: 2,
+    total_titres: 1,
+    total_tags_manquants: 3,
+    total_ecarts: 6,
   },
 };
 
-const emptyCorrectionsData = {
-  author_corrections: [],
-  title_corrections: [],
-  missing_lmelp_tags: [],
+const emptyEcartsData = {
+  auteurs: [],
+  titres: [],
+  tags: [],
   statistics: {
-    total_author_corrections: 0,
-    total_title_corrections: 0,
-    total_missing_lmelp_tags: 0,
     total_matches: 10,
+    total_auteurs: 0,
+    total_titres: 0,
+    total_tags_manquants: 0,
+    total_ecarts: 0,
   },
 };
 
-describe('CalibreCorrections.vue', () => {
+// Forme réelle de GET /api/calibre/status
+const calibreStatus = {
+  available: true,
+  library_path: '/calibre',
+  total_books: 1200,
+  metadata_updated_at: '2026-11-07T14:00:30Z',
+  latest_book_change: { title: 'Hamnet', last_modified: '2026-11-07T14:01:08Z' },
+};
+
+describe('CalibreEcarts.vue', () => {
   let wrapper;
   let router;
 
@@ -95,20 +113,32 @@ describe('CalibreCorrections.vue', () => {
     router = createRouter({
       history: createMemoryHistory(),
       routes: [
-        { path: '/calibre-corrections', name: 'CalibreCorrections', component: CalibreCorrections },
+        { path: '/calibre-ecarts', name: 'CalibreEcarts', component: CalibreEcarts },
         { path: '/', name: 'Dashboard', component: { template: '<div />' } },
         { path: '/livre/:id', name: 'LivreDetail', component: { template: '<div />' } },
       ],
     });
   });
 
-  async function mountComponent(responseData = mockCorrectionsData) {
-    axios.get.mockResolvedValueOnce({ data: responseData });
+  function mockGets(ecartsData, statusResult = { data: calibreStatus }) {
+    axios.get.mockImplementation((url) => {
+      if (url === '/api/calibre/ecarts') return Promise.resolve({ data: ecartsData });
+      if (url === '/api/calibre/status') {
+        return statusResult instanceof Error
+          ? Promise.reject(statusResult)
+          : Promise.resolve(statusResult);
+      }
+      return Promise.reject(new Error(`URL inattendue ${url}`));
+    });
+  }
 
-    await router.push('/calibre-corrections');
+  async function mountComponent(responseData = mockEcartsData) {
+    mockGets(responseData);
+
+    await router.push('/calibre-ecarts');
     await router.isReady();
 
-    wrapper = mount(CalibreCorrections, {
+    wrapper = mount(CalibreEcarts, {
       global: {
         plugins: [router],
       },
@@ -124,12 +154,12 @@ describe('CalibreCorrections.vue', () => {
   describe('Loading state', () => {
     it('renders loading state initially', async () => {
       // Use a promise that never resolves to keep loading state
-      axios.get.mockReturnValueOnce(new Promise(() => {}));
+      axios.get.mockReturnValue(new Promise(() => {}));
 
-      await router.push('/calibre-corrections');
+      await router.push('/calibre-ecarts');
       await router.isReady();
 
-      wrapper = mount(CalibreCorrections, {
+      wrapper = mount(CalibreEcarts, {
         global: {
           plugins: [router],
         },
@@ -150,16 +180,16 @@ describe('CalibreCorrections.vue', () => {
       expect(wrapper.find('[data-test="error"]').exists()).toBe(false);
 
       // Verify API was called with correct URL
-      expect(axios.get).toHaveBeenCalledWith('/api/calibre/corrections');
+      expect(axios.get).toHaveBeenCalledWith('/api/calibre/ecarts');
     });
 
     it('renders empty state when no corrections', async () => {
-      await mountComponent(emptyCorrectionsData);
+      await mountComponent(emptyEcartsData);
 
       expect(wrapper.find('[data-test="content"]').exists()).toBe(true);
 
       // All sections should show empty messages
-      expect(wrapper.text()).toContain('Aucune correction');
+      expect(wrapper.text()).toContain('Aucun écart d\'auteur');
       expect(wrapper.text()).toContain('Aucune diff');
       expect(wrapper.text()).toContain('Tous les livres ont un tag lmelp_');
     });
@@ -173,14 +203,43 @@ describe('CalibreCorrections.vue', () => {
     });
   });
 
+  describe('Fraîcheur Calibre', () => {
+    it('shows the age of the served Calibre copy at the top of the page', async () => {
+      await mountComponent();
+
+      expect(axios.get).toHaveBeenCalledWith('/api/calibre/status');
+      const freshness = wrapper.find('[data-test="calibre-freshness"]');
+      expect(freshness.exists()).toBe(true);
+      expect(wrapper.find('[data-test="calibre-sync-age"]').text()).toContain('mise à jour');
+    });
+
+    it('flags a copy older than one hour as stale', async () => {
+      await mountComponent();
+
+      expect(wrapper.find('[data-test="calibre-sync-age"]').classes()).toContain('stale');
+    });
+
+    it('does not block the page when the Calibre status is unavailable', async () => {
+      mockGets(mockEcartsData, new Error('Network error'));
+      await router.push('/calibre-ecarts');
+      await router.isReady();
+      wrapper = mount(CalibreEcarts, { global: { plugins: [router] } });
+      await new Promise(r => setTimeout(r, 10));
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.find('[data-test="content"]').exists()).toBe(true);
+      expect(wrapper.find('[data-test="calibre-freshness"]').exists()).toBe(false);
+    });
+  });
+
   describe('Error state', () => {
     it('renders error state on API failure', async () => {
-      axios.get.mockRejectedValueOnce(new Error('Network error'));
+      axios.get.mockRejectedValue(new Error('Network error'));
 
-      await router.push('/calibre-corrections');
+      await router.push('/calibre-ecarts');
       await router.isReady();
 
-      wrapper = mount(CalibreCorrections, {
+      wrapper = mount(CalibreEcarts, {
         global: {
           plugins: [router],
         },
@@ -196,7 +255,7 @@ describe('CalibreCorrections.vue', () => {
     });
   });
 
-  describe('Author corrections section', () => {
+  describe('Author ecarts section', () => {
     it('displays author corrections count', async () => {
       await mountComponent();
 
@@ -245,7 +304,7 @@ describe('CalibreCorrections.vue', () => {
     });
   });
 
-  describe('Title corrections section', () => {
+  describe('Title ecarts section', () => {
     it('displays title corrections count', async () => {
       await mountComponent();
 
@@ -364,9 +423,9 @@ describe('CalibreCorrections.vue', () => {
       await mountComponent();
 
       expect(wrapper.find('[data-test="stat-total-matches"]').text()).toBe('45');
-      expect(wrapper.find('[data-test="stat-author-corrections"]').text()).toBe('2');
-      expect(wrapper.find('[data-test="stat-title-corrections"]').text()).toBe('1');
-      expect(wrapper.find('[data-test="stat-missing-tags"]').text()).toBe('2');
+      expect(wrapper.find('[data-test="stat-auteurs"]').text()).toBe('2');
+      expect(wrapper.find('[data-test="stat-titres"]').text()).toBe('1');
+      expect(wrapper.find('[data-test="stat-missing-tags"]').text()).toBe('3');
     });
   });
 
