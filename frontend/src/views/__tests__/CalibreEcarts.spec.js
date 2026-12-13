@@ -411,6 +411,73 @@ describe('CalibreEcarts.vue', () => {
     });
   });
 
+  describe('Extra tags (tags en trop)', () => {
+    const dataWithExtra = {
+      ...mockEcartsData,
+      tags: [
+        {
+          calibre_id: 77,
+          calibre_title: 'Chanson douce',
+          current_tags: ['guillaume', 'lmelp_220101', 'lmelp_230315'],
+          mongo_livre_id: 'mno',
+          author: 'Leila Slimani',
+          ecarts: [
+            { cle: 'tag_manquant|77|mno|lmelp_160313', type: 'tag_manquant', tag: 'lmelp_160313' },
+            { cle: 'tag_en_trop|77|mno|lmelp_230315', type: 'tag_en_trop', tag: 'lmelp_230315' },
+          ],
+          tags_manquants: ['lmelp_160313'],
+          tags_en_trop: ['lmelp_230315'],
+          all_tags_to_copy: ['guillaume', 'lmelp_220101', 'lmelp_160313'],
+        },
+        {
+          calibre_id: 78,
+          calibre_title: 'Le lambeau',
+          current_tags: ['lmelp_x'],
+          mongo_livre_id: 'pqr',
+          author: 'Philippe Lancon',
+          ecarts: [{ cle: 'tag_en_trop|78|pqr|lmelp_x', type: 'tag_en_trop', tag: 'lmelp_x' }],
+          tags_manquants: [],
+          tags_en_trop: ['lmelp_x'],
+          all_tags_to_copy: ['lmelp_y'],
+        },
+      ],
+      statistics: { ...mockEcartsData.statistics, total_tags_manquants: 1, total_tags_en_trop: 2 },
+    };
+
+    it('shows extra tags on the same row as missing tags, distinguished', async () => {
+      await mountComponent(dataWithExtra);
+
+      const rows = wrapper.findAll('[data-test="tag-row"]');
+      expect(rows.length).toBe(2);
+      expect(rows[0].findAll('[data-test="missing-tag"]').map(t => t.text())).toEqual(['lmelp_160313']);
+      const extra = rows[0].findAll('[data-test="extra-tag"]');
+      expect(extra.map(t => t.text())).toEqual([expect.stringContaining('lmelp_230315')]);
+      expect(extra[0].classes()).toContain('tag-chip-extra');
+      expect(extra[0].classes()).not.toContain('tag-chip-missing');
+    });
+
+    it('does not include extra tags in the copy and hides Copy when nothing is missing', async () => {
+      Object.assign(navigator, {
+        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+      await mountComponent(dataWithExtra);
+
+      const rows = wrapper.findAll('[data-test="tag-row"]');
+      expect(rows[1].find('[data-test="copy-tags-btn"]').exists()).toBe(false);
+      await rows[0].find('[data-test="copy-tags-btn"]').trigger('click');
+      const copied = navigator.clipboard.writeText.mock.calls[0][0];
+      expect(copied).toContain('lmelp_160313');
+      expect(copied).not.toContain('lmelp_230315');
+    });
+
+    it('counts extra tags in the statistics', async () => {
+      await mountComponent(dataWithExtra);
+
+      expect(wrapper.find('[data-test="stat-extra-tags"]').text()).toBe('2');
+    });
+  });
+
   describe('Statistics section', () => {
     it('displays statistics grid', async () => {
       await mountComponent();

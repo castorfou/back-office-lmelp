@@ -352,7 +352,7 @@ class CalibreMatchingService:
     ) -> list[dict[str, Any]]:
         """Écarts typés d'une association Calibre / livre de la base.
 
-        Chaque écart porte son type (`auteur`, `titre`, `tag_manquant`), une clé
+        Chaque écart porte son type (`auteur`, `titre`, `tag_manquant`, `tag_en_trop`), une clé
         stable construite sur son contenu, et de quoi l'afficher. Un nouveau type
         d'écart s'ajoute ici.
         """
@@ -406,7 +406,37 @@ class CalibreMatchingService:
                         "tag": tag,
                     }
                 )
+        ecarts += self._ecarts_tags_en_trop(commun, expected_lmelp, calibre_tags)
         return ecarts
+
+    def _ecarts_tags_en_trop(
+        self,
+        commun: dict[str, Any],
+        expected_lmelp: list[str],
+        calibre_tags: list[str],
+    ) -> list[dict[str, Any]]:
+        """Écarts `tag_en_trop` : tags `lmelp_` de Calibre non attendus.
+
+        Seuls les tags commençant par `lmelp_` sont jugés (date non citée,
+        critique sans coup de cœur, tag mal formé) : les autres tags
+        appartiennent au lecteur.
+        """
+        attendus = set(expected_lmelp)
+        return [
+            {
+                **commun,
+                "type": "tag_en_trop",
+                "cle": self._cle_ecart(
+                    "tag_en_trop",
+                    commun["calibre_id"],
+                    commun["mongo_livre_id"],
+                    tag,
+                ),
+                "tag": tag,
+            }
+            for tag in calibre_tags
+            if tag.startswith("lmelp_") and tag not in attendus
+        ]
 
     def _associations_with_ecarts(
         self,
@@ -449,7 +479,9 @@ class CalibreMatchingService:
         for match, expected, ecarts in rows:
             auteurs += [e for e in ecarts if e["type"] == "auteur"]
             titres += [e for e in ecarts if e["type"] == "titre"]
-            ecarts_tags = [e for e in ecarts if e["type"] == "tag_manquant"]
+            ecarts_tags = [
+                e for e in ecarts if e["type"] in ("tag_manquant", "tag_en_trop")
+            ]
             if not ecarts_tags:
                 continue
 
@@ -470,12 +502,18 @@ class CalibreMatchingService:
                     "mongo_livre_id": match["mongo_livre_id"],
                     "author": match["mongo_auteur"],
                     "ecarts": ecarts_tags,
-                    "tags_manquants": [e["tag"] for e in ecarts_tags],
+                    "tags_manquants": [
+                        e["tag"] for e in ecarts_tags if e["type"] == "tag_manquant"
+                    ],
+                    "tags_en_trop": [
+                        e["tag"] for e in ecarts_tags if e["type"] == "tag_en_trop"
+                    ],
                     "all_tags_to_copy": all_tags_to_copy,
                 }
             )
 
-        total_tags_manquants = sum(len(t["ecarts"]) for t in tags)
+        total_tags_manquants = sum(len(t["tags_manquants"]) for t in tags)
+        total_tags_en_trop = sum(len(t["tags_en_trop"]) for t in tags)
         return {
             "auteurs": auteurs,
             "titres": titres,
@@ -486,7 +524,11 @@ class CalibreMatchingService:
                 "total_auteurs": len(auteurs),
                 "total_titres": len(titres),
                 "total_tags_manquants": total_tags_manquants,
-                "total_ecarts": len(auteurs) + len(titres) + total_tags_manquants,
+                "total_tags_en_trop": total_tags_en_trop,
+                "total_ecarts": len(auteurs)
+                + len(titres)
+                + total_tags_manquants
+                + total_tags_en_trop,
             },
         }
 

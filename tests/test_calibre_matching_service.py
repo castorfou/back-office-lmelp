@@ -918,7 +918,12 @@ class TestCalibreMatchingServiceCorrections:
         mongo_livres = [{"_id": "abc", "titre": "Le Lambeau", "auteur_id": "a1"}]
         mongo_authors = [{"_id": "a1", "nom": "Philippe Lançon"}]
 
-        service = self._make_service(calibre_books, mongo_livres, mongo_authors)
+        service = self._make_service(
+            calibre_books,
+            mongo_livres,
+            mongo_authors,
+            expected_tags={"abc": ["lmelp_190101"]},
+        )
         ecarts = service.get_ecarts()
 
         assert len(ecarts["auteurs"]) == 0

@@ -111,6 +111,7 @@ class TestEcartsEndpoint:
             "total_auteurs": 1,
             "total_titres": 1,
             "total_tags_manquants": 2,
+            "total_tags_en_trop": 0,
             "total_ecarts": 4,
         }
         cles = [auteur["cle"], titre["cle"]] + [e["cle"] for e in livre["ecarts"]]
@@ -131,3 +132,95 @@ class TestEcartsEndpoint:
 
         assert data["auteurs"] == data["titres"] == data["tags"] == []
         assert data["statistics"]["total_ecarts"] == 0
+
+
+class TestTagsEnTrop:
+    """Tags `lmelp_` présents dans Calibre mais non attendus (Issue #512)."""
+
+    def test_unexpected_lmelp_tags_are_reported_next_to_missing_ones(
+        self, library, client, base, serve
+    ):
+        library.add_book(
+            "Chanson douce",
+            "Slimani| Leïla",
+            tags=[
+                "guillaume",
+                "lu",
+                "Roman",
+                "babelio",
+                "lmelp_220101",  # attendu
+                "lmelp_230315",  # date non attendue
+                "lmelp_nelly_kaprielian",  # critique non attendu
+                "lmelp_coquille",  # mal formé
+            ],
+        )
+        base.attendus[base.livre_id] = ["lmelp_220101", "lmelp_160313"]
+
+        with serve("guillaume"):
+            data = client.get("/api/calibre/ecarts").json()
+            again = client.get("/api/calibre/ecarts").json()
+
+        (livre,) = data["tags"]
+        en_trop = [e for e in livre["ecarts"] if e["type"] == "tag_en_trop"]
+        assert sorted(e["tag"] for e in en_trop) == [
+            "lmelp_230315",
+            "lmelp_coquille",
+            "lmelp_nelly_kaprielian",
+        ]
+        assert sorted(livre["tags_en_trop"]) == [
+            "lmelp_230315",
+            "lmelp_coquille",
+            "lmelp_nelly_kaprielian",
+        ]
+        assert livre["tags_manquants"] == ["lmelp_160313"]
+        # Un tag qui ne commence pas par lmelp_ n'est jamais un écart
+        assert "Roman" not in livre["tags_en_trop"]
+        assert "babelio" not in livre["tags_en_trop"]
+        # « Copier » ne fait qu'ajouter : aucun tag en trop dedans
+        assert livre["all_tags_to_copy"] == [
+            "guillaume",
+            "babelio",
+            "lu",
+            "lmelp_220101",
+            "lmelp_160313",
+        ]
+        assert data["statistics"]["total_tags_manquants"] == 1
+        assert data["statistics"]["total_tags_en_trop"] == 3
+        stats = data["statistics"]
+        assert stats["total_ecarts"] == (
+            stats["total_auteurs"]
+            + stats["total_titres"]
+            + stats["total_tags_manquants"]
+            + stats["total_tags_en_trop"]
+        )
+        cles = [e["cle"] for e in livre["ecarts"]]
+        assert len(set(cles)) == len(cles) == 4
+        assert data == again
+
+    def test_book_with_only_extra_tags_still_appears(
+        self, library, client, base, serve
+    ):
+        library.add_book(
+            "Chanson douce",
+            "Leïla Slimani",
+            tags=["guillaume", "lmelp_220101", "lmelp_x"],
+        )
+        base.attendus[base.livre_id] = ["lmelp_220101"]
+
+        with serve("guillaume"):
+            data = client.get("/api/calibre/ecarts").json()
+
+        (livre,) = data["tags"]
+        assert livre["tags_manquants"] == []
+        assert livre["tags_en_trop"] == ["lmelp_x"]
+        assert data["statistics"]["total_ecarts"] >= 1
+
+    def test_no_extra_tag_when_book_has_no_expected_tag_but_no_lmelp_tag(
+        self, library, client, base, serve
+    ):
+        library.add_book("Chanson douce", "Leïla Slimani", tags=["guillaume", "lu"])
+
+        with serve("guillaume"):
+            data = client.get("/api/calibre/ecarts").json()
+
+        assert data["tags"] == []

@@ -94,14 +94,14 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
 
 ### Écarts (`list_ecarts()`, `get_ecarts()`)
 
-`_ecarts_association(match, expected_lmelp)` produit les **écarts typés** d'une association. Chaque écart porte `type`, une `cle` stable construite sur son contenu (`type|calibre_id|mongo_livre_id|contenu`, le contenu étant le tag, ou le couple Calibre >> base), et de quoi l'afficher. Types : `auteur`, `titre`, `tag_manquant`. Un nouveau type s'ajoute dans cette fonction.
+`_ecarts_association(match, expected_lmelp)` produit les **écarts typés** d'une association. Chaque écart porte `type`, une `cle` stable construite sur son contenu (`type|calibre_id|mongo_livre_id|contenu`, le contenu étant le tag, ou le couple Calibre >> base), et de quoi l'afficher. Types : `auteur`, `titre`, `tag_manquant`, `tag_en_trop` (tag `lmelp_` de Calibre absent des tags attendus, produit par `_ecarts_tags_en_trop()` ; les tags sans préfixe `lmelp_` ne sont jamais jugés). Un nouveau type s'ajoute dans cette fonction.
 
 - `list_ecarts()` : liste plate de tous les écarts, synchrone, sans état de requête (réutilisable depuis un thread).
 - `get_ecarts()` : même liste groupée pour la page :
   - `auteurs`, `titres` : un écart par entrée
-  - `tags` : une entrée par livre (`ecarts` typés, `tags_manquants`, `all_tags_to_copy` avec l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
+  - `tags` : une entrée par livre ayant des tags manquants ou en trop (`ecarts` typés, `tags_manquants`, `tags_en_trop`, `all_tags_to_copy`, sans jamais de tag en trop, dans l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
   - `associations_refusees` : refus encore applicables (voir ci-dessous)
-  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`
+  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_tags_en_trop`, `total_ecarts`
 
 Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
 
