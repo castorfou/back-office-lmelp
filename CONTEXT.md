@@ -49,6 +49,48 @@ Le temps entre l'enregistrement d'une modification dans la bibliothèque source 
 affichage dans lmelp.
 _Avoid_: latence, retard de synchro
 
+**Bibliothèque virtuelle**:
+Les livres de la bibliothèque Calibre qui portent le tag de l'utilisateur (`guillaume`) :
+lmelp ne voit et ne compare que ceux-là.
+_Avoid_: bibliothèque personnelle, filtre Calibre
+
+**Tag lmelp**:
+Un tag Calibre préfixé `lmelp_`, qui dit d'où vient un livre au Masque : la date d'une
+émission qui l'a discuté, ou le nom d'un critique qui en a fait un coup de cœur. lmelp sait
+quels tags lmelp un livre doit porter ; tous les autres tags appartiennent à l'utilisateur.
+_Avoid_: tag Masque, tag émission
+
+**Association Calibre**:
+Le lien que lmelp établit entre un livre de la base et un livre de la bibliothèque
+virtuelle, en comparant titres et auteurs ; il peut se tromper (deux tomes d'une même
+série).
+_Avoid_: match, correspondance, liaison
+
+**Association refusée**:
+Une association Calibre que l'utilisateur a déclarée fausse (« ce livre Calibre n'est pas
+ce livre-là ») : lmelp ne la propose plus, et ses écarts disparaissent avec elle ; elle
+reste réversible.
+_Avoid_: association ignorée, dissociation
+
+**Écart Calibre**:
+Une différence entre ce que lmelp attend d'un livre (auteur, titre, tags lmelp manquants
+ou en trop) et ce que la copie servie contient pour le livre Calibre qui lui est associé ;
+un écart porte sur un seul élément (un tag, le titre ou l'auteur). lmelp le signale, seul
+le geste dans la bibliothèque source le résout.
+_Avoid_: correction (réservé aux Passages), anomalie, incohérence
+
+**Incohérence Calibre**:
+Une contradiction interne à la bibliothèque virtuelle, sans rapport avec le Masque : un
+livre lu sans le tag `lu`, un tag `lu` sans le tag `babelio`, un tag `lu` avec encore le
+tag `onkindle`. Une incohérence porte sur un livre et une règle.
+_Avoid_: écart (réservé à la comparaison avec lmelp), erreur de tags
+
+**Écart ignoré**:
+Un écart ou une incohérence que l'utilisateur a choisi de ne plus voir, pour une
+association pourtant juste ; seul ce contenu exact est ignoré, un écart différent sur le
+même livre réapparaît ; il reste réversible.
+_Avoid_: correction ignorée, écart résolu
+
 ### Émissions du Masque et la Plume
 
 **Épisode**:
