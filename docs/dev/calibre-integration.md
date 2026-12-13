@@ -101,11 +101,18 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
   - `auteurs`, `titres` : un écart par entrée
   - `tags` : une entrée par livre (`ecarts` typés, `tags_manquants`, `all_tags_to_copy` avec l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
   - `ignores` : les écarts ignorés qui existent encore (écart + `libelle` lisible + `ignore_le`)
+  - `associations_refusees` : refus encore applicables (voir ci-dessous)
   - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`, `total_ignores` (les compteurs d'écarts excluent les ignores)
 
 **Écarts ignorés** : collection MongoDB `calibre_ecarts_ignores`, un document par clé d'écart (`cle`, `type`, `calibre_id`, `mongo_livre_id`, `contenu`, `ignore_le`). Seule la clé exacte est ignorée : un écart de contenu différent sur le même livre reste visible. Les documents ne sont jamais purgés ; `_separer_ignores()` ne remonte que ceux dont l'écart existerait encore, et un ignore dont l'écart disparaît puis revient reste actif. `list_ecarts()` exclut les ignorés. La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`. Les gestes (`MongoDBService.ignorer_calibre_ecart()` par upsert, `ne_plus_ignorer_calibre_ecart()` par suppression) sont idempotents. `ignorer_ecart(cle)` retrouve l'écart dans le calcul courant : le serveur ne fait jamais confiance au contenu envoyé par le client.
 
 Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
+
+### Associations refusées
+
+Une paire (identifiant Calibre entier, `livres._id` ObjectId) refusée est un document de la collection `calibre_associations_refusees` (`calibre_id`, `mongo_livre_id`, `refuse_le`), au plus un par paire (`update_one(..., upsert=True)` avec `$setOnInsert`, `delete_one` pour annuler : les deux gestes sont idempotents). La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`.
+
+`match_all()` lit les paires refusées (`_refused_pairs()`) et ne retient jamais une paire refusée, ni au niveau exact ni au niveau containment : le livre de la base et le livre Calibre restent libres pour d'autres candidats. `list_associations_refusees()` ne rend que les refus dont le livre de la base existe et dont le livre Calibre appartient à la bibliothèque virtuelle. `refuser_association()` et `annuler_refus_association()` invalident le cache du matching.
 
 ### Enrichissement du palmarès
 
@@ -119,6 +126,8 @@ Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tag
 | `/api/calibre/ecarts` | GET | Écarts typés groupés (auteurs, titres, tags manquants) |
 | `/api/calibre/ecarts/ignorer` | POST | Ignore un écart (`{"cle": ...}`), idempotent ; 404 si l'écart n'existe pas |
 | `/api/calibre/ecarts/ne-plus-ignorer` | POST | Annule l'ignore d'un écart (`{"cle": ...}`), idempotent |
+| `/api/calibre/associations-refusees` | POST | Refuse une association (corps `calibre_id`, `mongo_livre_id`) |
+| `/api/calibre/associations-refusees` | DELETE | Annule un refus (paramètres `calibre_id`, `mongo_livre_id`) |
 | `/api/calibre/cache/invalidate` | POST | Invalide le cache de 5 minutes |
 
 | `/api/calibre/onkindle` | GET | Livres Calibre tagués `onkindle`, enrichis MongoDB |

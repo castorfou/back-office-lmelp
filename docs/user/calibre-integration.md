@@ -215,6 +215,12 @@ Quand l'association est juste mais que la différence est voulue (un titre gard�
 
 Les écarts ignorés disparaissent de la page et des compteurs. La liste repliée **Écarts ignorés** n'affiche que ceux dont l'écart existerait encore sans l'ignore ; **Ne plus ignorer** le fait réapparaître.
 
+#### Refuser une association
+
+Quand le matching associe deux livres différents (par exemple « L'amie prodigieuse » de Calibre au tome 2 de la base), le bouton **Refuser l'association** de chaque ligne d'écart déclare la paire fausse. Elle n'est plus jamais proposée et ses écarts disparaissent ; le livre de la base peut alors être associé à un autre livre Calibre, dont les vrais écarts apparaissent.
+
+La liste repliée **Associations refusées** montre les refus dont les deux livres existent encore, chacun avec **Annuler le refus** pour rétablir l'association.
+
 #### Cache et rafraîchissement
 
 Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir corrigé Calibre.

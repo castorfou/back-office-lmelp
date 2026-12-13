@@ -1207,6 +1207,57 @@ describe('Dashboard - Tuile "Émissions anciennes à intégrer"', () => {
     expect(wrapper.find('[data-test="pap-remises-card"] .stat-value').text()).toBe('4');
   });
 
+  describe('Tuile "Écarts Calibre" (#515)', () => {
+    async function monterAvecEcarts(count) {
+      mockApi(Promise.resolve({ data: { ...dashboardPayload(0), calibre_ecarts_count: count } }));
+      wrapper = mount(Dashboard, { global: { plugins: [router] } });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await wrapper.vm.$nextTick();
+      return wrapper.find('[data-test="calibre-ecarts-card"]');
+    }
+
+    it('affiche le nombre d\'écarts non ignorés', async () => {
+      const card = await monterAvecEcarts(7);
+
+      expect(card.exists()).toBe(true);
+      expect(card.find('.stat-value').text()).toBe('7');
+      expect(card.find('.stat-label').text()).toBe('Écarts Calibre');
+    });
+
+    it('disparaît à 0, comme les autres tuiles', async () => {
+      const card = await monterAvecEcarts(0);
+
+      expect(card.exists()).toBe(false);
+    });
+
+    it('reste affichée avec « ... » quand le calcul a échoué (null)', async () => {
+      const card = await monterAvecEcarts(null);
+
+      expect(card.exists()).toBe(true);
+      expect(card.find('.stat-value').text()).toBe('...');
+    });
+
+    it('mène à la page Écarts Calibre', async () => {
+      const push = vi.spyOn(router, 'push');
+      const card = await monterAvecEcarts(2);
+
+      await card.trigger('click');
+
+      expect(card.classes()).toContain('clickable-stat');
+      expect(push).toHaveBeenCalledWith('/calibre-ecarts');
+    });
+
+    it('reste affichée avec « ... » quand le chargement du dashboard échoue', async () => {
+      mockApi(Promise.reject(new Error('boom')));
+      wrapper = mount(Dashboard, { global: { plugins: [router] } });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await wrapper.vm.$nextTick();
+
+      expect(wrapper.vm.calibreEcartsCount).toBeNull();
+      expect(wrapper.find('[data-test="calibre-ecarts-card"] .stat-value').text()).toBe('...');
+    });
+  });
+
   describe('Issue #466: tuiles Passages', () => {
     async function monterAvec(collections) {
       axios.get.mockImplementation((url) => {

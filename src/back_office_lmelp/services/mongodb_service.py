@@ -24,6 +24,10 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+# Collection des associations Calibre refusées (une paire par document)
+ASSOCIATIONS_REFUSEES_COLLECTION = "calibre_associations_refusees"
+
+
 class MongoDBService:
     """Service pour interagir avec la base MongoDB."""
 
@@ -1421,6 +1425,37 @@ class MongoDBService:
         """Annule l'ignore d'un écart Calibre. Idempotent."""
         collection = self.get_collection(self.CALIBRE_ECARTS_IGNORES_COLLECTION)
         collection.delete_many({"cle": cle})
+
+    def get_associations_refusees(self) -> list[dict[str, Any]]:
+        """Associations Calibre refusées : `calibre_id` (int), `mongo_livre_id` (str)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        return [
+            {
+                "calibre_id": doc["calibre_id"],
+                "mongo_livre_id": str(doc["mongo_livre_id"]),
+                "refuse_le": doc.get("refuse_le"),
+            }
+            for doc in self.db[ASSOCIATIONS_REFUSEES_COLLECTION].find({})
+        ]
+
+    def refuser_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Enregistre le refus d'une paire (au plus un document par paire)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        self.db[ASSOCIATIONS_REFUSEES_COLLECTION].update_one(
+            {"calibre_id": calibre_id, "mongo_livre_id": ObjectId(mongo_livre_id)},
+            {"$setOnInsert": {"refuse_le": datetime.now(UTC)}},
+            upsert=True,
+        )
+
+    def annuler_refus_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Supprime le refus d'une paire (sans effet s'il n'existe pas)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        self.db[ASSOCIATIONS_REFUSEES_COLLECTION].delete_one(
+            {"calibre_id": calibre_id, "mongo_livre_id": ObjectId(mongo_livre_id)}
+        )
 
     def get_expected_calibre_tags(self, livre_ids: list[str]) -> dict[str, list[str]]:
         """Compute expected Calibre lmelp_ tags for multiple livres in bulk.

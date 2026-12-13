@@ -33,6 +33,7 @@ DASHBOARD_WATCHED_COLLECTIONS = frozenset(
         "passages",
         "episode_segments",
         "calibre_ecarts_ignores",
+        "calibre_associations_refusees",
     }
 )
 

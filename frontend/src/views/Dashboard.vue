@@ -46,6 +46,16 @@
             <div class="stat-label">Émissions anciennes à intégrer</div>
           </div>
           <div
+            v-if="calibreEcartsCount !== 0"
+            class="stat-card clickable-stat"
+            data-test="calibre-ecarts-card"
+            @click="navigateToCalibreEcarts"
+            :title="tooltips.calibreEcarts"
+          >
+            <div class="stat-value">{{ calibreEcartsCount !== null ? calibreEcartsCount : '...' }}</div>
+            <div class="stat-label">Écarts Calibre</div>
+          </div>
+          <div
             v-if="collectionsStatistics && collectionsStatistics.episodes_without_transcription_count !== 0"
             class="stat-card clickable-stat"
             @click="navigateToPgxTranscription"
@@ -555,6 +565,7 @@ export default {
         last_episode_date: null
       },
       tooltips: {
+        calibreEcarts: `Écarts entre la base et la bibliothèque virtuelle Calibre, non ignorés (auteur, titre, tags lmelp)\nSource: copie Calibre (metadata.db) et collection livres\nMême compteur que la page Écarts Calibre`,
         papRemises: `Émissions anciennes livrées par lmelp-pap (remises) pas encore intégrées comme épisodes\nCollections: pap_remises, episodes\nRègle: fiche pap_remises ET fichier <dossier audio>/audio_rel_filename présent ET aucun épisode avec ce pap_remise_id`,
         lastUpdate: `Date du dernier épisode en base\nCollection: episodes\nRequête: episodes.find().sort({diffusion: -1}).limit(1)`,
         passagesATraiter: `Émissions à traiter dans la correction des Passages (🔵 corrigées non validées + 🟠 à corriger)\nCollections: passages, episodes, episode_segments`,
@@ -585,6 +596,7 @@ export default {
       orphanedAvisCount: null,
       signalementsOuverts: null,
       papRemisesCount: null,
+      calibreEcartsCount: null,
       versionInfo: null,
       loading: true,
       error: null,
@@ -711,6 +723,7 @@ export default {
         this.duplicateAuthorsCount = stats.duplicate_authors_count;
         this.orphanedAvisCount = stats.orphaned_avis_count;
         this.papRemisesCount = stats.pap_remises_a_integrer_count ?? null;
+        this.calibreEcartsCount = stats.calibre_ecarts_count ?? null;
       } catch (error) {
         console.error('Erreur lors du chargement des statistiques du dashboard:', error);
         this.error = error.message;
@@ -755,6 +768,7 @@ export default {
         this.duplicateAuthorsCount = null;
         this.orphanedAvisCount = null;
         this.papRemisesCount = null;
+        this.calibreEcartsCount = null;
       } finally {
         this.loading = false;
       }
