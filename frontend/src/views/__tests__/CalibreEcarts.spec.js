@@ -477,4 +477,65 @@ describe('CalibreEcarts.vue', () => {
       expect(wrapper.find('[data-test="stat-tags-link"]').exists()).toBe(true);
     });
   });
+
+  describe('Associations refusées (#513)', () => {
+    const refus = {
+      calibre_id: 1,
+      calibre_title: "L'amie prodigieuse",
+      calibre_authors: ['Ferrante| Elena'],
+      mongo_livre_id: '65f000000000000000000002',
+      mongo_titre: "L'amie prodigieuse, tome 2 : Le nouveau nom",
+      mongo_auteur: 'Elena Ferrante',
+      refuse_le: '2026-12-13T08:00:00',
+    };
+
+    it('offers a refuse button on every author, title and tag row', async () => {
+      await mountComponent();
+
+      expect(wrapper.findAll('[data-test="refuse-author-btn"]').length).toBe(2);
+      expect(wrapper.findAll('[data-test="refuse-title-btn"]').length).toBe(1);
+      expect(wrapper.findAll('[data-test="refuse-tags-btn"]').length).toBe(2);
+    });
+
+    it('posts the pair then reloads the ecarts', async () => {
+      await mountComponent();
+      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
+
+      await wrapper.find('[data-test="refuse-tags-btn"]').trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.post).toHaveBeenCalledWith('/api/calibre/associations-refusees', {
+        calibre_id: 55,
+        mongo_livre_id: 'ghi',
+      });
+      const ecartsCalls = axios.get.mock.calls.filter(([u]) => u === '/api/calibre/ecarts');
+      expect(ecartsCalls.length).toBe(2);
+    });
+
+    it('lists refusals in a collapsed section and cancels one', async () => {
+      await mountComponent({ ...mockEcartsData, associations_refusees: [refus] });
+
+      expect(wrapper.find('[data-test="refused-count"]').text()).toBe('1');
+      expect(wrapper.findAll('[data-test="refused-row"]').length).toBe(0);
+
+      await wrapper.find('[data-test="section-refused-header"]').trigger('click');
+      const rows = wrapper.findAll('[data-test="refused-row"]');
+      expect(rows.length).toBe(1);
+      expect(rows[0].text()).toContain("L'amie prodigieuse");
+      expect(rows[0].text()).toContain('Le nouveau nom');
+
+      axios.delete.mockResolvedValueOnce({ data: { status: 'ok' } });
+      await wrapper.find('[data-test="cancel-refusal-btn"]').trigger('click');
+      await new Promise(r => setTimeout(r, 10));
+
+      expect(axios.delete).toHaveBeenCalledWith('/api/calibre/associations-refusees', {
+        params: { calibre_id: 1, mongo_livre_id: '65f000000000000000000002' },
+      });
+    });
+
+    it('shows an empty refused count when the API sends none', async () => {
+      await mountComponent();
+      expect(wrapper.find('[data-test="refused-count"]').text()).toBe('0');
+    });
+  });
 });

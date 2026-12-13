@@ -122,6 +122,14 @@
                   >
                     Copier
                   </button>
+                  <button
+                    class="btn-refuse"
+                    @click="refuserAssociation(item)"
+                    title="Ce livre Calibre n'est pas ce livre-là"
+                    data-test="refuse-author-btn"
+                  >
+                    Refuser l'association
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -178,6 +186,14 @@
                     data-test="copy-title-btn"
                   >
                     Copier
+                  </button>
+                  <button
+                    class="btn-refuse"
+                    @click="refuserAssociation(item)"
+                    title="Ce livre Calibre n'est pas ce livre-là"
+                    data-test="refuse-title-btn"
+                  >
+                    Refuser l'association
                   </button>
                 </td>
               </tr>
@@ -248,6 +264,68 @@
                   >
                     Copier
                   </button>
+                  <button
+                    class="btn-refuse"
+                    @click="refuserAssociation(item)"
+                    title="Ce livre Calibre n'est pas ce livre-là"
+                    data-test="refuse-tags-btn"
+                  >
+                    Refuser l'association
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Associations refusées (repliée) -->
+      <div class="ecart-section" data-test="section-refused">
+        <div
+          class="section-header"
+          @click="toggleSection('refused')"
+          data-test="section-refused-header"
+        >
+          <span class="section-toggle">{{ sections.refused ? '&#9660;' : '&#9654;' }}</span>
+          <h2>Associations refus&eacute;es</h2>
+          <span class="count-badge" data-test="refused-count">
+            {{ associationsRefusees.length }}
+          </span>
+        </div>
+        <div v-if="sections.refused" class="section-body">
+          <div v-if="associationsRefusees.length === 0" class="empty-section">
+            Aucune association refus&eacute;e.
+          </div>
+          <table v-else class="ecarts-table">
+            <thead>
+              <tr>
+                <th>Livre Calibre</th>
+                <th>Livre de la base</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="refus in associationsRefusees"
+                :key="refus.calibre_id + '-' + refus.mongo_livre_id"
+                data-test="refused-row"
+              >
+                <td><span class="calibre-value">{{ refus.calibre_title }}</span></td>
+                <td>
+                  <router-link
+                    :to="{ name: 'LivreDetail', params: { id: refus.mongo_livre_id } }"
+                    class="livre-link mongodb-value"
+                  >{{ refus.mongo_titre }}</router-link>
+                  <span class="refused-author">{{ refus.mongo_auteur }}</span>
+                </td>
+                <td>
+                  <button
+                    class="btn-copy"
+                    @click="annulerRefus(refus)"
+                    data-test="cancel-refusal-btn"
+                  >
+                    Annuler le refus
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -295,6 +373,7 @@ export default {
         authors: true,
         titles: true,
         tags: true,
+        refused: false,
       },
       copyFeedback: null,
     };
@@ -305,6 +384,10 @@ export default {
   },
 
   computed: {
+    associationsRefusees() {
+      return this.ecarts.associations_refusees || [];
+    },
+
     isCalibreStale() {
       const updatedAt = this.calibreStatus?.metadata_updated_at;
       if (!updatedAt) return false;
@@ -394,6 +477,34 @@ export default {
       } catch {
         // Fallback for environments without clipboard API
         console.warn('Clipboard API not available');
+      }
+    },
+
+    async refuserAssociation(item) {
+      try {
+        await axios.post('/api/calibre/associations-refusees', {
+          calibre_id: item.calibre_id,
+          mongo_livre_id: item.mongo_livre_id,
+        });
+        await this.loadEcarts();
+      } catch (err) {
+        console.error("Erreur lors du refus de l'association:", err);
+        this.error = "Impossible de refuser l'association.";
+      }
+    },
+
+    async annulerRefus(refus) {
+      try {
+        await axios.delete('/api/calibre/associations-refusees', {
+          params: {
+            calibre_id: refus.calibre_id,
+            mongo_livre_id: refus.mongo_livre_id,
+          },
+        });
+        await this.loadEcarts();
+      } catch (err) {
+        console.error("Erreur lors de l'annulation du refus:", err);
+        this.error = "Impossible d'annuler le refus.";
       }
     },
 
@@ -626,6 +737,30 @@ a.livre-link.mongodb-value {
 .btn-copy:hover {
   background: #667eea;
   color: white;
+}
+
+.btn-refuse {
+  margin-left: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  background: #fff;
+  color: #c0392b;
+  border: 1px solid #c0392b;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.btn-refuse:hover {
+  background: #c0392b;
+  color: white;
+}
+
+.refused-author {
+  margin-left: 0.5rem;
+  color: #888;
+  font-size: 0.85rem;
 }
 
 /* Statistics */

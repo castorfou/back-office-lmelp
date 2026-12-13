@@ -172,6 +172,8 @@ class CalibreMatchingService:
             logger.error(f"Erreur lors de la récupération des données: {e}")
             return []
 
+        refused = self._refused_pairs()
+
         # Index Calibre par titre normalisé
         calibre_by_norm_title: dict[str, dict[str, Any]] = {}
         for book in calibre_books:
@@ -189,7 +191,11 @@ class CalibreMatchingService:
                 continue
 
             calibre_book = calibre_by_norm_title.get(norm_mongo)
-            if calibre_book and calibre_book["id"] not in matched_calibre_ids:
+            if (
+                calibre_book
+                and calibre_book["id"] not in matched_calibre_ids
+                and (calibre_book["id"], livre["_id"]) not in refused
+            ):
                 mongo_author = authors_by_id.get(livre.get("auteur_id", ""), "")
                 matches.append(
                     self._build_match_result(livre, mongo_author, calibre_book, "exact")
@@ -211,6 +217,8 @@ class CalibreMatchingService:
 
             for calibre_book in calibre_books:
                 if calibre_book["id"] in matched_calibre_ids:
+                    continue
+                if (calibre_book["id"], livre["_id"]) in refused:
                     continue
 
                 norm_calibre = normalize_for_matching(calibre_book["title"])
@@ -472,6 +480,7 @@ class CalibreMatchingService:
             "auteurs": auteurs,
             "titres": titres,
             "tags": tags,
+            "associations_refusees": self.list_associations_refusees(),
             "statistics": {
                 "total_matches": len(matches),
                 "total_auteurs": len(auteurs),
@@ -480,6 +489,69 @@ class CalibreMatchingService:
                 "total_ecarts": len(auteurs) + len(titres) + total_tags_manquants,
             },
         }
+
+    # --- Associations refusées (Issue #513) -------------------------------
+
+    def _refused_pairs(self) -> set[tuple[int, str]]:
+        """Paires (identifiant Calibre, identifiant du livre) refusées."""
+        try:
+            return {
+                (r["calibre_id"], str(r["mongo_livre_id"]))
+                for r in self._mongodb_service.get_associations_refusees()
+            }
+        except Exception as e:
+            logger.error(f"Erreur lecture des associations refusées: {e}")
+            return set()
+
+    def refuser_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Refuse l'association (idempotent) et invalide le cache du matching."""
+        self._mongodb_service.refuser_association(calibre_id, mongo_livre_id)
+        self.invalidate_cache()
+
+    def annuler_refus_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Annule le refus (idempotent) et invalide le cache du matching."""
+        self._mongodb_service.annuler_refus_association(calibre_id, mongo_livre_id)
+        self.invalidate_cache()
+
+    def list_associations_refusees(self) -> list[dict[str, Any]]:
+        """Refus encore applicables : les deux livres existent encore.
+
+        Le livre Calibre doit appartenir à la bibliothèque virtuelle (déjà filtrée
+        par la lecture Calibre) et le livre de la base doit exister.
+        """
+        if not self._calibre_service._available:
+            return []
+        try:
+            refus = list(self._mongodb_service.get_associations_refusees())
+            if not refus:
+                return []
+            calibre_books, mongo_livres, authors_by_id = self._get_data()
+        except Exception as e:
+            logger.error(f"Erreur lecture des associations refusées: {e}")
+            return []
+
+        calibre_by_id = {b["id"]: b for b in calibre_books}
+        livres_by_id = {str(livre["_id"]): livre for livre in mongo_livres}
+        result: list[dict[str, Any]] = []
+        for r in refus:
+            calibre_book = calibre_by_id.get(r["calibre_id"])
+            livre = livres_by_id.get(str(r["mongo_livre_id"]))
+            if calibre_book is None or livre is None:
+                continue
+            result.append(
+                {
+                    "calibre_id": calibre_book["id"],
+                    "calibre_title": calibre_book["title"],
+                    "calibre_authors": calibre_book.get("authors", []),
+                    "mongo_livre_id": str(livre["_id"]),
+                    "mongo_titre": livre.get("titre", ""),
+                    "mongo_auteur": authors_by_id.get(livre.get("auteur_id", ""), ""),
+                    "refuse_le": (
+                        r["refuse_le"].isoformat() if r.get("refuse_le") else None
+                    ),
+                }
+            )
+        return result
 
     def _build_mongo_by_norm_title(
         self, mongo_livres: list[dict[str, Any]]

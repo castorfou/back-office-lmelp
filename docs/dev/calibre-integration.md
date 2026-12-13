@@ -100,9 +100,16 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
 - `get_ecarts()` : même liste groupée pour la page :
   - `auteurs`, `titres` : un écart par entrée
   - `tags` : une entrée par livre (`ecarts` typés, `tags_manquants`, `all_tags_to_copy` avec l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`)
+  - `associations_refusees` : refus encore applicables (voir ci-dessous)
   - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_ecarts`
 
 Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
+
+### Associations refusées
+
+Une paire (identifiant Calibre entier, `livres._id` ObjectId) refusée est un document de la collection `calibre_associations_refusees` (`calibre_id`, `mongo_livre_id`, `refuse_le`), au plus un par paire (`update_one(..., upsert=True)` avec `$setOnInsert`, `delete_one` pour annuler : les deux gestes sont idempotents). La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`.
+
+`match_all()` lit les paires refusées (`_refused_pairs()`) et ne retient jamais une paire refusée, ni au niveau exact ni au niveau containment : le livre de la base et le livre Calibre restent libres pour d'autres candidats. `list_associations_refusees()` ne rend que les refus dont le livre de la base existe et dont le livre Calibre appartient à la bibliothèque virtuelle. `refuser_association()` et `annuler_refus_association()` invalident le cache du matching.
 
 ### Enrichissement du palmarès
 
@@ -114,6 +121,8 @@ Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tag
 |----------|---------|-------------|
 | `/api/calibre/matching` | GET | Résultats complets du matching avec statistiques par tier |
 | `/api/calibre/ecarts` | GET | Écarts typés groupés (auteurs, titres, tags manquants) |
+| `/api/calibre/associations-refusees` | POST | Refuse une association (corps `calibre_id`, `mongo_livre_id`) |
+| `/api/calibre/associations-refusees` | DELETE | Annule un refus (paramètres `calibre_id`, `mongo_livre_id`) |
 | `/api/calibre/cache/invalidate` | POST | Invalide le cache de 5 minutes |
 
 | `/api/calibre/onkindle` | GET | Livres Calibre tagués `onkindle`, enrichis MongoDB |
