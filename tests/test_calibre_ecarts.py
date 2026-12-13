@@ -200,6 +200,44 @@ class TestTagsEnTrop:
         assert len(set(cles)) == len(cles) == 4
         assert data == again
 
+    def test_replacement_list_keeps_every_tag_except_the_extra_ones(
+        self, library, client, base, serve
+    ):
+        library.add_book(
+            "Chanson douce",
+            "Slimani| Leïla",
+            tags=[
+                "guillaume",
+                "lu",
+                "Roman",
+                "babelio",
+                "lmelp_220101",
+                "lmelp_230315",  # en trop
+                "lmelp_coquille",  # en trop
+            ],
+        )
+        base.attendus[base.livre_id] = ["lmelp_220101", "lmelp_160313"]
+
+        with serve("guillaume"):
+            (livre,) = client.get("/api/calibre/ecarts").json()["tags"]
+
+        a_coller = livre["tags_a_remplacer"]
+        # Les tags de l'utilisateur restent, les tags en trop partent, le manquant s'ajoute
+        assert sorted(a_coller) == sorted(
+            ["guillaume", "lu", "Roman", "babelio", "lmelp_220101", "lmelp_160313"]
+        )
+        assert len(set(a_coller)) == len(a_coller)
+
+    def test_no_replacement_list_without_extra_tags(self, library, client, base, serve):
+        library.add_book("Chanson douce", "Leïla Slimani", tags=["guillaume"])
+        base.attendus[base.livre_id] = ["lmelp_160313"]
+
+        with serve("guillaume"):
+            (livre,) = client.get("/api/calibre/ecarts").json()["tags"]
+
+        assert livre["tags_en_trop"] == []
+        assert livre["tags_a_remplacer"] is None
+
     def test_book_with_only_extra_tags_still_appears(
         self, library, client, base, serve
     ):

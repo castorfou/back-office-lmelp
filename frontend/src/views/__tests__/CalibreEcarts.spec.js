@@ -448,6 +448,7 @@ describe('CalibreEcarts.vue', () => {
           tags_manquants: ['lmelp_160313'],
           tags_en_trop: ['lmelp_230315'],
           all_tags_to_copy: ['guillaume', 'lmelp_220101', 'lmelp_160313'],
+          tags_a_remplacer: ['guillaume', 'lmelp_220101', 'lmelp_160313'],
         },
         {
           calibre_id: 78,
@@ -459,6 +460,7 @@ describe('CalibreEcarts.vue', () => {
           tags_manquants: [],
           tags_en_trop: ['lmelp_x'],
           all_tags_to_copy: ['lmelp_y'],
+          tags_a_remplacer: ['roman', 'lu'],
         },
       ],
       statistics: { ...mockEcartsData.statistics, total_tags_manquants: 1, total_tags_en_trop: 2 },
@@ -476,19 +478,32 @@ describe('CalibreEcarts.vue', () => {
       expect(extra[0].classes()).not.toContain('tag-chip-missing');
     });
 
-    it('does not include extra tags in the copy and hides Copy when nothing is missing', async () => {
+    it('copies the full replacement list (without the extra tags) when a book has extra tags', async () => {
       Object.assign(navigator, {
         clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
       });
-      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
       await mountComponent(dataWithExtra);
 
       const rows = wrapper.findAll('[data-test="tag-row"]');
-      expect(rows[1].find('[data-test="copy-tags-btn"]').exists()).toBe(false);
+      // Livre avec tags en trop mais rien à ajouter : on peut quand même copier la liste complète
+      await rows[1].find('[data-test="copy-tags-btn"]').trigger('click');
+      expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('roman, lu');
+
       await rows[0].find('[data-test="copy-tags-btn"]').trigger('click');
-      const copied = navigator.clipboard.writeText.mock.calls[0][0];
-      expect(copied).toContain('lmelp_160313');
+      const copied = navigator.clipboard.writeText.mock.calls[1][0];
+      expect(copied).toBe('guillaume, lmelp_220101, lmelp_160313');
       expect(copied).not.toContain('lmelp_230315');
+      expect(rows[0].find('[data-test="copy-tags-btn"]').text()).toContain('liste complète');
+    });
+
+    it('keeps the additive copy when a book has no extra tag', async () => {
+      Object.assign(navigator, {
+        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      await mountComponent();
+
+      const btn = wrapper.find('[data-test="copy-tags-btn"]');
+      expect(btn.text()).toContain('à ajouter');
     });
 
     it('counts extra tags in the statistics', async () => {

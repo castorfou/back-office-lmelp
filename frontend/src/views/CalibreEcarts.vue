@@ -253,7 +253,9 @@
             Tag <span class="tag-chip tag-chip-missing legend-chip">jaune</span> :
             à ajouter dans Calibre (le bouton « Copier » les copie).
             Tag <span class="tag-chip tag-chip-extra legend-chip">&minus; rouge</span> :
-            à retirer à la main dans Calibre.
+            à retirer de Calibre. Quand un livre a un tag rouge, « Copier la liste complète »
+            copie tous ses tags sauf ceux-là : à coller dans le champ Tags de Calibre, à la
+            place de son contenu.
             &laquo; ignorer &raquo; : ne plus signaler ce tag, sans rien modifier dans Calibre.
           </p>
           <div v-if="ecarts.tags.length === 0" class="empty-section">
@@ -321,10 +323,19 @@
                 <td>{{ item.author }}</td>
                 <td>
                   <button
-                    v-if="item.tags_manquants && item.tags_manquants.length > 0"
+                    v-if="item.tags_a_remplacer"
+                    class="btn-copy"
+                    @click="copyToClipboard(formatTagsForCopy(item.tags_a_remplacer))"
+                    title="Copie tous les tags du livre sauf ceux à retirer (plus ceux à ajouter) : à coller dans le champ Tags de Calibre, à la place de son contenu"
+                    data-test="copy-tags-btn"
+                  >
+                    Copier la liste complète des tags
+                  </button>
+                  <button
+                    v-else-if="item.tags_manquants && item.tags_manquants.length > 0"
                     class="btn-copy"
                     @click="copyToClipboard(formatTagsForCopy(item.all_tags_to_copy))"
-                    title="Copier tous les tags pour Calibre"
+                    title="Copier les tags à ajouter : à coller à la suite des tags du livre dans Calibre (les doublons sont ignorés)"
                     data-test="copy-tags-btn"
                   >
                     Copier les tags à ajouter

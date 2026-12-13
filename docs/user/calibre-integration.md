@@ -209,7 +209,7 @@ La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`, `tag_en_tr
 
 3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`. Le bouton n'apparaît que s'il manque des tags.
 
-4. **Tags `lmelp_*` en trop** : sur la même ligne que les tags manquants, en rouge et préfixés d'un « − », les tags `lmelp_` présents dans Calibre mais non attendus pour le livre (une date d'émission qui ne cite pas le livre, un critique qui n'en a pas fait un coup de cœur, un tag mal formé). Ils sont à retirer à la main dans Calibre : **Copier** ne fait qu'ajouter. Les tags qui ne commencent pas par `lmelp_` ne sont jamais signalés.
+4. **Tags `lmelp_*` en trop** : sur la même ligne que les tags manquants, en rouge et préfixés d'un « − », les tags `lmelp_` présents dans Calibre mais non attendus pour le livre (une date d'émission qui ne cite pas le livre, un critique qui n'en a pas fait un coup de cœur, un tag mal formé). Quand un livre a des tags en trop, le bouton **Copier la liste complète des tags** copie tous les tags du livre sauf ceux-là (plus les manquants) : à coller dans le champ Tags de Calibre, à la place de son contenu. Sans tag en trop, **Copier les tags à ajouter** ne fait qu'ajouter. Les tags qui ne commencent pas par `lmelp_` ne sont jamais signalés.
 
 #### Incohérences Calibre
 
