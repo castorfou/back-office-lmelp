@@ -985,17 +985,92 @@ async def get_calibre_matching() -> dict[str, Any] | JSONResponse:
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
-@app.get("/api/calibre/corrections", response_model=None)
-async def get_calibre_corrections() -> dict[str, Any] | JSONResponse:
-    """Retourne les corrections à appliquer dans Calibre.
+@app.get("/api/calibre/ecarts", response_model=None)
+def get_calibre_ecarts() -> dict[str, Any] | JSONResponse:
+    """Retourne les écarts Calibre : auteurs, titres, tags lmelp_ manquants.
 
-    Catégories : auteurs, titres, tags lmelp_ manquants.
-    Issue #199.
+    Chaque écart est typé et porte une clé stable. Synchrone : exécuté dans le
+    threadpool (lecture SQLite + MongoDB). Issues #199, #511.
     """
     try:
-        return calibre_matching_service.get_corrections()
+        return calibre_matching_service.get_ecarts()
     except Exception as e:
-        logger.error(f"Error getting calibre corrections: {e}")
+        logger.error(f"Error getting calibre ecarts: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+class CalibreEcartCle(BaseModel):
+    """Clé stable d'un écart Calibre (voir `get_ecarts`)."""
+
+    cle: str
+
+
+@app.post("/api/calibre/ecarts/ignorer", response_model=None)
+def ignorer_calibre_ecart(body: CalibreEcartCle) -> dict[str, str] | JSONResponse:
+    """Ignore un écart Calibre précis (idempotent). 404 si cet écart n'existe pas."""
+    try:
+        if not calibre_matching_service.ignorer_ecart(body.cle):
+            return JSONResponse(status_code=404, content={"error": "Écart inconnu"})
+        # Pas d'invalidation du cache du matching : les ignores sont relus à chaque
+        # appel de get_ecarts() et ne changent pas les associations.
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error ignoring calibre ecart: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.post("/api/calibre/ecarts/ne-plus-ignorer", response_model=None)
+def ne_plus_ignorer_calibre_ecart(
+    body: CalibreEcartCle,
+) -> dict[str, str] | JSONResponse:
+    """Annule l'ignore d'un écart Calibre (idempotent)."""
+    try:
+        calibre_matching_service.ne_plus_ignorer_ecart(body.cle)
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error un-ignoring calibre ecart: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+class AssociationRefuseeRequest(BaseModel):
+    """Paire (livre Calibre, livre de la base) dont l'association est refusée."""
+
+    calibre_id: int
+    mongo_livre_id: str
+
+
+def _valider_livre_id(mongo_livre_id: str) -> None:
+    if not ObjectId.is_valid(mongo_livre_id):
+        raise HTTPException(status_code=400, detail="Identifiant de livre invalide")
+
+
+@app.post("/api/calibre/associations-refusees", response_model=None)
+def refuser_association_calibre(
+    request: AssociationRefuseeRequest,
+) -> dict[str, str] | JSONResponse:
+    """Refuse une association Calibre (idempotent). Issue #513."""
+    _valider_livre_id(request.mongo_livre_id)
+    try:
+        calibre_matching_service.refuser_association(
+            request.calibre_id, request.mongo_livre_id
+        )
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error refusing calibre association: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+
+
+@app.delete("/api/calibre/associations-refusees", response_model=None)
+def annuler_refus_association_calibre(
+    calibre_id: int, mongo_livre_id: str
+) -> dict[str, str] | JSONResponse:
+    """Annule le refus d'une association Calibre (idempotent). Issue #513."""
+    _valider_livre_id(mongo_livre_id)
+    try:
+        calibre_matching_service.annuler_refus_association(calibre_id, mongo_livre_id)
+        return {"status": "ok"}
+    except Exception as e:
+        logger.error(f"Error cancelling calibre association refusal: {e}")
         return JSONResponse(status_code=500, content={"error": str(e)})
 
 
@@ -6423,10 +6498,31 @@ def _safe_count_pap_remises_a_integrer() -> int | None:
         return None
 
 
+def _safe_count_calibre_ecarts() -> int | None:
+    """Compte les écarts Calibre non ignorés, sans casser le reste du dashboard.
+
+    Même compteur que `GET /api/calibre/ecarts` (`statistics.total_ecarts`).
+    En cas d'échec (copie Calibre illisible, Mongo indisponible…), seule la
+    tuile « Écarts Calibre » reste vide (None).
+    """
+    try:
+        return int(calibre_matching_service.get_ecarts()["statistics"]["total_ecarts"])
+    except Exception as e:
+        logger.error(f"Erreur lors du comptage des écarts Calibre: {e}")
+        return None
+
+
 async def _compute_dashboard_stats() -> dict[str, Any]:
     """Agrège les sources de statistiques consommées par le dashboard (Issue #279)."""
     critiques_manquants_response = await get_critiques_manquants_count()
     critiques_manquants_data = json.loads(bytes(critiques_manquants_response.body))
+
+    # Lit la copie Calibre (SQLite) et MongoDB (I/O bloquantes) → thread,
+    # lancé en parallèle du gather. La copie servie ne change qu'à la
+    # synchronisation nocturne : le cache de 5 min suffit.
+    calibre_ecarts_task = asyncio.create_task(
+        asyncio.to_thread(_safe_count_calibre_ecarts)
+    )
 
     (
         statistics,
@@ -6448,6 +6544,7 @@ async def _compute_dashboard_stats() -> dict[str, Any]:
         # l'expiration du cache (5 min) ou par « Actualiser ».
         asyncio.to_thread(_safe_count_pap_remises_a_integrer),
     )
+    calibre_ecarts_count = await calibre_ecarts_task
 
     return {
         "statistics": statistics,
@@ -6457,6 +6554,7 @@ async def _compute_dashboard_stats() -> dict[str, Any]:
         "duplicate_authors_count": duplicate_authors_stats["total_duplicates"],
         "orphaned_avis_count": orphaned_avis_stats["orphaned_count"],
         "pap_remises_a_integrer_count": pap_remises_a_integrer_count,
+        "calibre_ecarts_count": calibre_ecarts_count,
     }
 
 

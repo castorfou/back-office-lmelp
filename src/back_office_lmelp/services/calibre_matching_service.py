@@ -8,14 +8,16 @@ Ce service implémente un algorithme de matching à 3 niveaux :
 Fonctionnalités :
 - Matching complet MongoDB ↔ Calibre
 - Enrichissement du palmarès avec données Calibre
-- Détection des corrections à appliquer dans Calibre
+- Détection des écarts Calibre (auteur, titre, tags lmelp manquants)
 
 Issue #199
 """
 
+import copy
 import logging
 import re
 import time
+from collections.abc import Callable
 from typing import Any
 
 from ..utils.text_utils import normalize_for_matching
@@ -28,6 +30,20 @@ MIN_CONTAINMENT_LENGTH = 4
 
 # Tags Calibre à préserver dans la copie s'ils sont déjà présents
 NOTABLE_TAGS = ("babelio", "lu", "onkindle")
+
+# Règles d'incohérence Calibre : nom -> (condition(lu, tags), libellé).
+# `lu` est la colonne personnalisée Read ; `tags` les tags du livre.
+REGLES_INCOHERENCE: dict[str, tuple[Callable[[bool, set[str]], bool], str]] = {
+    "lu_sans_tag_lu": (lambda lu, tags: lu and "lu" not in tags, "lu sans tag lu"),
+    "lu_sans_babelio": (
+        lambda lu, tags: "lu" in tags and "babelio" not in tags,
+        "lu sans tag babelio",
+    ),
+    "lu_avec_onkindle": (
+        lambda lu, tags: "lu" in tags and "onkindle" in tags,
+        "lu avec encore le tag onkindle",
+    ),
+}
 
 
 class CalibreMatchingService:
@@ -172,11 +188,22 @@ class CalibreMatchingService:
             logger.error(f"Erreur lors de la récupération des données: {e}")
             return []
 
+        # Résultat déjà calculé sur ces mêmes données : le refus d'une association
+        # (qui change le résultat) invalide tout le cache.
+        if self._cache and "matches" in self._cache:
+            return copy.deepcopy(self._cache["matches"])
+
+        refused = self._refused_pairs()
+
         # Index Calibre par titre normalisé
-        calibre_by_norm_title: dict[str, dict[str, Any]] = {}
+        # (normalisé une seule fois : la boucle par inclusion compare chaque livre de
+        # la base à chaque livre Calibre, soit des centaines de milliers de paires)
+        calibre_by_norm_title: dict[str, list[dict[str, Any]]] = {}
+        norm_title_by_calibre_id: dict[int, str] = {}
         for book in calibre_books:
             norm = normalize_for_matching(book["title"])
-            calibre_by_norm_title[norm] = book
+            norm_title_by_calibre_id[book["id"]] = norm
+            calibre_by_norm_title.setdefault(norm, []).append(book)
 
         matches: list[dict[str, Any]] = []
         matched_calibre_ids: set[int] = set()
@@ -188,8 +215,17 @@ class CalibreMatchingService:
             if not norm_mongo:
                 continue
 
-            calibre_book = calibre_by_norm_title.get(norm_mongo)
-            if calibre_book and calibre_book["id"] not in matched_calibre_ids:
+            # Premier livre Calibre de même titre, ni déjà pris ni refusé
+            calibre_book = next(
+                (
+                    b
+                    for b in calibre_by_norm_title.get(norm_mongo, [])
+                    if b["id"] not in matched_calibre_ids
+                    and (b["id"], livre["_id"]) not in refused
+                ),
+                None,
+            )
+            if calibre_book:
                 mongo_author = authors_by_id.get(livre.get("auteur_id", ""), "")
                 matches.append(
                     self._build_match_result(livre, mongo_author, calibre_book, "exact")
@@ -212,8 +248,10 @@ class CalibreMatchingService:
             for calibre_book in calibre_books:
                 if calibre_book["id"] in matched_calibre_ids:
                     continue
+                if (calibre_book["id"], livre["_id"]) in refused:
+                    continue
 
-                norm_calibre = normalize_for_matching(calibre_book["title"])
+                norm_calibre = norm_title_by_calibre_id[calibre_book["id"]]
                 if not norm_calibre:
                     continue
 
@@ -259,6 +297,8 @@ class CalibreMatchingService:
                         matched_mongo_ids.add(livre["_id"])
                         break
 
+        if self._cache:
+            self._cache["matches"] = copy.deepcopy(matches)
         return matches
 
     def _build_match_result(
@@ -334,98 +374,381 @@ class CalibreMatchingService:
             item["calibre_rating"] = None
             item["calibre_current_tags"] = None
 
-    def get_corrections(self) -> dict[str, Any]:
-        """Calcule les corrections à appliquer dans Calibre.
+    @staticmethod
+    def _cle_ecart(type_: str, calibre_id: int, livre_id: str, contenu: str) -> str:
+        """Clé stable d'un écart : type, livre Calibre, livre de la base, contenu."""
+        return f"{type_}|{calibre_id}|{livre_id}|{contenu}"
+
+    def _ecarts_association(
+        self, match: dict[str, Any], expected_lmelp: list[str]
+    ) -> list[dict[str, Any]]:
+        """Écarts typés d'une association Calibre / livre de la base.
+
+        Chaque écart porte son type (`auteur`, `titre`, `tag_manquant`, `tag_en_trop`), une clé
+        stable construite sur son contenu, et de quoi l'afficher. Un nouveau type
+        d'écart s'ajoute ici.
+        """
+        calibre_id = match["calibre_id"]
+        livre_id = match["mongo_livre_id"]
+        commun = {
+            "calibre_id": calibre_id,
+            "mongo_livre_id": livre_id,
+            "calibre_title": match["calibre_title"],
+            "author": match["mongo_auteur"],
+            "match_type": match["match_type"],
+        }
+        ecarts: list[dict[str, Any]] = []
+
+        if match["author_differs"]:
+            contenu = (
+                f"{' ; '.join(match['calibre_authors'])} >> {match['mongo_auteur']}"
+            )
+            ecarts.append(
+                {
+                    **commun,
+                    "type": "auteur",
+                    "cle": self._cle_ecart("auteur", calibre_id, livre_id, contenu),
+                    "calibre_authors": match["calibre_authors"],
+                    "mongodb_author": match["mongo_auteur"],
+                }
+            )
+
+        if match["title_differs"]:
+            contenu = f"{match['calibre_title']} >> {match['mongo_titre']}"
+            ecarts.append(
+                {
+                    **commun,
+                    "type": "titre",
+                    "cle": self._cle_ecart("titre", calibre_id, livre_id, contenu),
+                    "mongodb_title": match["mongo_titre"],
+                }
+            )
+
+        calibre_tags = match.get("calibre_tags", [])
+        existing_lmelp = {t for t in calibre_tags if t.startswith("lmelp_")}
+        for tag in expected_lmelp:
+            if tag not in existing_lmelp:
+                ecarts.append(
+                    {
+                        **commun,
+                        "type": "tag_manquant",
+                        "cle": self._cle_ecart(
+                            "tag_manquant", calibre_id, livre_id, tag
+                        ),
+                        "tag": tag,
+                    }
+                )
+        ecarts += self._ecarts_tags_en_trop(commun, expected_lmelp, calibre_tags)
+        return ecarts
+
+    def _ecarts_tags_en_trop(
+        self,
+        commun: dict[str, Any],
+        expected_lmelp: list[str],
+        calibre_tags: list[str],
+    ) -> list[dict[str, Any]]:
+        """Écarts `tag_en_trop` : tags `lmelp_` de Calibre non attendus.
+
+        Seuls les tags commençant par `lmelp_` sont jugés (date non citée,
+        critique sans coup de cœur, tag mal formé) : les autres tags
+        appartiennent au lecteur.
+        """
+        attendus = set(expected_lmelp)
+        return [
+            {
+                **commun,
+                "type": "tag_en_trop",
+                "cle": self._cle_ecart(
+                    "tag_en_trop",
+                    commun["calibre_id"],
+                    commun["mongo_livre_id"],
+                    tag,
+                ),
+                "tag": tag,
+            }
+            for tag in calibre_tags
+            if tag.startswith("lmelp_") and tag not in attendus
+        ]
+
+    # --- Incohérences Calibre (Issue #516) --------------------------------
+
+    def _incoherences_calibre(self) -> list[dict[str, Any]]:
+        """Contradictions internes à la bibliothèque virtuelle.
+
+        Porte sur tous les livres servis, associés ou non à un livre de la base.
+        Une incohérence porte sur un livre et une règle ; sa clé est
+        (identifiant Calibre, règle). Une nouvelle règle s'ajoute dans
+        `REGLES_INCOHERENCE`.
+        """
+        calibre_books = self._get_data()[0]
+        incoherences: list[dict[str, Any]] = []
+        for book in calibre_books:
+            tags = set(book.get("tags") or [])
+            for regle, (condition, libelle) in REGLES_INCOHERENCE.items():
+                if condition(bool(book.get("read")), tags):
+                    incoherences.append(
+                        {
+                            "type": "incoherence",
+                            "regle": regle,
+                            "regle_libelle": libelle,
+                            "cle": self._cle_ecart(
+                                "incoherence", book["id"], "", regle
+                            ),
+                            "calibre_id": book["id"],
+                            "mongo_livre_id": None,
+                            "calibre_title": book["title"],
+                            "calibre_authors": book.get("authors") or [],
+                            "current_tags": sorted(tags),
+                        }
+                    )
+        return incoherences
+
+    def _associations_with_ecarts(
+        self,
+    ) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], list[str], list]]]:
+        """Associations et leurs écarts : (matches, [(match, attendus, écarts)])."""
+        matches = self.match_all()
+        expected_tags_map = self._mongodb_service.get_expected_calibre_tags(
+            [m["mongo_livre_id"] for m in matches]
+        )
+        rows = []
+        for match in matches:
+            expected = expected_tags_map.get(match["mongo_livre_id"], [])
+            rows.append((match, expected, self._ecarts_association(match, expected)))
+        return matches, rows
+
+    def list_ecarts(self) -> list[dict[str, Any]]:
+        """Tous les écarts typés, à plat.
+
+        Synchrone et sans état de requête : réutilisable depuis un thread
+        (statistiques du tableau de bord).
+        """
+        _, rows = self._associations_with_ecarts()
+        ignores = self._mongodb_service.get_calibre_ecarts_ignores()
+        ecarts = [e for _, _, ecarts in rows for e in ecarts]
+        ecarts += self._incoherences_calibre()
+        return self._separer_ignores(ecarts, ignores)[0]
+
+    def get_ecarts(self) -> dict[str, Any]:
+        """Écarts à reporter dans Calibre, groupés pour l'affichage.
 
         Returns:
-            Dict avec les corrections groupées par type :
-            - author_corrections: différences de noms d'auteurs
-            - title_corrections: différences de titres
-            - missing_lmelp_tags: livres avec tags lmelp_ manquants
+            - auteurs: écarts de type `auteur`
+            - titres: écarts de type `titre`
+            - tags: une entrée par livre ayant des écarts de tags
+              (`ecarts` typés, `tags_manquants`, `all_tags_to_copy`)
             - statistics: compteurs
         """
-        matches = self.match_all()
+        matches, rows = self._associations_with_ecarts()
+        ignores = self._mongodb_service.get_calibre_ecarts_ignores()
 
-        author_corrections: list[dict[str, Any]] = []
-        title_corrections: list[dict[str, Any]] = []
+        auteurs: list[dict[str, Any]] = []
+        titres: list[dict[str, Any]] = []
+        tags: list[dict[str, Any]] = []
+        ecarts_ignores: list[dict[str, Any]] = []
+        for match, expected, ecarts in rows:
+            ecarts, ignores_ici = self._separer_ignores(ecarts, ignores)
+            ecarts_ignores += ignores_ici
+            auteurs += [e for e in ecarts if e["type"] == "auteur"]
+            titres += [e for e in ecarts if e["type"] == "titre"]
+            ecarts_tags = [
+                e for e in ecarts if e["type"] in ("tag_manquant", "tag_en_trop")
+            ]
+            if not ecarts_tags:
+                continue
 
-        for match in matches:
-            # Correction d'auteur
-            if match["author_differs"]:
-                author_corrections.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "calibre_authors": match["calibre_authors"],
-                        "mongodb_author": match["mongo_auteur"],
-                        "mongo_livre_id": match["mongo_livre_id"],
-                        "match_type": match["match_type"],
-                    }
-                )
-
-            # Correction de titre
-            if match["title_differs"]:
-                title_corrections.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "mongodb_title": match["mongo_titre"],
-                        "author": match["mongo_auteur"],
-                        "mongo_livre_id": match["mongo_livre_id"],
-                        "match_type": match["match_type"],
-                    }
-                )
-
-        # Compute expected lmelp_ tags for all matched livres
-        all_livre_ids = [m["mongo_livre_id"] for m in matches]
-        expected_tags_map = self._mongodb_service.get_expected_calibre_tags(
-            all_livre_ids
-        )
-
-        # Detect missing lmelp_ tags
-        missing_lmelp_tags: list[dict[str, Any]] = []
-        for match in matches:
             calibre_tags = match.get("calibre_tags", [])
-            livre_id = match["mongo_livre_id"]
-            expected_lmelp = expected_tags_map.get(livre_id, [])
+            # Copier : [tag de bibliothèque virtuelle] + [notables] + [lmelp_ attendus]
+            all_tags_to_copy = list(expected)
+            notable = [t for t in NOTABLE_TAGS if t in calibre_tags]
+            for i, tag in enumerate(notable):
+                all_tags_to_copy.insert(i, tag)
+            if self._virtual_library_tag:
+                all_tags_to_copy.insert(0, self._virtual_library_tag)
 
-            # Find which expected tags are missing from Calibre
-            existing_lmelp = {t for t in calibre_tags if t.startswith("lmelp_")}
-            missing_tags = [t for t in expected_lmelp if t not in existing_lmelp]
+            tags_manquants = [
+                e["tag"] for e in ecarts_tags if e["type"] == "tag_manquant"
+            ]
+            tags_en_trop = [e["tag"] for e in ecarts_tags if e["type"] == "tag_en_trop"]
+            # Liste complète à coller dans le champ Tags de Calibre, à la place de son
+            # contenu : tous les tags actuels sauf ceux en trop, plus les manquants.
+            tags_a_remplacer = [t for t in calibre_tags if t not in tags_en_trop]
+            tags_a_remplacer += [t for t in tags_manquants if t not in tags_a_remplacer]
 
-            if missing_tags:
-                # Build all_tags_to_copy: [virtual_library_tag] + [notable] + [lmelp_]
-                all_tags_to_copy = list(expected_lmelp)
-                # Preserve notable tags (lu, onkindle) if already in Calibre
-                notable = [t for t in NOTABLE_TAGS if t in calibre_tags]
-                for i, tag in enumerate(notable):
-                    all_tags_to_copy.insert(i, tag)
-                if self._virtual_library_tag:
-                    all_tags_to_copy.insert(0, self._virtual_library_tag)
+            tags.append(
+                {
+                    "calibre_id": match["calibre_id"],
+                    "calibre_title": match["calibre_title"],
+                    "current_tags": calibre_tags,
+                    "mongo_livre_id": match["mongo_livre_id"],
+                    "author": match["mongo_auteur"],
+                    "ecarts": ecarts_tags,
+                    "tags_manquants": tags_manquants,
+                    "tags_en_trop": tags_en_trop,
+                    "all_tags_to_copy": all_tags_to_copy,
+                    "tags_a_remplacer": tags_a_remplacer,
+                }
+            )
 
-                missing_lmelp_tags.append(
-                    {
-                        "calibre_id": match["calibre_id"],
-                        "calibre_title": match["calibre_title"],
-                        "current_tags": calibre_tags,
-                        "mongo_livre_id": livre_id,
-                        "author": match["mongo_auteur"],
-                        "expected_lmelp_tags": missing_tags,
-                        "all_tags_to_copy": all_tags_to_copy,
-                    }
-                )
+        incoherences, incoherences_ignorees = self._separer_ignores(
+            self._incoherences_calibre(), ignores
+        )
+        ecarts_ignores += incoherences_ignorees
 
+        total_tags_manquants = sum(len(t["tags_manquants"]) for t in tags)
+        total_tags_en_trop = sum(len(t["tags_en_trop"]) for t in tags)
         return {
-            "author_corrections": author_corrections,
-            "title_corrections": title_corrections,
-            "missing_lmelp_tags": missing_lmelp_tags,
+            "auteurs": auteurs,
+            "titres": titres,
+            "tags": tags,
+            "incoherences": incoherences,
+            "ignores": ecarts_ignores,
+            "associations_refusees": self.list_associations_refusees(),
             "statistics": {
-                "total_author_corrections": len(author_corrections),
-                "total_title_corrections": len(title_corrections),
-                "total_missing_lmelp_tags": len(missing_lmelp_tags),
                 "total_matches": len(matches),
+                "total_auteurs": len(auteurs),
+                "total_titres": len(titres),
+                "total_tags_manquants": total_tags_manquants,
+                "total_tags_en_trop": total_tags_en_trop,
+                "total_incoherences": len(incoherences),
+                "total_ecarts": len(auteurs)
+                + len(titres)
+                + total_tags_manquants
+                + total_tags_en_trop
+                + len(incoherences),
+                "total_ignores": len(ecarts_ignores),
             },
         }
+
+    @staticmethod
+    def _libelle_ecart(ecart: dict[str, Any]) -> str:
+        """Contenu lisible d'un écart, pour la liste des écarts ignorés."""
+        type_ = ecart["type"]
+        if type_ == "auteur":
+            return (
+                f"Auteur : {' ; '.join(ecart['calibre_authors'])}"
+                f" → {ecart['mongodb_author']}"
+            )
+        if type_ == "titre":
+            return f"Titre : {ecart['calibre_title']} → {ecart['mongodb_title']}"
+        if type_ == "tag_manquant":
+            return f"Tag manquant : {ecart['tag']}"
+        if type_ == "tag_en_trop":
+            return f"Tag en trop : {ecart['tag']}"
+        if type_ == "incoherence":
+            return f"Incohérence : {REGLES_INCOHERENCE[ecart['regle']][1]}"
+        return f"{type_} : {ecart['cle']}"
+
+    @staticmethod
+    def _separer_ignores(
+        ecarts: list[dict[str, Any]], ignores: dict[str, dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Sépare les écarts visibles des écarts ignorés (clé exacte).
+
+        Les écarts ignorés renvoyés sont ceux qui existent encore : un ignore dont
+        l'écart a disparu n'y figure pas (il reste en base, sans être purgé).
+        """
+        visibles = [e for e in ecarts if e["cle"] not in ignores]
+        ignores_ici = [
+            {
+                **e,
+                "libelle": CalibreMatchingService._libelle_ecart(e),
+                "ignore_le": ignores[e["cle"]].get("ignore_le"),
+            }
+            for e in ecarts
+            if e["cle"] in ignores
+        ]
+        return visibles, ignores_ici
+
+    def ignorer_ecart(self, cle: str) -> bool:
+        """Ignore l'écart de clé `cle` (idempotent). False si cet écart n'existe pas."""
+        _, rows = self._associations_with_ecarts()
+        candidats = [e for _, _, ecarts in rows for e in ecarts]
+        candidats += self._incoherences_calibre()
+        for ecart in candidats:
+            if ecart["cle"] == cle:
+                self._mongodb_service.ignorer_calibre_ecart(
+                    cle=cle,
+                    type_=ecart["type"],
+                    calibre_id=ecart["calibre_id"],
+                    mongo_livre_id=ecart["mongo_livre_id"],
+                    contenu=self._libelle_ecart(ecart),
+                )
+                return True
+        return False
+
+    def ne_plus_ignorer_ecart(self, cle: str) -> None:
+        """Annule l'ignore de la clé `cle` (idempotent)."""
+        self._mongodb_service.ne_plus_ignorer_calibre_ecart(cle)
+
+    # --- Associations refusées (Issue #513) -------------------------------
+
+    def _refused_pairs(self) -> set[tuple[int, str]]:
+        """Paires (identifiant Calibre, identifiant du livre) refusées."""
+        try:
+            return {
+                (r["calibre_id"], str(r["mongo_livre_id"]))
+                for r in self._mongodb_service.get_associations_refusees()
+            }
+        except Exception as e:
+            logger.error(
+                "Lecture des associations refusées impossible: les refus ne sont "
+                f"pas appliqués, le matching peut les reproposer ({e})"
+            )
+            return set()
+
+    def refuser_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Refuse l'association (idempotent) et invalide le cache du matching."""
+        self._mongodb_service.refuser_association(calibre_id, mongo_livre_id)
+        self.invalidate_cache()
+
+    def annuler_refus_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Annule le refus (idempotent) et invalide le cache du matching."""
+        self._mongodb_service.annuler_refus_association(calibre_id, mongo_livre_id)
+        self.invalidate_cache()
+
+    def list_associations_refusees(self) -> list[dict[str, Any]]:
+        """Refus encore applicables : les deux livres existent encore.
+
+        Le livre Calibre doit appartenir à la bibliothèque virtuelle (déjà filtrée
+        par la lecture Calibre) et le livre de la base doit exister.
+        """
+        if not self._calibre_service._available:
+            return []
+        try:
+            refus = list(self._mongodb_service.get_associations_refusees())
+            if not refus:
+                return []
+            calibre_books, mongo_livres, authors_by_id = self._get_data()
+        except Exception as e:
+            logger.error(
+                "Lecture des associations refusées impossible: la liste des refus "
+                f"est vide ({e})"
+            )
+            return []
+
+        calibre_by_id = {b["id"]: b for b in calibre_books}
+        livres_by_id = {str(livre["_id"]): livre for livre in mongo_livres}
+        result: list[dict[str, Any]] = []
+        for r in refus:
+            calibre_book = calibre_by_id.get(r["calibre_id"])
+            livre = livres_by_id.get(str(r["mongo_livre_id"]))
+            if calibre_book is None or livre is None:
+                continue
+            result.append(
+                {
+                    "calibre_id": calibre_book["id"],
+                    "calibre_title": calibre_book["title"],
+                    "calibre_authors": calibre_book.get("authors", []),
+                    "mongo_livre_id": str(livre["_id"]),
+                    "mongo_titre": livre.get("titre", ""),
+                    "mongo_auteur": authors_by_id.get(livre.get("auteur_id", ""), ""),
+                    "refuse_le": (
+                        r["refuse_le"].isoformat() if r.get("refuse_le") else None
+                    ),
+                }
+            )
+        return result
 
     def _build_mongo_by_norm_title(
         self, mongo_livres: list[dict[str, Any]]

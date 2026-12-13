@@ -92,13 +92,28 @@ Trois niveaux appliqués séquentiellement :
 
 Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en cache en mémoire avec un TTL de 5 minutes (`_cache_ttl = 300`). Le cache est invalidable manuellement via `invalidate_cache()` (endpoint `POST /api/calibre/cache/invalidate`).
 
-### Corrections (`get_corrections()`)
+### Écarts (`list_ecarts()`, `get_ecarts()`)
 
-Retourne un dict avec 3 catégories + statistiques :
+`_ecarts_association(match, expected_lmelp)` produit les **écarts typés** d'une association. Chaque écart porte `type`, une `cle` stable construite sur son contenu (`type|calibre_id|mongo_livre_id|contenu`, le contenu étant le tag, ou le couple Calibre >> base), et de quoi l'afficher. Types : `auteur`, `titre`, `tag_manquant`, `tag_en_trop` (tag `lmelp_` de Calibre absent des tags attendus, produit par `_ecarts_tags_en_trop()` ; les tags sans préfixe `lmelp_` ne sont jamais jugés). Un nouveau type s'ajoute dans cette fonction.
 
-- `author_corrections` : Livres matchés dont les noms d'auteurs diffèrent (après normalisation)
-- `title_corrections` : Livres matchés dont les titres diffèrent (matchés par containment ou author_validated)
-- `missing_lmelp_tags` : Livres matchés dont les tags `lmelp_*` attendus (calculés par `MongoDBService.get_expected_calibre_tags()`) sont absents des tags Calibre actuels. Chaque entrée fournit un champ `all_tags_to_copy` avec l'ordre : `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]`
+- `list_ecarts()` : liste plate de tous les écarts, synchrone, sans état de requête (réutilisable depuis un thread).
+- `get_ecarts()` : même liste groupée pour la page :
+  - `auteurs`, `titres` : un écart par entrée
+  - `tags` : une entrée par livre ayant des tags manquants ou en trop (`ecarts` typés, `tags_manquants`, `tags_en_trop`, `all_tags_to_copy`, sans jamais de tag en trop, dans l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]` ; `tags_a_remplacer` : tous les tags Calibre du livre sauf les tags en trop, plus les manquants ; c'est ce que copie le bouton « Copier tous les tags »)
+  - `incoherences` : contradictions internes à la bibliothèque virtuelle (`REGLES_INCOHERENCE` : `lu_sans_tag_lu` colonne Read sans tag `lu`, `lu_sans_babelio`, `lu_avec_onkindle`), sur tous les livres servis, associés ou non ; clé `incoherence|<calibre_id>||<règle>`, `mongo_livre_id` à `null`
+  - `ignores` : les écarts ignorés (incohérences comprises) qui existent encore (écart + `libelle` lisible + `ignore_le`)
+  - `associations_refusees` : refus encore applicables (voir ci-dessous)
+  - `statistics` : `total_matches`, `total_auteurs`, `total_titres`, `total_tags_manquants`, `total_tags_en_trop`, `total_incoherences`, `total_ecarts` (incohérences comprises), `total_ignores` (les compteurs d'écarts excluent les ignores)
+
+**Écarts ignorés** : collection MongoDB `calibre_ecarts_ignores`, un document par clé d'écart (`cle`, `type`, `calibre_id`, `mongo_livre_id`, `contenu`, `ignore_le`). Seule la clé exacte est ignorée : un écart de contenu différent sur le même livre reste visible. Les documents ne sont jamais purgés ; `_separer_ignores()` ne remonte que ceux dont l'écart existerait encore, et un ignore dont l'écart disparaît puis revient reste actif. `list_ecarts()` exclut les ignorés. La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`. Les gestes (`MongoDBService.ignorer_calibre_ecart()` par upsert, `ne_plus_ignorer_calibre_ecart()` par suppression) sont idempotents. `ignorer_ecart(cle)` retrouve l'écart dans le calcul courant : le serveur ne fait jamais confiance au contenu envoyé par le client.
+
+Les tags `lmelp_*` attendus viennent de `MongoDBService.get_expected_calibre_tags()`.
+
+### Associations refusées
+
+Une paire (identifiant Calibre entier, `livres._id` ObjectId) refusée est un document de la collection `calibre_associations_refusees` (`calibre_id`, `mongo_livre_id`, `refuse_le`), au plus un par paire (`update_one(..., upsert=True)` avec `$setOnInsert`, `delete_one` pour annuler : les deux gestes sont idempotents). La collection figure dans `DASHBOARD_WATCHED_COLLECTIONS`.
+
+`match_all()` lit les paires refusées (`_refused_pairs()`) et ne retient jamais une paire refusée, ni au niveau exact ni au niveau containment : le livre de la base et le livre Calibre restent libres pour d'autres candidats. `list_associations_refusees()` ne rend que les refus dont le livre de la base existe et dont le livre Calibre appartient à la bibliothèque virtuelle. `refuser_association()` et `annuler_refus_association()` invalident le cache du matching.
 
 ### Enrichissement du palmarès
 
@@ -109,7 +124,11 @@ Retourne un dict avec 3 catégories + statistiques :
 | Endpoint | Méthode | Description |
 |----------|---------|-------------|
 | `/api/calibre/matching` | GET | Résultats complets du matching avec statistiques par tier |
-| `/api/calibre/corrections` | GET | Corrections groupées (auteurs, titres, tags manquants) |
+| `/api/calibre/ecarts` | GET | Écarts typés groupés (auteurs, titres, tags manquants) |
+| `/api/calibre/ecarts/ignorer` | POST | Ignore un écart (`{"cle": ...}`), idempotent ; 404 si l'écart n'existe pas |
+| `/api/calibre/ecarts/ne-plus-ignorer` | POST | Annule l'ignore d'un écart (`{"cle": ...}`), idempotent |
+| `/api/calibre/associations-refusees` | POST | Refuse une association (corps `calibre_id`, `mongo_livre_id`) |
+| `/api/calibre/associations-refusees` | DELETE | Annule un refus (paramètres `calibre_id`, `mongo_livre_id`) |
 | `/api/calibre/cache/invalidate` | POST | Invalide le cache de 5 minutes |
 
 | `/api/calibre/onkindle` | GET | Livres Calibre tagués `onkindle`, enrichis MongoDB |

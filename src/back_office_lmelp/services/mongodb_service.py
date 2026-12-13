@@ -24,6 +24,12 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+# Collection des associations Calibre refusées (une paire par document)
+ASSOCIATIONS_REFUSEES_COLLECTION = "calibre_associations_refusees"
+# Collection des écarts Calibre ignorés (un document par clé)
+CALIBRE_ECARTS_IGNORES_COLLECTION = "calibre_ecarts_ignores"
+
+
 class MongoDBService:
     """Service pour interagir avec la base MongoDB."""
 
@@ -1384,6 +1390,75 @@ class MongoDBService:
 
         # Sort: dates chronologically, critics alphabetically
         return sorted(date_tags) + sorted(critic_tags)
+
+    def get_calibre_ecarts_ignores(self) -> dict[str, dict[str, Any]]:
+        """Écarts Calibre ignorés, par clé de contenu (au plus un document par clé)."""
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
+        return {doc["cle"]: doc for doc in collection.find({})}
+
+    def ignorer_calibre_ecart(
+        self,
+        cle: str,
+        type_: str,
+        calibre_id: int,
+        mongo_livre_id: str | None,
+        contenu: str,
+    ) -> None:
+        """Ignore un écart Calibre. Idempotent : un seul document par clé."""
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
+        collection.update_one(
+            {"cle": cle},
+            {
+                "$setOnInsert": {
+                    "cle": cle,
+                    "type": type_,
+                    "calibre_id": calibre_id,
+                    "mongo_livre_id": mongo_livre_id,
+                    "contenu": contenu,
+                    "ignore_le": datetime.now(UTC),
+                }
+            },
+            upsert=True,
+        )
+
+    def ne_plus_ignorer_calibre_ecart(self, cle: str) -> None:
+        """Annule l'ignore d'un écart Calibre. Idempotent."""
+        # get_collection() vérifie la connexion (comme les méthodes de refus)
+        collection = self.get_collection(CALIBRE_ECARTS_IGNORES_COLLECTION)
+        collection.delete_many({"cle": cle})
+
+    def get_associations_refusees(self) -> list[dict[str, Any]]:
+        """Associations Calibre refusées : `calibre_id` (int), `mongo_livre_id` (str)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        return [
+            {
+                "calibre_id": doc["calibre_id"],
+                "mongo_livre_id": str(doc["mongo_livre_id"]),
+                "refuse_le": doc.get("refuse_le"),
+            }
+            for doc in self.db[ASSOCIATIONS_REFUSEES_COLLECTION].find({})
+        ]
+
+    def refuser_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Enregistre le refus d'une paire (au plus un document par paire)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        self.db[ASSOCIATIONS_REFUSEES_COLLECTION].update_one(
+            {"calibre_id": calibre_id, "mongo_livre_id": ObjectId(mongo_livre_id)},
+            {"$setOnInsert": {"refuse_le": datetime.now(UTC)}},
+            upsert=True,
+        )
+
+    def annuler_refus_association(self, calibre_id: int, mongo_livre_id: str) -> None:
+        """Supprime le refus d'une paire (sans effet s'il n'existe pas)."""
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        self.db[ASSOCIATIONS_REFUSEES_COLLECTION].delete_one(
+            {"calibre_id": calibre_id, "mongo_livre_id": ObjectId(mongo_livre_id)}
+        )
 
     def get_expected_calibre_tags(self, livre_ids: list[str]) -> dict[str, list[str]]:
         """Compute expected Calibre lmelp_ tags for multiple livres in bulk.

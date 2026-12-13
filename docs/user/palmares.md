@@ -79,4 +79,4 @@ Le rapprochement entre les livres du palmarès (MongoDB) et la bibliothèque Cal
 - Conversion des ligatures (œ → oe, æ → ae)
 - Normalisation des tirets (cadratin → simple) et apostrophes (typographique → simple)
 
-Le palmarès utilise un index titre normalisé → livre Calibre pour un lookup rapide. Pour un matching plus complet (incluant containment et validation auteur), voir la page [Corrections Calibre](calibre-integration.md#corrections-calibre).
+Le palmarès utilise un index titre normalisé → livre Calibre pour un lookup rapide. Pour un matching plus complet (incluant containment et validation auteur), voir la page [Écarts Calibre](calibre-integration.md#ecarts-calibre).

@@ -179,11 +179,13 @@ Sur la page de détail d'un livre (`/livre/{id}`), des tags Calibre sont calcul�
 
 **Dégradation gracieuse** : Le tag de bibliothèque virtuelle est affiché dès que des tags `lmelp_*` existent, que le livre soit ou non dans Calibre. L'utilisateur dispose ainsi de tous les tags prêts à copier-coller. Si le livre n'a aucun avis, aucun tag n'est affiché.
 
-### Corrections Calibre
+### Écarts Calibre
 
-La page **Corrections Calibre** (`/calibre-corrections`) identifie les différences entre les données MongoDB et Calibre pour les livres matchés, et propose les corrections à appliquer dans Calibre.
+La page **Écarts Calibre** (`/calibre-ecarts`) identifie les différences entre les données MongoDB et Calibre pour les livres matchés, et indique ce qu'il faut reporter dans Calibre.
 
-**Accès** : Depuis le Dashboard, cliquez sur la carte **"Corrections Calibre"**.
+**Accès** : Depuis le Dashboard, cliquez sur la carte **"Écarts Calibre"**.
+
+**Fraîcheur** : en tête de page, l'âge de la copie Calibre lue par lmelp (orange au-delà d'1 h). Une correction faite dans Calibre n'apparaît qu'après la synchronisation nocturne.
 
 #### Matching MongoDB-Calibre
 
@@ -197,19 +199,37 @@ L'algorithme de matching utilise 3 niveaux successifs :
 
 La normalisation (`normalize_for_matching()`) applique : minuscules, suppression des accents, conversion des ligatures (œ→oe, æ→ae), normalisation des tirets et apostrophes typographiques.
 
-#### Sections de corrections
+#### Sections d'écarts
 
-La page affiche 3 catégories de corrections, chacune dans une section dépliable :
+La page affiche 3 types d'écarts (`auteur`, `titre`, `tag_manquant`, `tag_en_trop`), chacun dans une section dépliable :
 
-1. **Corrections auteurs** : Livres dont le nom d'auteur diffère entre MongoDB et Calibre (formats différents, orthographe, pipe Calibre vs naturel MongoDB).
+1. **Auteurs à corriger** : Livres dont le nom d'auteur diffère entre MongoDB et Calibre (formats différents, orthographe, pipe Calibre vs naturel MongoDB).
 
-2. **Corrections titres** : Livres dont le titre diffère après matching (sous-titres, tomes, casse). Seuls les livres matchés par containment ou validation auteur sont concernés.
+2. **Titres différents** : Livres dont le titre diffère après matching (sous-titres, tomes, casse). Seuls les livres matchés par containment ou validation auteur sont concernés.
 
-3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`.
+3. **Tags `lmelp_*` manquants** : Livres matchés dont les tags `lmelp_` attendus ne sont pas tous présents dans Calibre. Pour chaque livre, un bouton **📋 Copier** fournit la liste complète des tags à coller dans Calibre, dans l'ordre : tag bibliothèque virtuelle → tags notables (`babelio`, `lu`, `onkindle`) → tags `lmelp_*`. Le bouton n'apparaît que s'il manque des tags.
+
+4. **Tags `lmelp_*` en trop** : sur la même ligne que les tags manquants, en rouge et préfixés d'un « − », les tags `lmelp_` présents dans Calibre mais non attendus pour le livre (une date d'émission qui ne cite pas le livre, un critique qui n'en a pas fait un coup de cœur, un tag mal formé). Le bouton **Copier tous les tags** copie tous les tags du livre, sans les tags en trop et avec les manquants : à coller dans le champ Tags de Calibre, à la place de son contenu (ajout et retrait en un seul geste). Les tags qui ne commencent pas par `lmelp_` ne sont jamais signalés.
+
+#### Incohérences Calibre
+
+La section **Incohérences Calibre** signale les contradictions internes à la bibliothèque, sans rapport avec le Masque, pour tous les livres de la bibliothèque virtuelle (associés ou non) : un livre marqué lu (colonne Read) sans tag `lu`, un tag `lu` sans tag `babelio`, un tag `lu` avec encore le tag `onkindle`. Elles comptent dans le total des écarts, et s'ignorent comme les autres écarts.
+
+#### Ignorer un écart
+
+Quand l'association est juste mais que la différence est voulue (un titre gardé avec son sous-titre, par exemple), le bouton **C'est voulu : ne plus signaler** de la ligne (auteur ou titre) masque cet écart précis. Seul ce contenu exact est ignoré : un écart différent sur le même livre (titre Calibre modifié) reste visible. Les tags manquants ou en trop ne s'ignorent pas.
+
+Les écarts ignorés disparaissent de la page et des compteurs. La liste repliée **Écarts ignorés** n'affiche que ceux dont l'écart existerait encore sans l'ignore ; **Ne plus ignorer** le fait réapparaître.
+
+#### Refuser une association
+
+Quand le matching associe deux livres différents (par exemple « L'amie prodigieuse » de Calibre au tome 2 de la base), le bouton **Refuser l'association** de chaque ligne d'écart déclare la paire fausse. Elle n'est plus jamais proposée et ses écarts disparaissent ; le livre de la base peut alors être associé à un autre livre Calibre, dont les vrais écarts apparaissent.
+
+La liste repliée **Associations refusées** montre les refus dont les deux livres existent encore, chacun avec **Annuler le refus** pour rétablir l'association.
 
 #### Cache et rafraîchissement
 
-Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir appliqué des corrections dans Calibre.
+Les données de matching sont mises en cache pendant 5 minutes. Un bouton **"Rafraîchir"** permet d'invalider le cache manuellement après avoir corrigé Calibre.
 
 ### Page OnKindle
 
