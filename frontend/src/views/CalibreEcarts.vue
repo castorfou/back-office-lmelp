@@ -132,23 +132,23 @@
                     title="Copier le nom de l'auteur MongoDB"
                     data-test="copy-author-btn"
                   >
-                    Copier
+                    Copier l'auteur de la base
                   </button>
                   <button
                     class="btn-refuse"
                     @click="refuserAssociation(item)"
-                    title="Ce livre Calibre n'est pas ce livre-là"
+                    title="Refuser l'association : le livre Calibre n'est pas ce livre de la base, lmelp ne les rapprochera plus (réversible)"
                     data-test="refuse-author-btn"
                   >
-                    Refuser l'association
+                    Ce n'est pas le même livre
                   </button>
                   <button
                     class="btn-ignore"
                     @click="ignorer(item.cle)"
-                    title="Ignorer cet écart d'auteur"
+                    title="Ignorer cet écart : la différence est voulue, ne plus la signaler (réversible)"
                     data-test="ignore-btn"
                   >
-                    Ignorer
+                    C'est voulu : ne plus signaler
                   </button>
                 </td>
               </tr>
@@ -205,23 +205,23 @@
                     title="Copier le titre MongoDB"
                     data-test="copy-title-btn"
                   >
-                    Copier
+                    Copier le titre de la base
                   </button>
                   <button
                     class="btn-refuse"
                     @click="refuserAssociation(item)"
-                    title="Ce livre Calibre n'est pas ce livre-là"
+                    title="Refuser l'association : le livre Calibre n'est pas ce livre de la base, lmelp ne les rapprochera plus (réversible)"
                     data-test="refuse-title-btn"
                   >
-                    Refuser l'association
+                    Ce n'est pas le même livre
                   </button>
                   <button
                     class="btn-ignore"
                     @click="ignorer(item.cle)"
-                    title="Ignorer cette différence de titre"
+                    title="Ignorer cet écart : la différence est voulue, ne plus la signaler (réversible)"
                     data-test="ignore-btn"
                   >
-                    Ignorer
+                    C'est voulu : ne plus signaler
                   </button>
                 </td>
               </tr>
@@ -315,15 +315,15 @@
                     title="Copier tous les tags pour Calibre"
                     data-test="copy-tags-btn"
                   >
-                    Copier
+                    Copier les tags à ajouter
                   </button>
                   <button
                     class="btn-refuse"
                     @click="refuserAssociation(item)"
-                    title="Ce livre Calibre n'est pas ce livre-là"
+                    title="Refuser l'association : le livre Calibre n'est pas ce livre de la base, lmelp ne les rapprochera plus (réversible)"
                     data-test="refuse-tags-btn"
                   >
-                    Refuser l'association
+                    Ce n'est pas le même livre
                   </button>
                 </td>
               </tr>
@@ -367,10 +367,10 @@
                   <button
                     class="btn-ignore"
                     @click="ignorer(item.cle)"
-                    title="Ignorer cette incoh&eacute;rence"
+                    title="Ignorer cette incohérence : elle est voulue, ne plus la signaler (réversible)"
                     data-test="ignore-incoherence-btn"
                   >
-                    Ignorer
+                    C'est voulu : ne plus signaler
                   </button>
                 </td>
               </tr>
@@ -1123,5 +1123,15 @@ a.livre-link.mongodb-value {
 .freshness-hint {
   color: #888;
   font-style: italic;
+}
+
+/* Gestes d'une ligne : une pile de boutons de même largeur, libellés en toutes lettres */
+.btn-copy,
+.btn-refuse,
+.btn-ignore {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.35rem 0;
+  text-align: left;
 }
 </style>
