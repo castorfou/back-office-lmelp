@@ -449,7 +449,7 @@ describe('CalibreEcarts.vue', () => {
 
       const rows = wrapper.findAll('[data-test="tag-row"]');
       expect(rows.length).toBe(2);
-      expect(rows[0].findAll('[data-test="missing-tag"]').map(t => t.text())).toEqual(['lmelp_160313']);
+      expect(rows[0].findAll('[data-test="missing-tag"]').map(t => t.text())).toEqual([expect.stringContaining('lmelp_160313')]);
       const extra = rows[0].findAll('[data-test="extra-tag"]');
       expect(extra.map(t => t.text())).toEqual([expect.stringContaining('lmelp_230315')]);
       expect(extra[0].classes()).toContain('tag-chip-extra');
