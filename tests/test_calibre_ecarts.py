@@ -228,15 +228,19 @@ class TestTagsEnTrop:
         )
         assert len(set(a_coller)) == len(a_coller)
 
-    def test_no_replacement_list_without_extra_tags(self, library, client, base, serve):
-        library.add_book("Chanson douce", "Leïla Slimani", tags=["guillaume"])
+    def test_replacement_list_also_covers_a_book_with_only_missing_tags(
+        self, library, client, base, serve
+    ):
+        library.add_book("Chanson douce", "Leïla Slimani", tags=["guillaume", "Roman"])
         base.attendus[base.livre_id] = ["lmelp_160313"]
 
         with serve("guillaume"):
             (livre,) = client.get("/api/calibre/ecarts").json()["tags"]
 
         assert livre["tags_en_trop"] == []
-        assert livre["tags_a_remplacer"] is None
+        assert sorted(livre["tags_a_remplacer"]) == sorted(
+            ["guillaume", "Roman", "lmelp_160313"]
+        )
 
     def test_book_with_only_extra_tags_still_appears(
         self, library, client, base, serve

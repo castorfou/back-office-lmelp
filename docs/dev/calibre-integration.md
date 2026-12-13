@@ -99,7 +99,7 @@ Les données de matching (livres Calibre, livres MongoDB, auteurs) sont mises en
 - `list_ecarts()` : liste plate de tous les écarts, synchrone, sans état de requête (réutilisable depuis un thread).
 - `get_ecarts()` : même liste groupée pour la page :
   - `auteurs`, `titres` : un écart par entrée
-  - `tags` : une entrée par livre ayant des tags manquants ou en trop (`ecarts` typés, `tags_manquants`, `tags_en_trop`, `all_tags_to_copy`, sans jamais de tag en trop, dans l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]` ; `tags_a_remplacer` : tous les tags Calibre du livre sauf les tags en trop, plus les manquants, ou `null` s'il n'y a aucun tag en trop)
+  - `tags` : une entrée par livre ayant des tags manquants ou en trop (`ecarts` typés, `tags_manquants`, `tags_en_trop`, `all_tags_to_copy`, sans jamais de tag en trop, dans l'ordre `[virtual_library_tag]` + `[notable_tags]` + `[lmelp_*]` ; `tags_a_remplacer` : tous les tags Calibre du livre sauf les tags en trop, plus les manquants ; c'est ce que copie le bouton « Copier tous les tags »)
   - `incoherences` : contradictions internes à la bibliothèque virtuelle (`REGLES_INCOHERENCE` : `lu_sans_tag_lu` colonne Read sans tag `lu`, `lu_sans_babelio`, `lu_avec_onkindle`), sur tous les livres servis, associés ou non ; clé `incoherence|<calibre_id>||<règle>`, `mongo_livre_id` à `null`
   - `ignores` : les écarts ignorés (incohérences comprises) qui existent encore (écart + `libelle` lisible + `ignore_le`)
   - `associations_refusees` : refus encore applicables (voir ci-dessous)

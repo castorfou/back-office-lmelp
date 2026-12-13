@@ -54,6 +54,7 @@ const mockEcartsData = {
       ],
       tags_manquants: ['lmelp_240922'],
       all_tags_to_copy: ['lmelp_240922'],
+      tags_a_remplacer: ['lmelp_240922'],
     },
     {
       calibre_id: 66,
@@ -67,6 +68,7 @@ const mockEcartsData = {
       ],
       tags_manquants: ['lmelp_230315', 'lmelp_michel_crement'],
       all_tags_to_copy: ['lmelp_230315', 'lmelp_michel_crement'],
+      tags_a_remplacer: ['roman', 'temoignage', 'lmelp_230315', 'lmelp_michel_crement'],
     },
   ],
   statistics: {
@@ -493,17 +495,15 @@ describe('CalibreEcarts.vue', () => {
       const copied = navigator.clipboard.writeText.mock.calls[1][0];
       expect(copied).toBe('guillaume, lmelp_220101, lmelp_160313');
       expect(copied).not.toContain('lmelp_230315');
-      expect(rows[0].find('[data-test="copy-tags-btn"]').text()).toContain('liste complète');
-    });
+          });
 
-    it('keeps the additive copy when a book has no extra tag', async () => {
-      Object.assign(navigator, {
-        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
-      });
-      await mountComponent();
+    it('uses the same Copier tous les tags button whether tags are missing or extra', async () => {
+      await mountComponent(dataWithExtra);
 
-      const btn = wrapper.find('[data-test="copy-tags-btn"]');
-      expect(btn.text()).toContain('à ajouter');
+      const rows = wrapper.findAll('[data-test="tag-row"]');
+      for (const row of rows) {
+        expect(row.find('[data-test="copy-tags-btn"]').text()).toBe('Copier tous les tags');
+      }
     });
 
     it('counts extra tags in the statistics', async () => {
@@ -592,28 +592,12 @@ describe('CalibreEcarts.vue', () => {
       ignore_le: '2026-12-13T08:00:00',
     };
 
-    it('offers Ignorer on author rows, title rows and each tag', async () => {
+    it('offers Ignorer on author and title rows, but not on tags', async () => {
       await mountComponent();
 
       // 2 auteurs + 1 titre
       expect(wrapper.findAll('[data-test="ignore-btn"]').length).toBe(3);
-      // 3 tags manquants au total
-      expect(wrapper.findAll('[data-test="ignore-tag-btn"]').length).toBe(3);
-    });
-
-    it('ignoring one tag posts its own key only, then reloads', async () => {
-      await mountComponent();
-      axios.post.mockResolvedValueOnce({ data: { status: 'ok' } });
-      axios.get.mockClear();
-
-      const boutons = wrapper.findAll('[data-test="ignore-tag-btn"]');
-      await boutons[2].trigger('click');
-      await new Promise(r => setTimeout(r, 10));
-
-      expect(axios.post).toHaveBeenCalledWith('/api/calibre/ecarts/ignorer', {
-        cle: 'tag_manquant|66|jkl|lmelp_michel_crement',
-      });
-      expect(axios.get).toHaveBeenCalledWith('/api/calibre/ecarts');
+      expect(wrapper.findAll('[data-test="ignore-tag-btn"]').length).toBe(0);
     });
 
     it('ignoring an author gap posts the gap key', async () => {

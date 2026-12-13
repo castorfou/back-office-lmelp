@@ -570,15 +570,10 @@ class CalibreMatchingService:
                 e["tag"] for e in ecarts_tags if e["type"] == "tag_manquant"
             ]
             tags_en_trop = [e["tag"] for e in ecarts_tags if e["type"] == "tag_en_trop"]
-            # Livre avec des tags à retirer : la liste complète à coller dans Calibre à
-            # la place du champ Tags (tous les tags actuels sauf ceux en trop, plus les
-            # manquants). Sans tag en trop, « Copier » ajoute seulement : pas de liste.
-            tags_a_remplacer: list[str] | None = None
-            if tags_en_trop:
-                tags_a_remplacer = [t for t in calibre_tags if t not in tags_en_trop]
-                tags_a_remplacer += [
-                    t for t in tags_manquants if t not in tags_a_remplacer
-                ]
+            # Liste complète à coller dans le champ Tags de Calibre, à la place de son
+            # contenu : tous les tags actuels sauf ceux en trop, plus les manquants.
+            tags_a_remplacer = [t for t in calibre_tags if t not in tags_en_trop]
+            tags_a_remplacer += [t for t in tags_manquants if t not in tags_a_remplacer]
 
             tags.append(
                 {

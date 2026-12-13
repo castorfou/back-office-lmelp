@@ -251,12 +251,11 @@
         <div v-if="sections.tags" class="section-body">
           <p class="section-help" data-test="tags-help">
             Tag <span class="tag-chip tag-chip-missing legend-chip">jaune</span> :
-            à ajouter dans Calibre (le bouton « Copier » les copie).
+            à ajouter dans Calibre.
             Tag <span class="tag-chip tag-chip-extra legend-chip">&minus; rouge</span> :
-            à retirer de Calibre. Quand un livre a un tag rouge, « Copier la liste complète »
-            copie tous ses tags sauf ceux-là : à coller dans le champ Tags de Calibre, à la
-            place de son contenu.
-            &laquo; ignorer &raquo; : ne plus signaler ce tag, sans rien modifier dans Calibre.
+            à retirer de Calibre. « Copier tous les tags » copie tous les tags du livre, sans
+            les rouges et avec les jaunes : à coller dans le champ Tags de Calibre, à la place
+            de son contenu.
           </p>
           <div v-if="ecarts.tags.length === 0" class="empty-section">
             Tous les livres ont un tag lmelp_.
@@ -291,12 +290,6 @@
                     data-test="missing-tag"
                   >
                     {{ ecart.tag }}
-                    <button
-                      class="btn-ignore-tag"
-                      @click="ignorer(ecart.cle)"
-                      :title="'Ne plus signaler le tag ' + ecart.tag + ' (rien n\'est modifié dans Calibre, réversible)'"
-                      data-test="ignore-tag-btn"
-                    >ignorer</button>
                   </span>
                   <span
                     v-for="ecart in item.ecarts.filter(e => e.type === 'tag_en_trop')"
@@ -306,12 +299,6 @@
                     data-test="extra-tag"
                   >
                     &minus; {{ ecart.tag }}
-                    <button
-                      class="btn-ignore-tag"
-                      @click="ignorer(ecart.cle)"
-                      :title="'Ne plus signaler le tag ' + ecart.tag + ' (rien n\'est modifié dans Calibre, réversible)'"
-                      data-test="ignore-tag-btn"
-                    >ignorer</button>
                   </span>
                   <span
                     v-if="(!item.tags_manquants || item.tags_manquants.length === 0) && (!item.tags_en_trop || item.tags_en_trop.length === 0)"
@@ -323,22 +310,12 @@
                 <td>{{ item.author }}</td>
                 <td>
                   <button
-                    v-if="item.tags_a_remplacer"
                     class="btn-copy"
                     @click="copyToClipboard(formatTagsForCopy(item.tags_a_remplacer))"
-                    title="Copie tous les tags du livre sauf ceux à retirer (plus ceux à ajouter) : à coller dans le champ Tags de Calibre, à la place de son contenu"
+                    title="Copie tous les tags du livre, sans ceux à retirer et avec ceux à ajouter : à coller dans le champ Tags de Calibre, à la place de son contenu"
                     data-test="copy-tags-btn"
                   >
-                    Copier la liste complète des tags
-                  </button>
-                  <button
-                    v-else-if="item.tags_manquants && item.tags_manquants.length > 0"
-                    class="btn-copy"
-                    @click="copyToClipboard(formatTagsForCopy(item.all_tags_to_copy))"
-                    title="Copier les tags à ajouter : à coller à la suite des tags du livre dans Calibre (les doublons sont ignorés)"
-                    data-test="copy-tags-btn"
-                  >
-                    Copier les tags à ajouter
+                    Copier tous les tags
                   </button>
                   <button
                     class="btn-refuse"
@@ -1004,28 +981,6 @@ a.livre-link.mongodb-value {
 .btn-ignore:hover {
   background: #f0f0f0;
   color: #555;
-}
-
-.btn-ignore-tag {
-  margin-left: 0.4rem;
-  padding: 0 0.25rem;
-  background: none;
-  border: none;
-  border-left: 1px solid currentColor;
-  color: #856404;
-  cursor: pointer;
-  font-size: 0.75rem;
-  text-decoration: underline;
-  line-height: 1;
-}
-
-.legend-chip {
-  display: inline-block;
-  vertical-align: baseline;
-}
-
-.btn-ignore-tag:hover {
-  color: #c0392b;
 }
 
 /* Statistics */
