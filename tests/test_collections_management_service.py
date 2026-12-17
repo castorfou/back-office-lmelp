@@ -385,3 +385,50 @@ class TestCollectionsManagementService:
             assert stats["couples_verified_pas_en_base"] == 0
             assert stats["couples_suggested_pas_en_base"] == 5
             assert stats["couples_not_found_pas_en_base"] == 2
+
+
+class TestAutoProcessWithTargetedCacheId:
+    """Un cache_id ciblé ne traite que l'entrée demandée, et seulement si elle est verified."""
+
+    @staticmethod
+    def _entry(status: str) -> dict:
+        return {
+            "_id": ObjectId("64f1234567890abcdef99999"),  # pragma: allowlist secret
+            "auteur": "Benoît Duteurtre",
+            "titre": "Ma vie extraordinaire",
+            "editeur": "Gallimard",
+            "episode_oid": "64f1234567890abcdef12345",  # pragma: allowlist secret
+            "status": status,
+        }
+
+    def test_entry_not_verified_is_not_processed(self):
+        """Une entrée suggested/not_found/mongo ciblée par son id n'est pas traitée."""
+        service = CollectionsManagementService()
+
+        for status in ("suggested", "not_found", "mongo"):
+            with (
+                patch.object(service, "mongodb_service") as mock_mongodb,
+                patch(
+                    "back_office_lmelp.services.collections_management_service.livres_auteurs_cache_service"
+                ) as mock_cache_service,
+            ):
+                mock_cache_service.get_cache_entry_by_id.return_value = self._entry(
+                    status
+                )
+
+                result = service.auto_process_verified_books(
+                    cache_id="64f1234567890abcdef99999"  # pragma: allowlist secret
+                )
+
+                assert result["processed_count"] == 0, status
+                mock_mongodb.create_book_if_not_exists.assert_not_called()
+                mock_cache_service.mark_as_processed.assert_not_called()
+
+    def test_malformed_cache_id_raises_value_error(self):
+        """Un cache_id qui n'est pas un ObjectId est une erreur de requête, pas un 500."""
+        import pytest
+
+        service = CollectionsManagementService()
+
+        with pytest.raises(ValueError, match="cache_id"):
+            service.auto_process_verified_books(cache_id="pas-un-objectid")

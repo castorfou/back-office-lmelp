@@ -797,6 +797,9 @@ export default {
       // Map des statuts de validation par livre (clé: episode_oid-auteur-titre)
       validationStatuses: new Map(),
       validationSuggestions: new Map(),
+      // Dernier résultat de validation Babelio par livre (sert à enregistrer
+      // un livre du résumé qui n'a pas encore d'entrée de cache)
+      validationResults: new Map(),
       // Validation Babelio au fil de l'eau (Issue #352) : livre en cours de
       // validation, boucle en cours, et statuts transitoires (blocked_403 /
       // error, jamais enregistrés) à réafficher après chaque rechargement
@@ -1237,6 +1240,7 @@ export default {
      */
     handleValidationStatusChange(eventData) {
       const { bookKey, status, suggestion, validationResult } = eventData;
+      if (validationResult) this.validationResults.set(bookKey, validationResult);
 
       // Pendant la boucle de « Valider avec Babelio » (Issue #352), la ligne
       // reflète un résultat pas encore enregistré (pas de cache_id) : ni
@@ -1263,15 +1267,18 @@ export default {
         this.validationSuggestions.set(bookKey, suggestion);
       }
 
+      let persisted = false;
       if (wasStuck && isNowStable) {
         const book = this.books.find(b => this.getBookKey(b) === bookKey);
         if (book) {
+          persisted = true;
           this.persistSingleBookValidation(book, validationResult, status);
         }
       }
 
-      // Traitement automatique pour les livres verified
-      if (status === 'verified') {
+      // Traitement automatique pour les livres verified (sauf si on vient de
+      // l'enregistrer : le backend a déjà créé le livre en base)
+      if (status === 'verified' && !persisted) {
         this.triggerAutoProcessIfPossible(bookKey);
       }
     },
@@ -1341,6 +1348,13 @@ export default {
      */
     async autoProcessVerified(book) {
       try {
+        // Un livre du résumé absent du cache n'a pas de cache_id : sans id,
+        // l'endpoint traiterait « tous les livres verified » et pas celui-ci.
+        // On l'enregistre (entrée de cache + livre en base) à la place.
+        if (!book.cache_id) {
+          await this.persistVerifiedBookWithoutCache(book);
+          return;
+        }
         // Issue #282: cibler ce livre précis via son cache_id (au lieu de
         // traiter tous les livres verified en masse à chaque clic)
         const result = await livresAuteursService.autoProcessVerifiedBooks(book.cache_id);
@@ -1356,6 +1370,25 @@ export default {
       } catch (error) {
         console.error('Erreur lors du traitement automatique:', error);
       }
+    },
+
+    /**
+     * Enregistre un livre vérifié qui n'a pas d'entrée de cache : le backend
+     * crée l'entrée et, pour un livre verified, l'auteur et le livre en base.
+     */
+    async persistVerifiedBookWithoutCache(book) {
+      const validationResult =
+        this.validationResults.get(this.getBookKey(book)) || {};
+      const selectedEpisode = this.episodesWithReviews?.find(
+        ep => String(ep.id) === String(this.selectedEpisodeId)
+      );
+      await livresAuteursService.setValidationResults({
+        episode_oid: this.selectedEpisodeId,
+        avis_critique_id: selectedEpisode?.avis_critique_id,
+        books: [buildBookDataForBackend(book, validationResult, 'verified')]
+      });
+      await this.loadBooksForEpisode();
+      await this.refreshEpisodeBadges();
     },
 
     // ========== MÉTHODES EXISTANTES ==========

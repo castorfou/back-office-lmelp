@@ -3208,6 +3208,8 @@ async def auto_process_verified_books(
             cache_id=cache_id
         )
         return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
 
