@@ -216,7 +216,7 @@ class AvisExtractionService:
             # Ignorer les lignes vides, headers et séparateurs
             # CRITIQUE: Vérifier que c'est le header (contient "Auteur" ET "Titre" ET "Éditeur")
             # pour éviter de skip les lignes dont le commentaire contient "Auteur" (Issue #185)
-            is_header = "Auteur" in line and "Titre" in line and "Éditeur" in line
+            is_header = [c.strip() for c in line.split("|")[1:3]] == ["Auteur", "Titre"]
             if not line.strip() or line.strip().startswith("|--") or is_header:
                 continue
 

@@ -214,6 +214,14 @@ class BooksExtractionService:
 
         return books
 
+    @staticmethod
+    def _is_header_row(line: str) -> bool:
+        """En-tête d'un tableau : ses deux premières cellules sont « Auteur » et
+        « Titre ». Chercher ces mots dans toute la ligne écartait un livre dont un
+        avis dit « Auteur le moins romantique » ou « Titre ironique »."""
+        cells = [cell.strip() for cell in line.split("|")[1:]]
+        return cells[:2] == ["Auteur", "Titre"]
+
     def _parse_program_table(
         self,
         table_content: str,
@@ -230,7 +238,7 @@ class BooksExtractionService:
         for line in lines:
             if line.startswith("|") and not line.startswith("|-----"):
                 # Ignorer les en-têtes
-                if "Auteur" in line and "Titre" in line:
+                if self._is_header_row(line):
                     continue
 
                 # Parser chaque ligne de livre
@@ -275,7 +283,7 @@ class BooksExtractionService:
         for line in lines:
             if line.startswith("|") and not line.startswith("|-----"):
                 # Ignorer les en-têtes
-                if "Auteur" in line and "Titre" in line:
+                if self._is_header_row(line):
                     continue
 
                 # Parser chaque ligne de livre
