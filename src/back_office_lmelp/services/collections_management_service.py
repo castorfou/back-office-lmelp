@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from bson import ObjectId
+from bson.errors import InvalidId
 
 from .livres_auteurs_cache_service import livres_auteurs_cache_service
 from .mongodb_service import mongodb_service
@@ -100,12 +101,22 @@ class CollectionsManagementService:
         Returns:
             Dictionnaire avec les résultats du traitement
         """
+        # Hors du try : une erreur de requête ne doit pas devenir un 500 générique
+        target_id: ObjectId | None = None
+        if cache_id:
+            try:
+                target_id = ObjectId(cache_id)
+            except (InvalidId, TypeError) as e:
+                raise ValueError(f"cache_id invalide: {cache_id!r}") from e
+
         try:
-            if cache_id:
-                entry = livres_auteurs_cache_service.get_cache_entry_by_id(
-                    ObjectId(cache_id)
+            if target_id is not None:
+                entry = livres_auteurs_cache_service.get_cache_entry_by_id(target_id)
+                # Seule une entrée verified se traite : une entrée suggested,
+                # not_found ou déjà mongo n'a rien à créer en base.
+                verified_books = (
+                    [entry] if entry and entry.get("status") == "verified" else []
                 )
-                verified_books = [entry] if entry else []
             else:
                 # Issue #282: interroger le champ `status` réel (système simplifié),
                 # pas mongodb_service.get_books_by_validation_status() qui interroge

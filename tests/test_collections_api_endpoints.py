@@ -241,3 +241,18 @@ class TestCollectionsAPIEndpoints:
 
         # Devrait retourner une erreur de validation
         assert response.status_code in [400, 422]  # Bad Request ou Unprocessable Entity
+
+
+def test_auto_process_verified_with_malformed_cache_id_returns_400():
+    """Un cache_id mal formé donne 400 (erreur de requête), pas 500."""
+    from fastapi.testclient import TestClient
+
+    from back_office_lmelp.app import app
+
+    response = TestClient(app).post(
+        "/api/livres-auteurs/auto-process-verified",
+        json={"cache_id": "pas-un-objectid"},
+    )
+
+    assert response.status_code == 400
+    assert "cache_id" in response.json()["detail"]
