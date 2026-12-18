@@ -306,6 +306,13 @@ retirent pas la validation. Supprimer un Passage, le restaurer
 touchés en `corrige` et retire la validation de l'émission ; elle ne relance pas le
 repérage.
 
+**Rejouer le repérage** : `POST /api/episodes/{id}/passages/rejouer` (sans body) supprime les
+documents `supprime: true` de l'émission, `a_placer` compris, puis appelle `recalculer()` et
+retire la validation. Les Passages `corrige` (dont figés et placés à la main) sont conservés.
+Sans Segments, 422 et rien n'est supprimé ; émission inconnue, 404. Dans la réponse de
+`GET /api/episodes/{id}/passages`, `sans_passage[].a_placer` distingue un livre remis à placer
+d'un livre jamais repéré.
+
 **Passage partagé** : un livre peut renvoyer au Passage d'un voisin que les critiques
 présentent d'un seul tenant. Son document (le **suiveur**) porte `partage_avec` (titre du
 résumé du livre de référence, stable d'un recalcul à l'autre) et `partage_rang` (ordre des
