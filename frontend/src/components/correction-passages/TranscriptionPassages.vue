@@ -34,7 +34,7 @@
         <div class="entete-carte">
           <span v-if="p.auteur" class="auteur" :title="p.auteur">{{ p.auteur }}</span>
           <span :class="['t', { 'a-valider': !p.livre_id }]" @click.stop="cibler(refDe(p))"
-            :title="p.livre_id ? 'Amener le texte au début de ce Passage' : 'Titre du résumé, livre à valider · amener le texte au début de ce Passage'">{{ p.titre }}</span>
+            :title="`${p.titre}\n${p.livre_id ? 'Amener le texte au début de ce Passage' : 'Titre du résumé, livre à valider · amener le texte au début de ce Passage'}`">{{ p.titre }}</span>
           <small v-if="!p.livre_id" class="a-valider-tag">à valider</small>
           <router-link v-else :to="`/livre/${p.livre_id}`" class="lien-livre" title="Fiche du livre" @click.stop>↗</router-link>
           <template v-if="!p.partage_avec">

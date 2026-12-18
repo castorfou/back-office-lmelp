@@ -36,6 +36,8 @@ sur la première émission qui a des Segments.
 - **Cartes** (à gauche) : une par Passage, avec l'auteur (en petit) devant le titre, sa durée,
   son origine (« repéré auto » ou « corrigé »), son début ⇤ et sa fin ⇥. Pour un livre
   validé, le titre et l'auteur sont ceux de la base, même si le résumé citait un autre titre.
+  - un clic sur le titre amène la transcription au début du Passage ; son infobulle donne le
+    titre en entier, utile quand la carte le coupe ;
   - 🎧 écoute les 15 premières ou dernières secondes ; ▶ écoute tout le Passage et devient
     ⏸ pendant la lecture (un clic met en pause, un nouveau clic reprend où elle s'était
     arrêtée) ;

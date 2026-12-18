@@ -558,6 +558,15 @@ describe('CorrectionPassages', () => {
     expect(carte(page, PASSAGE_A).find('.lien-livre').exists()).toBe(true);
   });
 
+  it("donne le titre en entier dans l'infobulle du titre, tronqué sur la carte (Issue #521)", async () => {
+    const page = await monter();
+
+    expect(carte(page, PASSAGE_A).find('.t').attributes('title'))
+      .toBe(`${PASSAGE_A.titre}\nAmener le texte au début de ce Passage`);
+    expect(carte(page, PASSAGE_C).find('.t').attributes('title'))
+      .toBe(`${PASSAGE_C.titre}\nTitre du résumé, livre à valider · amener le texte au début de ce Passage`);
+  });
+
   describe('Issue #444', () => {
     it('Précédent ouvre l\'émission plus ancienne, Suivant la plus récente', async () => {
       const page = await monter();
