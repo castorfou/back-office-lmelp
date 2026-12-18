@@ -457,6 +457,15 @@ describe('CorrectionPassages', () => {
       expect(poignee(page, 'd-pc').exists()).toBe(true); // bord droit du trou
     });
 
+    it('affiche l\'indication sur la ligne des fenêtres, sans recouvrir cartes ni transcription (Issue #523)', async () => {
+      const page = await monter();
+
+      await selectionner(page, 'f-pa');
+
+      expect(page.find('.barre-frise .bulle-poignee').exists()).toBe(true);
+      await touche(page, 'Escape'); // la poignée est un état partagé entre les tests
+    });
+
     it('← passe la frontière à la phrase précédente, Entrée l\'enregistre', async () => {
       passagesService.deplacerDebut.mockResolvedValue(sansSegments(etatEmission({
         passages: [{ ...PASSAGE_A, fin_ms: 60000 }, { ...PASSAGE_B, debut_ms: 60000 }, PASSAGE_C],

@@ -88,7 +88,8 @@ page.
 se touchent (noire) et chaque bord de trou, ainsi que le début et la fin de l'émission (orange).
 
 - La glisser déplace la borne : elle se cale sur la phrase la plus proche, et le texte défile
-  jusqu'à cette phrase, surlignée ; une bulle donne l'heure et le début de la phrase.
+  jusqu'à cette phrase, surlignée ; l'heure et le début de la phrase s'affichent au-dessus
+  de la frise, à côté des boutons de fenêtre.
 - Une fois la poignée lâchée ou cliquée, **← / →** passent à la phrase précédente ou suivante,
   pour un réglage fin.
 - **Entrée**, ou un clic ailleurs, enregistre ; **Échap** remet la borne où elle était.

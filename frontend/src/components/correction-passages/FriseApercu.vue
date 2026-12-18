@@ -12,11 +12,19 @@
     un Passage court.
   -->
   <div class="frise" ref="frise">
-    <div class="fenetres" title="Zoomer la frise : une fenêtre plus courte agrandit les Passages courts">
-      <button v-for="f in FENETRES" :key="f.label" :class="{ actif: fenetre === f.min }"
-        @click="choisirFenetre(f.min)">{{ f.label }}</button>
+    <!-- l'indication d'une poignée prend la place libre à droite des fenêtres : elle ne
+      recouvre ni la frise, ni les cartes, ni la transcription -->
+    <div class="barre-frise">
+      <div class="fenetres" title="Zoomer la frise : une fenêtre plus courte agrandit les Passages courts">
+        <button v-for="f in FENETRES" :key="f.label" :class="{ actif: fenetre === f.min }"
+          @click="choisirFenetre(f.min)">{{ f.label }}</button>
+      </div>
+      <div v-if="poigneeActive" class="bulle-poignee">
+        <span class="texte"><strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }}</span>
+        <span class="touches">← →</span>
+      </div>
     </div>
-    <div class="defilement" ref="defilement" @scroll="defile = $event.target.scrollLeft">
+    <div class="defilement" ref="defilement">
     <div class="graduations" :style="{ width: largeur }">
       <span v-for="m in minutes" :key="m" :style="{ left: pct(m * 60) }">{{ m }}′</span>
     </div>
@@ -52,9 +60,6 @@
         @pointerup="lacherPoignee" @lostpointercapture="lacherPoignee"></div>
     </div>
     </div>
-    <div v-if="poigneeActive" class="bulle-poignee" :style="{ left: bulleX }">
-      <strong>{{ fmt(poigneeT) }}</strong> · {{ texteBulle }} <span class="touches">← →</span>
-    </div>
 
     <!-- menu d'un livre placé à la main (deuxième clic) -->
     <div v-if="menuPassage" class="menu" :style="{ left: menuX + 'px' }" @click.stop>
@@ -80,7 +85,7 @@ const FENETRES = [
 export default {
   name: 'FriseApercu',
   emits: ['cibler', 'ecouter-trou'],
-  data: () => ({ survol: null, menu: null, menuX: 0, FENETRES, fenetre: null, defile: 0 }),
+  data: () => ({ survol: null, menu: null, menuX: 0, FENETRES, fenetre: null }),
   computed: {
     lecteur: () => s.lecteur,
     choisi: () => s.etat.choisi,
@@ -100,11 +105,6 @@ export default {
     pas() { return !this.fenetre ? 5 : this.fenetre <= 10 ? 1 : 2; },
     minutes() {
       return Array.from({ length: Math.ceil(this.duree / (this.pas * 60)) }, (_, i) => i * this.pas);
-    },
-    bulleX() {
-      const piste = this.$refs.piste;
-      if (!this.fenetre || !piste) return this.pct(s.poignee.t);
-      return `${(s.poignee.t / this.duree) * piste.offsetWidth - this.defile}px`;
     },
     poignees() { return s.poignees(this.liste, this.duree); },
     poigneeActive: () => s.poignee.active,
@@ -244,11 +244,13 @@ export default {
   border-radius: 2px; background: #212121; opacity: .35; }
 .poignee.fin::after, .poignee.debut::after { background: #e65100; }
 .poignee:hover::after, .poignee.active::after { opacity: 1; top: 0; bottom: 0; }
-.bulle-poignee { position: absolute; top: 100%; transform: translateX(-50%); margin-top: 4px; z-index: 30;
-  background: #212121; color: #fff; font-size: .75rem; padding: .2rem .5rem; border-radius: 4px;
-  white-space: nowrap; max-width: 34rem; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.touches { margin-left: .4rem; padding: 0 .3rem; border: 1px solid #888; border-radius: 3px; font-size: .7rem; }
-.fenetres { display: flex; gap: .2rem; margin-bottom: .1rem; flex: none; line-height: 1.3; }
+.bulle-poignee { display: flex; min-width: 0; background: #212121; color: #fff; font-size: .7rem; line-height: 1.6; padding: 0 .35rem 0 .5rem;
+  border-radius: 4px; white-space: nowrap; }
+.bulle-poignee .texte { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.touches { flex: none; align-self: center; margin-left: .5rem; padding: 0 .3rem; border-radius: 3px; font-size: .65rem; font-weight: 700;
+  line-height: 1.2; background: #bdbdbd; color: #000; }
+.barre-frise { display: flex; align-items: center; min-height: 1.15rem; gap: .6rem; margin-bottom: .1rem; flex: none; }
+.fenetres { display: flex; gap: .2rem; flex: none; line-height: 1.3; }
 .fenetres button { background: #fff; border: 1px solid #ced4da; border-radius: 4px; padding: 0 .4rem; font-size: .7rem;
   color: #555; cursor: pointer; }
 .fenetres button:hover { background: #e9ecef; }
