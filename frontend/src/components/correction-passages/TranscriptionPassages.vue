@@ -324,7 +324,7 @@ export default {
       });
     },
     confirmerSuppression(p) {
-      if (!confirm(`Supprimer le Passage « ${p.titre} » (${s.fmt(p.debut)}–${s.fmt(p.fin)}) ?\nUne relance du repérage ne le recréera pas.`)) return;
+      if (!confirm(`Supprimer le Passage « ${p.titre} » (${s.fmt(p.debut)}–${s.fmt(p.fin)}) ?\nUne relance de l'auto-repérage ne le recréera pas.`)) return;
       if (s.etat.choisi === p.id) s.etat.choisi = null;
       s.supprimer(p.id);
     },

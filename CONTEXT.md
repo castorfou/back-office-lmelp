@@ -167,6 +167,12 @@ Le titre du livre dans `livres`, celui qui fait foi une fois le livre validé ; 
 qu'on affiche et dont on tire l'identité d'un Passage.
 _Avoid_: titre validé (le titre validé n'est qu'une des étapes qui y mène)
 
+**Auto-repérage**:
+Le calcul automatique des Passages d'une émission à partir de ses Segments et de son résumé.
+Il ne refait pas les Passages supprimés, remis à placer, corrigés ou figés, sauf si
+l'utilisateur le relance en les lui rendant. Dans le code : repérage.
+_Avoid_: repérage (à l'écran), détection, recalcul (à l'écran)
+
 **Passage figé**:
 Un Passage dont les deux bornes ont été jugées bonnes (cadenas fermé) : plus rien ne les
 déplace, ni la main, ni la correction d'un voisin.

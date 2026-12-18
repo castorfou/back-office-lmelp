@@ -256,6 +256,28 @@ export function restaurer(id) {
   return corriger(() => passagesService.restaurer(id), `« ${p ? titreSupprime(p) : ''} » restauré`);
 }
 
+// Rejouer l'auto-repérage sur les Segments actuels : les Passages supprimés et les livres remis
+// à placer lui sont rendus ; les Passages corrigés et figés ne bougent pas.
+export async function rejouer() {
+  const ep = etat.ep;
+  // cliquer le bouton enregistre d'abord une borne en cours de réglage
+  await enregistrementPoignee;
+  if (etat.ep !== ep) return null;
+  const compter = (n, quoi) => (n ? [`${n} Passage${n > 1 ? 's' : ''} ${quoi}`] : []);
+  const aPlacer = ep.livresSansPassage.filter((l) => l.a_placer).length;
+  const lignes = [
+    ...compter(ep.supprimes.length, ep.supprimes.length > 1 ? 'supprimés' : 'supprimé'),
+    ...compter(aPlacer, 'remis à placer'),
+  ];
+  const concerne = lignes.length
+    ? `Cela concerne\n\n${lignes.join('\n')}`
+    : '\n\nAucun Passage supprimé ni remis à placer.';
+  const suite = ep.valide ? '\n\nLa validation de l\'émission sera retirée.' : '';
+  if (!confirm(`Rejouer l'auto-repérage ? ${concerne}${suite}`)) return null;
+  etat.choisi = null;
+  return corriger(() => passagesService.rejouer(ep.id), 'auto-repérage rejoué');
+}
+
 // Glisser-déposer un livre sans Passage :
 // - sur un trou, depuis la frise (t absent) : le livre prend tout le trou ;
 // - sur un trou, depuis le texte (t = début de la phrase) : le livre commence à cette phrase,
@@ -470,6 +492,9 @@ export function annulerPoignee() {
  * se règle par le début du Passage de droite (la fin de gauche suit). Refusée, elle
  * revient où elle était.
  */
+// la dernière borne envoyée par une poignée, tant que le serveur n'a pas répondu
+let enregistrementPoignee = null;
+
 export async function validerPoignee() {
   const h = poignee.active;
   if (!h) return;
@@ -478,8 +503,8 @@ export async function validerPoignee() {
   remettreEnPlace(h);
   fermerPoignee();
   if (Math.abs(t - h.t) < CONTACT_S) return;
-  if (h.type === 'fin') await setFin(h.gauche.id, t);
-  else await setDebut(h.droite.id, t);
+  enregistrementPoignee = h.type === 'fin' ? setFin(h.gauche.id, t) : setDebut(h.droite.id, t);
+  await enregistrementPoignee;
 }
 
 // --- Lecteur de page : un <audio> propre à la page, source fixée par la page ---

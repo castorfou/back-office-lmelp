@@ -29,7 +29,7 @@ import {
 const MOTIFS = {
   pas_de_segments: "Pas encore de Passage : l'émission n'a pas de transcription horodatée",
   supprime: 'Pas de Passage : il a été retiré à la correction',
-  non_repere: "Pas de Passage : le repérage n'a pas trouvé ce livre dans l'émission",
+  non_repere: "Pas de Passage : l'auto-repérage n'a pas trouvé ce livre dans l'émission",
 };
 
 export default {

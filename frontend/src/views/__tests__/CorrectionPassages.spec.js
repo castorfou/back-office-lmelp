@@ -19,7 +19,7 @@ vi.mock('@/services/api', () => ({
     deplacerDebut: vi.fn(), deplacerFin: vi.fn(), supprimer: vi.fn(), restaurer: vi.fn(),
     deposer: vi.fn(), occuper: vi.fn(), remettre: vi.fn(),
     valider: vi.fn(), retirerValidation: vi.fn(), figer: vi.fn(), defiger: vi.fn(),
-    lier: vi.fn(), delier: vi.fn(),
+    lier: vi.fn(), delier: vi.fn(), rejouer: vi.fn(),
   },
 }));
 
@@ -1092,6 +1092,90 @@ describe('CorrectionPassages', () => {
       expect(dansA).toHaveLength(1);
       expect(dansA[0].findAll('mark.repere')).toHaveLength(0);
       expect(marques(page)).toContain('Paradisi Gloria'); // dans B lui-même, il reste surligné
+    });
+  });
+
+  describe('relancer l\'auto-repérage (Issue #506)', () => {
+    const SUPPRIME = { id: 'px', titre: 'Aliène', titre_resume: 'Aliène', partage_avec: null };
+    const etatDeDepart = () => etatEmission({
+      passages: [{ ...PASSAGE_A, origine: 'corrige', fige: true }, { ...PASSAGE_B, origine: 'corrige' }, PASSAGE_C],
+      supprimes: [SUPPRIME],
+      sans_passage: [{ ...LIVRE_A_PLACER, a_placer: true }],
+    });
+    async function cliquer(reponse) {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatDeDepart());
+      const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(reponse);
+      const page = await monter();
+      await page.find(`[data-test="rejouer"]`).trigger('click');
+      await flushPromises();
+      const [message] = confirmation.mock.calls[0];
+      confirmation.mockRestore();
+      return { page, message };
+    }
+
+    it('annonce ce qui est rendu à l\'auto-repérage, puis affiche le résultat', async () => {
+      passagesService.rejouer.mockResolvedValue(sansSegments(etatEmission({ sans_passage: [] })));
+
+      const { page, message } = await cliquer(true);
+
+      expect(message).toBe('Rejouer l\'auto-repérage ? Cela concerne\n\n1 Passage supprimé\n1 Passage remis à placer');
+      expect(passagesService.rejouer).toHaveBeenCalledWith(EPISODE_ID);
+      expect(page.find('[data-supprime]').exists()).toBe(false);
+      expect(page.find('.journal').text()).toContain('auto-repérage rejoué');
+    });
+
+    it('accorde au pluriel et tait un compteur nul', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({
+        supprimes: [SUPPRIME, { ...SUPPRIME, id: 'py' }], sans_passage: [], valide: true,
+      }));
+      const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const page = await monter();
+
+      await page.find('[data-test="rejouer"]').trigger('click');
+      await flushPromises();
+
+      expect(confirmation.mock.calls[0][0]).toBe(
+        'Rejouer l\'auto-repérage ? Cela concerne\n\n2 Passages supprimés\n\nLa validation de l\'émission sera retirée.',
+      );
+      confirmation.mockRestore();
+    });
+
+    it('la barre accorde au pluriel et tait les livres sans Passage quand il n\'y en a pas', async () => {
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission({ sans_passage: [] }));
+      const sans = await monter();
+      expect(sans.find('.validation .resume').text()).toBe('3 Passages');
+      montees.pop().unmount(); // l'état de l'émission ouverte est partagé entre les pages
+
+      passagesService.getCorrectionEpisode.mockResolvedValue(etatEmission());
+      const un = await monter();
+      expect(un.find('.validation .resume').text()).toBe('3 Passages · 1 livre sans Passage');
+    });
+
+    it('annuler la confirmation n\'appelle pas l\'API', async () => {
+      await cliquer(false);
+
+      expect(passagesService.rejouer).not.toHaveBeenCalled();
+    });
+
+    it('une borne en cours de réglage est enregistrée avant la confirmation', async () => {
+      let repondre;
+      passagesService.deplacerDebut.mockReturnValue(new Promise((r) => { repondre = r; }));
+      const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const page = await monter();
+      const poignee = page.find('[data-poignee="f-pa"]');
+      await poignee.trigger('pointerdown');
+      await poignee.trigger('pointerup');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+
+      // le clic sur le bouton : la frise enregistre la borne au pointerdown, avant le click
+      window.dispatchEvent(new Event('pointerdown'));
+      await page.find('[data-test="rejouer"]').trigger('click');
+      expect(confirmation).not.toHaveBeenCalled();
+      repondre(sansSegments(etatEmission()));
+      await flushPromises();
+
+      expect(confirmation).toHaveBeenCalled();
+      confirmation.mockRestore();
     });
   });
 });
