@@ -41,7 +41,7 @@ from bs4 import BeautifulSoup
 from curl_cffi.requests import AsyncSession
 from curl_cffi.requests import exceptions as curl_exceptions
 
-from ..utils.text_utils import restore_lost_apostrophes
+from ..utils.text_utils import repair_babelio_text
 
 
 logger = logging.getLogger(__name__)
@@ -941,7 +941,7 @@ class BabelioService:
             return []
 
     async def search(self, term: str) -> list[dict[str, Any]]:
-        """Effectue une recherche sur Babelio, apostrophes perdues rétablies.
+        """Effectue une recherche sur Babelio, textes réparés.
 
         La correction s'applique à la lecture : elle vaut aussi pour les réponses
         déjà en cache.
@@ -949,7 +949,7 @@ class BabelioService:
         results = await self._search_raw(term)
         return [
             {
-                key: restore_lost_apostrophes(value)
+                key: repair_babelio_text(value)
                 if key in ("titre", "nom", "prenoms", "libelle")
                 and isinstance(value, str)
                 else value
@@ -1515,7 +1515,7 @@ class BabelioService:
             h1_tag = soup.find("h1")
             if h1_tag:
                 title_raw = str(h1_tag.get_text())
-                title_final = restore_lost_apostrophes(" ".join(title_raw.split()))
+                title_final = repair_babelio_text(" ".join(title_raw.split()))
                 logger.debug(
                     f"Titre complet trouvé (h1) pour {babelio_url}: {title_final}"
                 )
@@ -1528,9 +1528,7 @@ class BabelioService:
                 if content:
                     title_raw = str(content)
                     title_clean = title_raw.replace(" - Babelio", "").strip()
-                    title_final = restore_lost_apostrophes(
-                        " ".join(title_clean.split())
-                    )
+                    title_final = repair_babelio_text(" ".join(title_clean.split()))
                     logger.debug(
                         f"Titre complet trouvé (og:title) pour {babelio_url}: {title_final}"
                     )
@@ -1583,7 +1581,7 @@ class BabelioService:
 
             if editeur_link:
                 publisher_raw: str = str(editeur_link.text)
-                publisher = restore_lost_apostrophes(" ".join(publisher_raw.split()))
+                publisher = repair_babelio_text(" ".join(publisher_raw.split()))
                 logger.debug(f"Éditeur trouvé pour {babelio_url}: {publisher}")
                 return publisher
             logger.debug(f"Éditeur non trouvé pour {babelio_url}")
@@ -1644,7 +1642,7 @@ class BabelioService:
             if expected_title:
                 h1 = soup.find("h1")
                 if h1:
-                    h1_text = restore_lost_apostrophes(h1.get_text())
+                    h1_text = repair_babelio_text(h1.get_text())
                     page_title = normalize_for_cover_title_matching(h1_text)
                     norm_expected = normalize_for_cover_title_matching(expected_title)
                     if (
@@ -1738,7 +1736,7 @@ class BabelioService:
             if h1_tag:
                 author_raw = str(h1_tag.get_text())
                 # Nettoyer les sauts de ligne et espaces multiples
-                author_name = restore_lost_apostrophes(" ".join(author_raw.split()))
+                author_name = repair_babelio_text(" ".join(author_raw.split()))
                 logger.debug(f"Nom auteur trouvé pour {babelio_url}: {author_name}")
                 return author_name
 
@@ -2079,7 +2077,7 @@ class BabelioService:
             if auteur_link:
                 # Utiliser separator=' ' pour forcer un espace entre les éléments HTML
                 # Cela évite les noms collés comme "DarioFranceschini" (Issue #159)
-                author_name = restore_lost_apostrophes(
+                author_name = repair_babelio_text(
                     auteur_link.get_text(separator=" ", strip=True)
                 )
                 if author_name:

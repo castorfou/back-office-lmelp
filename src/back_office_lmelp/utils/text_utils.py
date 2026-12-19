@@ -159,7 +159,7 @@ def normalize_for_cover_title_matching(text: str) -> str:
 _LOST_APOSTROPHE = re.compile(
     r"\b(?!(?:c|s)\?ur|n\?ud)"
     r"(aujourd|jusqu|lorsqu|puisqu|quoiqu|presqu|quelqu|qu|[cdjlmnst])"
-    r"\?(?=[aàâeéèêëiîïoôuùûyh])",
+    r"\?(?=[aàâeéèêëiîïoôuùûyhœ])",
     re.IGNORECASE,
 )
 
@@ -171,6 +171,33 @@ def restore_lost_apostrophes(text: str) -> str:
     « Du temps qu?on existait » → « Du temps qu’on existait ».
     """
     return _LOST_APOSTROPHE.sub("\\1’", text)
+
+
+# Octets Windows-1252 relus en Latin-1 : des caractères de contrôle invisibles.
+# Les cinq octets sans caractère Windows-1252 sont laissés tels quels.
+_MISREAD_CP1252 = {
+    code: bytes([code]).decode("cp1252")
+    for code in range(0x80, 0xA0)
+    if code not in (0x81, 0x8D, 0x8F, 0x90, 0x9D)
+}
+
+
+# « ? » à la place d'un œ, dans les seuls mots où aucune autre lecture n'est possible.
+_LOST_OE = re.compile(
+    r"(?<=\b[cs])\?(?=urs?\b)|(?<=\bn)\?(?=uds?\b)|(?<=\bv)\?(?=ux?\b)"
+    r"|(?<=\bb)\?(?=ufs?\b)|\?(?=uvres?\b)",
+    re.IGNORECASE,
+)
+
+
+def repair_babelio_text(text: str) -> str:
+    """Répare un texte lu sur Babelio.
+
+    Remet les caractères Windows-1252 arrivés comme caractères de contrôle
+    (« c\\x9cur » → « cœur »), les œ perdus (« c?ur ») et les apostrophes perdues.
+    """
+    text = _LOST_OE.sub("œ", text.translate(_MISREAD_CP1252))
+    return restore_lost_apostrophes(text)
 
 
 def normalize_for_matching(text: str) -> str:
