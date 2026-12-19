@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import manifest from '../../tools/babelio-cookie-relay/manifest.json';
+
 import { createRelay } from '../../tools/babelio-cookie-relay/relay.js';
 
 const ENDPOINT = 'http://nas.local:8080/api/babelio/cookie';
@@ -167,5 +169,14 @@ describe('relai du cookie Babelio — changements et clic', () => {
     expect(browser.tabs.reload).toHaveBeenCalledWith(7);
     expect(browser.tabs.create).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('relai du cookie Babelio — manifeste', () => {
+  it('laisse joindre lmelp en HTTP', () => {
+    // Sans politique déclarée, Firefox convertit en HTTPS les requêtes d'une extension MV3
+    const csp = manifest.content_security_policy?.extension_pages;
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain('upgrade-insecure-requests');
   });
 });
