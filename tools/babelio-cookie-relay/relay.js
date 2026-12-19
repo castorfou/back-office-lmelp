@@ -16,7 +16,7 @@ const BADGES = {
   refused: ['!!', '#bc4c00', 'lmelp a refusé le cookie'],
   unreachable: ['X', '#d1242f', 'lmelp injoignable : vérifiez son adresse'],
   cookies: ['!', '#6e7781', 'Firefox ne livre pas les cookies Babelio'],
-  setup: ['?', '#9a6700', 'Réglez l\'adresse de lmelp (clic droit → Gérer l\'extension)'],
+  setup: ['?', '#9a6700', 'Cliquez pour régler l\'adresse de lmelp'],
 };
 
 /** Motif de permission d'hôte : Firefox n'accepte pas de port dans un motif. */
@@ -92,8 +92,15 @@ export function createRelay({ browser, fetch }) {
     if (/(^|\.)babelio\.com$/.test(cookie.domain)) schedulePush();
   }
 
-  /** Clic sur l'icône : une visite de Babelio rafraîchit les cookies. */
-  async function openBabelio() {
+  /**
+   * Clic sur l'icône : le réglage tant que lmelp n'est pas joignable, sinon une
+   * visite de Babelio, qui rafraîchit les cookies.
+   */
+  async function onClick() {
+    if (!(await lmelpUrl())) {
+      await browser.runtime.openOptionsPage();
+      return;
+    }
     const [tab] = await browser.tabs.query({ url: '*://*.babelio.com/*' });
     if (!tab) {
       await browser.tabs.create({ url: BABELIO_URL });
@@ -106,5 +113,5 @@ export function createRelay({ browser, fetch }) {
     schedulePush();
   }
 
-  return { push, onCookieChanged, openBabelio };
+  return { push, onCookieChanged, onClick };
 }

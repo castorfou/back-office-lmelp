@@ -37,6 +37,7 @@ function fakeBrowser({ cookies = CONNECTED_COOKIES, url = 'http://nas.local:8080
       reload: vi.fn(),
     },
     windows: { update: vi.fn() },
+    runtime: { openOptionsPage: vi.fn() },
   };
 }
 
@@ -149,10 +150,22 @@ describe('relai du cookie Babelio — changements et clic', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['URL non réglée', { url: null }],
+    ['URL non autorisée', { granted: false }],
+  ])('ouvre le réglage au clic avec une %s', async (_, setup) => {
+    const browser = fakeBrowser(setup);
+
+    await createRelay({ browser, fetch: answer() }).onClick();
+
+    expect(browser.runtime.openOptionsPage).toHaveBeenCalled();
+    expect(browser.tabs.create).not.toHaveBeenCalled();
+  });
+
   it('ouvre Babelio au clic quand aucun onglet ne le montre', async () => {
     const browser = fakeBrowser();
 
-    await createRelay({ browser, fetch: answer() }).openBabelio();
+    await createRelay({ browser, fetch: answer() }).onClick();
 
     expect(browser.tabs.create).toHaveBeenCalledWith({ url: 'https://www.babelio.com/' });
   });
@@ -161,7 +174,7 @@ describe('relai du cookie Babelio — changements et clic', () => {
     const browser = fakeBrowser({ tabs: [{ id: 7, windowId: 2 }] });
     const fetch = answer();
 
-    await createRelay({ browser, fetch }).openBabelio();
+    await createRelay({ browser, fetch }).onClick();
     await vi.advanceTimersByTimeAsync(10000);
 
     expect(browser.tabs.update).toHaveBeenCalledWith(7, { active: true });

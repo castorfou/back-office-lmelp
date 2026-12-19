@@ -21,8 +21,9 @@ Le code se trouve dans `tools/babelio-cookie-relay/`.
 
 ## Régler
 
-À l'installation, la page de réglage s'ouvre. Pour y revenir : clic droit sur l'icône →
-**Gérer l'extension** → **Préférences**.
+À l'installation, la page de réglage s'ouvre. Tant que l'adresse n'est pas réglée, un clic
+sur l'icône la rouvre. Pour la modifier ensuite : `about:addons` → **Extensions** → menu `⋯`
+du relai → **Préférences**.
 
 1. Saisissez l'adresse de lmelp, celle que vous ouvrez dans le navigateur.
 2. **Enregistrer**, puis acceptez l'autorisation demandée par Firefox.
@@ -47,7 +48,7 @@ envoie aussitôt.
 | `OK` | Cookie relayé | Rien |
 | `⛔` | lmelp a reçu le cookie, mais Babelio est bloqué (403, vérification humaine ou IP bannie) | Voir le panneau Cookie Babelio ou **Contrôle Babelio** |
 | `KO` | Firefox n'est pas connecté à Babelio : rien n'est envoyé | Cliquez sur l'icône et connectez-vous |
-| `?` | Adresse de lmelp non réglée ou non autorisée | Ouvrez les préférences du relai |
+| `?` | Adresse de lmelp non réglée ou non autorisée | Cliquez sur l'icône |
 | `!!` | lmelp a refusé le cookie | Vérifiez l'adresse saisie et les journaux de lmelp |
 | `X` | lmelp injoignable | Vérifiez que lmelp tourne et l'adresse saisie |
 | `!` | Firefox ne livre pas les cookies | Vérifiez les permissions de l'extension |

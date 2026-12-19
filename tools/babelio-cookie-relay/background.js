@@ -8,7 +8,7 @@ const PUSH_INTERVAL_MIN = 10;
 const relay = createRelay({ browser, fetch: (...args) => fetch(...args) });
 
 browser.cookies.onChanged.addListener(relay.onCookieChanged);
-browser.action.onClicked.addListener(relay.openBabelio);
+browser.action.onClicked.addListener(relay.onClick);
 browser.alarms.onAlarm.addListener(relay.push);
 browser.runtime.onStartup.addListener(relay.push);
 // Adresse de lmelp enregistrée dans la page d'options
