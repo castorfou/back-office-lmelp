@@ -12,7 +12,7 @@ const SESSION_COOKIES = ['id_user', 'bbac'];
 const BADGES = {
   ok: ['OK', '#1a7f37', 'Cookie relayé à lmelp'],
   blocked: ['⛔', '#d1242f', 'lmelp a reçu le cookie, mais Babelio est bloqué'],
-  anonymous: ['KO', '#6e7781', 'Connectez-vous à Babelio dans Firefox'],
+  anonymous: ['KO', '#d1242f', 'Connectez-vous à Babelio dans Firefox'],
   refused: ['!!', '#bc4c00', 'lmelp a refusé le cookie'],
   unreachable: ['X', '#d1242f', 'lmelp injoignable : vérifiez son adresse'],
   cookies: ['!', '#6e7781', 'Firefox ne livre pas les cookies Babelio'],
