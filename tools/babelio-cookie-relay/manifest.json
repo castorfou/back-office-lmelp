@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "lmelp cookie relay",
+  "name": "Relai du cookie Babelio",
   "version": "0.1.0",
   "description": "Relaie le cookie Babelio de Firefox vers lmelp.",
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
@@ -13,7 +13,7 @@
   },
   "action": {
     "default_icon": "icons/icon.svg",
-    "default_title": "lmelp cookie relay"
+    "default_title": "Relai du cookie Babelio"
   },
   "options_ui": {
     "page": "options.html",

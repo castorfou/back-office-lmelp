@@ -32,7 +32,7 @@ export function createRelay({ browser, fetch }) {
     const [text, color, title] = BADGES[state];
     await browser.action.setBadgeText({ text });
     await browser.action.setBadgeBackgroundColor({ color });
-    await browser.action.setTitle({ title: `lmelp cookie relay — ${title}` });
+    await browser.action.setTitle({ title: `Relai du cookie Babelio — ${title}` });
   }
 
   /** Adresse de lmelp, réglée et autorisée, ou null. */

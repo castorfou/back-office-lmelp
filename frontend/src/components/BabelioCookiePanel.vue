@@ -24,7 +24,8 @@
           Le cookie de session d'un navigateur <strong>connecté</strong> à Babelio est requis pour éviter les blocages 403.
           <template v-if="lifetimeLabel">Il reste actif {{ lifetimeLabel }} après son enregistrement.</template>
           Il est stocké <strong>côté serveur</strong> et utilisé automatiquement par toutes les requêtes Babelio.
-          Le navigateur n'en garde aucun : chaque cookie se colle frais.
+          <template v-if="fromRelay">Le relai Firefox le renvoie toutes les 10 minutes.</template>
+          <template v-else>Le navigateur n'en garde aucun : chaque cookie se colle frais.</template>
           <slot />
         </p>
 

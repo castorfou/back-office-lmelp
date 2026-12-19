@@ -173,6 +173,22 @@ describe('LivresAuteurs - pause de validation (Issue #352)', () => {
     expect(sentBooks().map((b) => b.validation_status)).toEqual(['verified', 'not_found']);
   });
 
+  it('reprend seule quand le relai envoie un cookie pendant la pause', async () => {
+    validate.mockImplementationOnce(refuseExpired()).mockResolvedValue(verified);
+    vi.useFakeTimers();
+
+    const run = wrapper.vm.validateWithBabelio();
+    await flushPromises();
+    expect(wrapper.vm.babelioValidationPaused).toBe(true);
+
+    serverStatus = { ...activeStatus, cookie_age_sec: 0, cookie_source: 'relay' };
+    await vi.advanceTimersByTimeAsync(16_000);
+    await run;
+    vi.useRealTimers();
+
+    expect(sentBooks()).toHaveLength(2);
+  });
+
   it('« Arrêter » enregistre les résultats déjà obtenus et laisse le reste à valider', async () => {
     validate.mockResolvedValueOnce(verified).mockImplementationOnce(refuseExpired());
 

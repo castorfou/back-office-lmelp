@@ -769,6 +769,9 @@ import EcouteEmission from '../components/correction-passages/EcouteEmission.vue
 import * as ecouteEmission from '../services/ecouteEmission.js';
 import { fmt as fmtPassage } from '../services/correctionPassages.js';
 
+// Pendant la pause de validation, rythme de relecture du cookie serveur
+const PAUSE_POLL_MS = 15000;
+
 export default {
   name: 'LivresAuteurs',
 
@@ -2329,9 +2332,12 @@ export default {
       if (this.babelioCookieUsable) return true;
       this.babelioValidationPaused = true;
       this.cookiePanelOpen = true;
+      // Le relai peut envoyer un cookie pendant la pause : le guetter
+      const poll = setInterval(() => this.loadBabelioStatus(), PAUSE_POLL_MS);
       return new Promise((resolve) => {
         this._resumeBabelioValidation = resolve;
       }).finally(() => {
+        clearInterval(poll);
         this.babelioValidationPaused = false;
         this._resumeBabelioValidation = null;
       });

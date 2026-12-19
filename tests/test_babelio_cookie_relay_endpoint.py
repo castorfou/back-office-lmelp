@@ -5,6 +5,7 @@ relai renvoie le cookie toutes les 10 minutes, ce qui ne doit ni lever un
 blocage de Babelio, ni faire croire que le cookie a été collé à la main.
 """
 
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
@@ -17,8 +18,13 @@ from back_office_lmelp.services.babelio_service import (
     BabelioBlockedError,
     BabelioConnectTimeoutError,
     BabelioResponse,
+    BabelioService,
     babelio_service,
 )
+
+
+# conftest remplace l'essai TCP du singleton : garder le vrai, visé sur un serveur local
+_real_probe = BabelioService.probe_reachability
 
 
 SESSION = "PHPSESSID=sess1; id_user=508; bbac=abc"
@@ -30,6 +36,8 @@ CAPTCHA_BODY = "Vérification de sécurité".encode()
 def _clean_service(monkeypatch):
     monkeypatch.setattr(babelio_service, "min_interval", 0)
     monkeypatch.setattr(babelio_service, "cache_service", None)
+    # Le singleton mémorise la session refusée : l'oublier d'un test à l'autre
+    monkeypatch.setattr(babelio_service, "_refused", None)
     babelio_service.set_cookie(None)
     babelio_service._circuit_open = False
     yield
@@ -126,3 +134,24 @@ async def test_same_session_still_closes_connect_timeout_circuit(client, monkeyp
     _send_cookie(client)
 
     assert _status(client)["circuit_open"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lifted_by", ["cookie", "probe"])
+async def test_ip_ban_after_403_keeps_refused_session_blocked(
+    client, monkeypatch, lifted_by
+):
+    _send_cookie(client, source="relay")
+    await _babelio_refuses(monkeypatch, CAPTCHA_BODY)
+    # Le ban IP qui suit le 403, vu par un essai TCP
+    babelio_service._open_circuit(CIRCUIT_REASON_CONNECT_TIMEOUT)
+
+    if lifted_by == "probe":
+        server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
+        async with server:
+            port = server.sockets[0].getsockname()[1]
+            await _real_probe(babelio_service, host="127.0.0.1", port=port)
+    else:
+        _send_cookie(client, source="relay")
+
+    assert _status(client)["circuit_reason"] == CIRCUIT_REASON_CAPTCHA
