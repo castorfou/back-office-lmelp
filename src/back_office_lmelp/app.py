@@ -4330,6 +4330,12 @@ def restaurer_passage(passage_id: str) -> dict[str, Any]:
     return _corriger_passage(lambda: correction_passages.restaurer(passage_id))
 
 
+@app.post("/api/episodes/{episode_id}/passages/rejouer")
+def rejouer_auto_reperage(episode_id: str) -> dict[str, Any]:
+    """Rejoue l'auto-repérage des Passages de l'émission."""
+    return _corriger_passage(lambda: correction_passages.rejouer(episode_id))
+
+
 class DeposerLivreRequest(BaseModel):
     titre: str
     critique: str | None = None  # citation visée si le livre est cité plusieurs fois

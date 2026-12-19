@@ -99,7 +99,7 @@ de l'audio où les critiques en parlent (voir [Correction des passages](correcti
   le Passage du livre. On y corrige les bornes, on y place un livre manquant et on y valide
   les Passages de l'émission (**✅ Valider les Passages**) sans quitter la page.
 
-Valider un livre relance le repérage des Passages de l'émission. Seuls les Passages repérés
+Valider un livre relance l'auto-repérage des Passages de l'émission. Seuls les Passages repérés
 automatiquement sont refaits : un Passage corrigé ou figé garde ses bornes, et un Passage
 supprimé ne revient pas.
 

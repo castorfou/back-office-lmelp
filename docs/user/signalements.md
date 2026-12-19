@@ -34,5 +34,5 @@ montre aussi ses bornes actuelles.
   l'émission (pastille 🟢) clôt tous ses signalements ouverts.
 - **Rejeter**, après confirmation, clôt le signalement sans toucher au Passage.
 
-Un nouveau repérage automatique ne clôt jamais un signalement. Défiger un Passage ou retirer
+L'auto-repérage ne clôt jamais un signalement. Défiger un Passage ou retirer
 la validation de l'émission ne rouvre ni ne clôt rien.

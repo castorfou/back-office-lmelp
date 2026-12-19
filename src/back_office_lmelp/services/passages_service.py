@@ -874,6 +874,9 @@ class PassagesService:
             for p in stockes
             if p.get("supprime") and not p.get("a_placer")
         }
+        retires_a_la_main = {
+            self._cle_citation(p, noms) for p in stockes if p.get("a_placer")
+        }
         rectifies = (
             self.segments_rectifies(episode_oid)
             if avec_segments
@@ -968,6 +971,7 @@ class PassagesService:
                     "critique": livre.critique,
                     "livre_id": livre_id(citation[0]),
                     "raison": raison(citation),
+                    "a_placer": citation in retires_a_la_main,
                 }
                 for citation, livre in resume.items()
                 if citation not in avec_passage
@@ -1682,6 +1686,20 @@ class CorrectionPassages:
         self._clore_signalements_de_l_emission(episode_oid)
         self.service.poser_livres(episode_oid)
         return self.service.passages_de(episode_oid, avec_segments=False)
+
+    def rejouer(self, episode_oid: str) -> dict[str, Any]:
+        """Rejoue l'auto-repérage sur les Segments actuels, en lui rendant les
+        Passages supprimés ou remis à placer."""
+        self._verifier_episode(episode_oid)
+        if not self.service._a_des_segments(episode_oid):
+            raise CorrectionRefuseeError(
+                "Pas de Segments horodatés : l'auto-repérage est impossible"
+            )
+        self._collection("passages").delete_many(
+            {"episode_oid": episode_oid, "supprime": True}
+        )
+        self.service.recalculer(episode_oid)
+        return self._devalider_et_relire(episode_oid)
 
     def retirer_validation(self, episode_oid: str) -> dict[str, Any]:
         """Les Passages de l'émission redeviennent à vérifier (pastille 🟠)."""

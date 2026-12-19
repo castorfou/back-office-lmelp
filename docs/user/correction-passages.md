@@ -1,7 +1,7 @@
 # Correction des passages
 
 Un **Passage** est la portion de l'audio d'une émission où les critiques parlent d'un livre.
-Les Passages sont repérés automatiquement à partir de la transcription horodatée (les
+Les Passages sont repérés automatiquement (l'**auto-repérage**) à partir de la transcription horodatée (les
 **Segments**) et du résumé de l'émission. La page **Correction des passages**
 (`/correction-passages`, tableau de bord → « Correction de la base ») sert à vérifier et
 corriger leurs bornes.
@@ -77,7 +77,7 @@ sur la première émission qui a des Segments.
 ## Corriger
 
 Chaque correction est enregistrée aussitôt. Elle passe les Passages touchés en « corrigé » :
-le repérage automatique ne les modifiera plus. Elle retire aussi la validation de l'émission
+l'auto-repérage ne les modifiera plus. Elle retire aussi la validation de l'émission
 (🟢 → 🟠). Une correction refusée n'a aucun effet ; sa raison s'affiche quelques secondes dans un
 bandeau rouge sous les boutons de lecture, et reste écrite dans le **journal des actions**, sous la
 page.
@@ -117,7 +117,7 @@ Figer passe le Passage en « corrigé » mais ne retire pas la validation de l'�
 ### Supprimer et restaurer
 
 ✕ supprime un Passage qui n'en est pas un, après confirmation. La suppression est conservée :
-un nouveau repérage ne le recrée pas. Le Passage apparaît sous les cartes avec un bouton
+l'auto-repérage ne le recrée pas. Le Passage apparaît sous les cartes avec un bouton
 **Restaurer**.
 
 ### Remettre un Passage à sa place
@@ -129,7 +129,7 @@ endroit, et seulement ensuite ajuster les bornes :
 
 - bouton **⤴** de sa carte, ou glisser son bloc de la frise vers la liste « À placer » ;
 - le Passage est retiré : un trou s'ouvre à sa place et son livre rejoint « À placer » ;
-  un nouveau repérage automatique ne le recrée pas ;
+  l'auto-repérage ne le recrée pas ;
 - pour ouvrir un trou au bon endroit, déplacer la borne d'un voisin qui ne touche pas un
   autre Passage, ou remettre à placer ce voisin aussi ;
 - déposer ensuite le livre sur ce trou (voir ci-dessous).
@@ -138,7 +138,7 @@ endroit, et seulement ensuite ajuster les bornes :
 
 Quand les critiques présentent deux livres d'un seul tenant, ils partagent le même Passage :
 les bornes se corrigent une seule fois, et la frise montre un seul bloc avec un livre par
-ligne. Le repérage le fait seul quand un Passage repéré dure moins de 2 s et touche le suivant.
+ligne. L'auto-repérage le fait seul quand un Passage repéré dure moins de 2 s et touche le suivant.
 
 Entre deux Passages qui se touchent (sans trou), une chaîne chevauche la jonction :
 
@@ -154,7 +154,7 @@ placer, et **Restaurer** les rétablit ensemble.
 
 ### Placer un livre manquant
 
-La liste **À placer** reprend les livres du résumé que le repérage n'a pas trouvés. Glisser un
+La liste **À placer** reprend les livres du résumé que l'auto-repérage n'a pas trouvés. Glisser un
 livre :
 
 - sur un trou de la frise : il prend tout le trou (y compris le trou avant le premier livre
@@ -169,6 +169,23 @@ liste « À placer ».
 
 Un trou peut rester vide : le sommaire, le courrier ou le générique n'appartiennent à aucun
 livre.
+
+## Rejouer l'auto-repérage
+
+L'auto-repérage tourne seul quand une transcription arrive, quand un livre est validé et
+quand un résumé est enregistré. Il ne recrée jamais un Passage supprimé ou remis à placer, même
+si les Segments ont été remplacés depuis (audio retranscrit après un fichier tronqué).
+
+**🔄 Rejouer l'auto-repérage**, à côté du bouton de validation, lui rend ces Passages :
+
+- les Passages supprimés et les livres remis à placer sont cherchés à nouveau, sans garantie
+  d'être trouvés ;
+- les Passages automatiques sont recalculés ;
+- les Passages corrigés, placés à la main ou figés ne bougent pas ;
+- la validation de l'émission est retirée.
+
+Une confirmation compte les Passages supprimés et remis à placer. Une émission sans Segments
+est refusée. Pour refaire une correction, supprimer le Passage puis rejouer l'auto-repérage.
 
 ## Valider
 
