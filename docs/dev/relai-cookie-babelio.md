@@ -48,8 +48,8 @@ Les clés permettent de signer des extensions en votre nom : elles ne se commite
 Depuis le devcontainer (le script a besoin de Node), à la racine du dépôt :
 
 ```bash
-read -r -p "Émetteur AMO : " AMO_JWT_ISSUER
-read -r -s -p "Secret AMO : " AMO_JWT_SECRET; echo
+printf 'Émetteur AMO : '; read -r AMO_JWT_ISSUER
+printf 'Secret AMO : '; read -rs AMO_JWT_SECRET; echo
 export AMO_JWT_ISSUER AMO_JWT_SECRET
 ./tools/babelio-cookie-relay/build.sh
 ```
