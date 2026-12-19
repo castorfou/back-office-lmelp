@@ -8,6 +8,7 @@
       <BabelioCookiePanel
         :status="babelioServiceStatus"
         @saved="loadBabelioServiceStatus"
+        @refresh="loadBabelioServiceStatus"
         @cookie-state="babelioCookieState = $event"
       >
         « Ré-extraire » relit le titre, l'éditeur et l'auteur sur Babelio.

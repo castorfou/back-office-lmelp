@@ -191,17 +191,28 @@ def is_anonymous_cookie(cookie: str) -> bool:
     """True si le cookie est à coup sûr anonyme (pas d'`id_user`).
 
     À un cookie anonyme, Babelio répond par une page de vérification humaine
-    (403). Un navigateur jamais connecté n'a ni `id_user` ni `bbac`. Mais ces
-    deux cookies survivent à une déconnexion : un cookie copié déconnecté sur
-    un navigateur déjà connecté par le passé a les mêmes noms qu'un cookie de
-    session connectée (seules les valeurs de `bbac` et `PHPSESSID` diffèrent,
-    état tenu côté serveur). False ne prouve donc pas qu'une session est ouverte.
+    (403). Un visiteur anonyme n'a ni `id_user` ni `bbac`, qu'une déconnexion par
+    le menu Babelio efface. Leur présence ne prouve pas que la session est encore
+    vivante côté Babelio : False ne garantit pas qu'une session est ouverte.
     """
     for part in cookie.split(";"):
         name, _, value = part.partition("=")
         if name.strip() == "id_user" and value.strip():
             return False
     return True
+
+
+def cookie_session_identity(cookie: str) -> tuple[str | None, ...]:
+    """Valeurs de `PHPSESSID`, `id_user` et `bbac` : la session d'un cookie.
+
+    Les autres cookies (mesure d'audience, `g_state`) changent à chaque page
+    vue : deux cookies de même identité sont le même cookie de session.
+    """
+    pairs: dict[str, str] = {}
+    for part in cookie.split(";"):
+        name, _, value = part.partition("=")
+        pairs[name.strip()] = value.strip()
+    return tuple(pairs.get(name) for name in ("PHPSESSID", "id_user", "bbac"))
 
 
 def is_firefox_user_agent(user_agent: str | None) -> bool:
@@ -342,6 +353,9 @@ class BabelioService:
         self.cookie_max_age_sec = float(os.getenv("BABELIO_COOKIE_MAX_AGE_SEC", "1800"))
         # Circuit breaker: ouvert (True) dès qu'un 403 est reçu, fermé par set_cookie()
         self._circuit_open: bool = False
+        # Session du cookie que Babelio a refusé, et provenance du cookie stocké
+        self._refused_session: tuple[str | None, ...] | None = None
+        self._cookie_source: str | None = None
         # Motif d'ouverture : CIRCUIT_REASON_HTTP_403 (cookie) ou
         # CIRCUIT_REASON_CONNECT_TIMEOUT (ban IP, la connexion n'aboutit pas)
         self._circuit_reason: str | None = None
@@ -456,18 +470,43 @@ class BabelioService:
         cookie: str | None,
         user_agent: str | None = None,
         accept_language: str | None = None,
+        source: str | None = None,
     ) -> None:
-        """Stocke le cookie Babelio côté serveur pour toutes les requêtes Babelio."""
+        """Stocke le cookie Babelio côté serveur pour toutes les requêtes Babelio.
+
+        Un cookie frais ferme le circuit breaker, sauf s'il porte la session que
+        Babelio vient de refuser (403 ou captcha) : le relai la renvoie toutes les
+        10 minutes, et un second 403 ferait bannir l'adresse IP (ADR 0004).
+
+        Args:
+            source: "relay" quand le relai du cookie Babelio l'envoie, None quand
+                il est collé à la main.
+        """
+        self._cookie_source = source if cookie else None
         self._stored_cookie = cookie.strip() if cookie else None
         self._cookie_set_at = time.time() if self._stored_cookie else None
         self._browser_user_agent = user_agent if self._stored_cookie else None
         self._browser_accept_language = accept_language if self._stored_cookie else None
         if self._stored_cookie:
+            if self._circuit_open and self._is_refused_session(self._stored_cookie):
+                logger.info("🔑 Cookie Babelio renvoyé à l'identique — circuit ouvert")
+                return
             self._circuit_open = False
             self._circuit_reason = None
             logger.info("🔑 Cookie Babelio mis à jour — circuit breaker réinitialisé")
         else:
             logger.info("🔑 Cookie Babelio effacé")
+
+    def _is_refused_session(self, cookie: str) -> bool:
+        """True si le circuit est ouvert sur un refus de cette même session."""
+        return (
+            self._circuit_reason != CIRCUIT_REASON_CONNECT_TIMEOUT
+            and self._refused_session == cookie_session_identity(cookie)
+        )
+
+    def get_cookie_source(self) -> str | None:
+        """ "relay" si le cookie stocké vient du relai, None sinon."""
+        return self._cookie_source
 
     def get_cookie_anonymous(self) -> bool | None:
         """True si le cookie stocké est anonyme, None sans cookie."""
@@ -514,6 +553,8 @@ class BabelioService:
         """Ouvre le circuit breaker en notant son motif (CIRCUIT_REASON_*)."""
         self._circuit_open = True
         self._circuit_reason = reason
+        if reason != CIRCUIT_REASON_CONNECT_TIMEOUT and self._stored_cookie:
+            self._refused_session = cookie_session_identity(self._stored_cookie)
 
     def _circuit_open_error(self) -> BabelioBlockedError:
         """Erreur levée quand une requête est refusée par le circuit ouvert."""

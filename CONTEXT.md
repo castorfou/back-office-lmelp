@@ -218,10 +218,16 @@ occasion où lmelp interroge Babelio pour une émission.
 _Avoid_: enrichissement Babelio (ce n'est plus une étape distincte)
 
 **Cookie Babelio**:
-Le cookie de session copié depuis un navigateur connecté à Babelio, sans lequel lmelp
-n'envoie aucune requête ; il est actif pendant une durée limitée après son enregistrement,
-puis expiré.
+Le cookie de session d'un navigateur connecté à Babelio, collé à la main ou envoyé par le
+relai, sans lequel lmelp n'envoie aucune requête ; il est actif pendant une durée limitée
+après son enregistrement, puis expiré.
 _Avoid_: jstsToken (jeton facultatif, ce n'est pas le cookie), cookie navigateur
+
+**Relai du cookie Babelio** (« le relai »):
+L'extension Firefox qui envoie à lmelp le cookie Babelio du profil connecté à Babelio, à
+chaque changement et à intervalle régulier ; seul ce profil peut relayer, et rien n'est
+relayé tant qu'il n'est pas connecté.
+_Avoid_: extension, cookie relay, relay
 
 **Pause de validation**:
 L'arrêt temporaire d'une validation Babelio quand le cookie Babelio expire en cours de

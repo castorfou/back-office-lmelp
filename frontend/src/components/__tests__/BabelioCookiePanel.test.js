@@ -284,3 +284,59 @@ describe('BabelioCookiePanel', () => {
     expect(axios.delete).not.toHaveBeenCalled();
   });
 });
+
+describe('BabelioCookiePanel — relai du cookie Babelio (Issue #527)', () => {
+  let wrapper;
+  const relayed = {
+    cookie_active: true, cookie_source: 'relay', cookie_age_sec: 120,
+    cookie_max_age_sec: 1800, cookie_expired: false,
+  };
+  const mountWith = (status) => mount(BabelioCookiePanel, { props: { status } });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    wrapper?.unmount();
+    vi.useRealTimers();
+  });
+
+  it('annonce le relai et replie le champ de saisie', async () => {
+    wrapper = mountWith(relayed);
+
+    expect(badgeText(wrapper)).toContain('🦊 Relai Firefox actif · reçu il y a 2 min');
+    expect(wrapper.find('.cookie-input').exists()).toBe(false);
+
+    const replace = wrapper.find('[data-test="cookie-replace"]');
+    expect(replace.text()).toBe('Remplacer à la main');
+    await replace.trigger('click');
+    expect(wrapper.find('.cookie-input').exists()).toBe(true);
+  });
+
+  it('demande le statut serveur quand le compte à rebours atteint zéro', async () => {
+    wrapper = mountWith({ ...relayed, cookie_source: null, cookie_age_sec: 1790 });
+    expect(wrapper.emitted('refresh')).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(wrapper.emitted('refresh')).toHaveLength(1);
+  });
+
+  it('continue de demander le statut tant que le relai peut revenir', async () => {
+    wrapper = mountWith({ ...relayed, cookie_age_sec: 1900, cookie_expired: true });
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(wrapper.emitted('refresh').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ne redemande rien pour un cookie collé périmé', async () => {
+    wrapper = mountWith({ ...relayed, cookie_source: null, cookie_age_sec: 1900, cookie_expired: true });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(wrapper.emitted('refresh')).toBeUndefined();
+  });
+});

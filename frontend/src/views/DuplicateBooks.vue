@@ -9,6 +9,7 @@
         <BabelioCookiePanel
           :status="babelioServiceStatus"
           @saved="loadBabelioServiceStatus"
+          @refresh="loadBabelioServiceStatus"
           @cookie-state="babelioCookieState = $event"
         >
           La fusion lit le nom officiel de l'auteur ou du livre sur Babelio.

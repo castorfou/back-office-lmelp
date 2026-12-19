@@ -43,6 +43,7 @@
         <BabelioCookiePanel
           :status="babelioServiceStatus"
           @saved="loadBabelioServiceStatus"
+          @refresh="loadBabelioServiceStatus"
           @cookie-state="babelioCookieState = $event"
         >
           Pour un diagnostic complet (cache, requêtes récentes, circuit breaker), voir la page

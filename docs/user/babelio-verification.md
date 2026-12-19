@@ -170,7 +170,12 @@ Si l'URL Babelio de l'auteur appartient déjà à un autre auteur de la base, le
 
 Babelio active parfois un système anti-bot qui bloque les requêtes automatiques avec une erreur 403. Pour contourner ce blocage, les pages **Livres et Auteurs**, **Liaison Babelio des livres** et **Contrôle Babelio** proposent le même panneau **🔑 Cookie Babelio**, qui permet de fournir un cookie de session valide.
 
-### Obtenir le cookie
+### Relai du cookie Babelio (recommandé)
+
+Avec l'extension Firefox [Relai du cookie Babelio](relai-cookie-babelio.md), le cookie
+arrive seul sur le serveur. Les étapes ci-dessous sont la solution de repli.
+
+### Obtenir le cookie à la main
 
 1. Ouvrez [babelio.com](https://www.babelio.com) dans Firefox et **connectez-vous à votre compte**, jusqu'à voir votre avatar. Un bouton « Continuer en tant que… » affiché ne suffit pas : il propose la connexion, il ne la fait pas
 2. Si un captcha s'affiche, résolvez-le
@@ -185,8 +190,9 @@ Babelio active parfois un système anti-bot qui bloque les requêtes automatique
 
     Un cookie sans `id_user` (navigateur jamais connecté à Babelio) est accepté, mais
     le panneau affiche « Cookie anonyme : Babelio risque de demander une vérification
-    humaine… » et le badge porte « ⚠ anonyme ». L'absence d'avertissement ne prouve
-    pas une connexion : `id_user` reste dans le navigateur après une déconnexion.
+    humaine… » et le badge porte « ⚠ anonyme ». Une déconnexion par le menu Babelio
+    efface `id_user` et `bbac`, mais leur présence ne prouve pas que la session est
+    encore vivante côté Babelio.
 
 ### Configurer le cookie dans l'interface
 

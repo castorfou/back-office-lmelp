@@ -171,6 +171,7 @@
           :status="babelioStatus"
           :open="cookiePanelOpen"
           @saved="onBabelioCookieSaved"
+          @refresh="loadBabelioStatus"
           @cookie-state="babelioCookieState = $event"
           @cookie-remaining="babelioCookieRemaining = $event"
         >
@@ -537,6 +538,7 @@
                 :open="!babelioCookieUsable || validationUrlBlocked"
                 data-testid="validation-babelio-cookie-panel"
                 @saved="onModalCookieSaved('validation')"
+                @refresh="loadBabelioStatus"
                 @cookie-state="babelioCookieState = $event"
               />
             </div>
@@ -643,6 +645,7 @@
               :open="!babelioCookieUsable || manualUrlBlocked"
               data-testid="manual-babelio-cookie-panel"
               @saved="onModalCookieSaved('manual')"
+              @refresh="loadBabelioStatus"
               @cookie-state="babelioCookieState = $event"
             />
           </div>
@@ -2319,7 +2322,11 @@ export default {
      * Pause de validation (Issue #352) : ouvre le panneau cookie et attend.
      * Résout true pour reprendre (cookie actif enregistré), false pour arrêter.
      */
-    pauseBabelioValidation() {
+    async pauseBabelioValidation() {
+      // Le relai a peut-être déjà renouvelé le cookie du serveur (Issue #527)
+      await this.loadBabelioStatus();
+      await this.$nextTick();
+      if (this.babelioCookieUsable) return true;
       this.babelioValidationPaused = true;
       this.cookiePanelOpen = true;
       return new Promise((resolve) => {
