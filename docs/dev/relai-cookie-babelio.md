@@ -58,13 +58,21 @@ La saisie par `read` évite de laisser le secret dans l'historique du shell.
 
 Le script valide l'extension, construit le paquet puis l'envoie à Mozilla et attend la
 signature. Le `.xpi` signé arrive dans `tools/babelio-cookie-relay/dist/`, ignoré par git.
+L'attente de l'approbation peut durer. Si le script s'arrête avant la fin, ne le relancez pas
+avec la même version : récupérez le `.xpi` approuvé parmi
+[vos modules](https://addons.mozilla.org/developers/addons).
 Sans les deux variables, le script s'arrête au paquet non signé, que Firefox refuse
 d'installer durablement.
 
 ## Installer le `.xpi`
 
-Ouvrez le `.xpi` signé avec Firefox (**Fichier** → **Ouvrir un fichier**), acceptez les
-permissions, puis [réglez l'adresse de lmelp](../user/relai-cookie-babelio.md#regler).
+1. Ouvrez `about:addons` (**Extensions et thèmes** dans le menu **☰**, ou `Ctrl+Shift+A`).
+2. Roue dentée **⚙** → **Installer un module depuis un fichier…** (*Install Add-on From File…*)
+3. Choisissez le `.xpi` signé et acceptez les permissions.
+4. [Réglez l'adresse de lmelp](../user/relai-cookie-babelio.md#regler).
+
+Glisser le `.xpi` dans une fenêtre Firefox l'installe aussi. Conservez une copie du fichier :
+`dist/` n'est pas suivi par git.
 
 ## Publier une nouvelle version
 

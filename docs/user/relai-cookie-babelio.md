@@ -13,8 +13,8 @@ Le code se trouve dans `tools/babelio-cookie-relay/`.
 
 - **Installation permanente** : Firefox n'accepte durablement qu'une extension signée par
   Mozilla. [Construisez et signez le `.xpi`](../dev/relai-cookie-babelio.md), puis
-  ouvrez-le avec Firefox (**Fichier** → **Ouvrir un fichier**). Après une nouvelle version,
-  réinstallez le nouveau `.xpi`.
+  [installez-le](../dev/relai-cookie-babelio.md#installer-le-xpi) depuis `about:addons`.
+  Après une nouvelle version, réinstallez le nouveau `.xpi`.
 - **Essai temporaire** : `about:debugging` → « Ce Firefox » → « Charger un module
   complémentaire temporaire » → `manifest.json`. L'extension disparaît au redémarrage de
   Firefox.
