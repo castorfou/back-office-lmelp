@@ -56,16 +56,22 @@ const cookieExpired = { status: 'blocked_403', data: { original: {}, reason: 'co
 const babelio403 = { status: 'blocked_403', data: { original: {}, reason: 'babelio_blocked_403' } };
 
 const activeStatus = { cookie_active: true, cookie_age_sec: 10, cookie_max_age_sec: 300, cookie_expired: false };
+// Ce que répond le serveur quand il refuse le cookie comme périmé
+const expiredStatus = { ...activeStatus, cookie_age_sec: 301, cookie_expired: true };
 
 describe('LivresAuteurs - pause de validation (Issue #352)', () => {
   let wrapper;
   let validate;
+  let serverStatus;
 
   beforeEach(async () => {
     vi.resetAllMocks();
     sessionStorage.clear();
+    serverStatus = activeStatus;
     axios.get.mockImplementation((url) => {
-      if (url.startsWith('/api/babelio/status')) return Promise.resolve({ data: activeStatus });
+      if (url.startsWith('/api/babelio/status')) {
+        return Promise.resolve({ data: { ...serverStatus } });
+      }
       return Promise.resolve({ data: {} });
     });
     axios.post.mockImplementation((url) => {
@@ -103,13 +109,17 @@ describe('LivresAuteurs - pause de validation (Issue #352)', () => {
     vi.restoreAllMocks();
   });
 
+  const refuseExpired = () => async () => {
+    serverStatus = expiredStatus;
+    return cookieExpired;
+  };
   const button = () => wrapper.find('[data-test="validate-babelio-button"]');
   const sentBooks = () => livresAuteursService.setValidationResults.mock.calls[0][0].books;
 
   it('se met en pause sur un cookie expiré, puis reprend au livre interrompu', async () => {
     validate
       .mockResolvedValueOnce(verified)
-      .mockResolvedValueOnce(cookieExpired)
+      .mockImplementationOnce(refuseExpired())
       .mockResolvedValueOnce(notFound);
 
     const run = wrapper.vm.validateWithBabelio();
@@ -122,6 +132,7 @@ describe('LivresAuteurs - pause de validation (Issue #352)', () => {
     expect(livresAuteursService.setValidationResults).not.toHaveBeenCalled();
 
     // Cookie frais enregistré depuis le panneau
+    serverStatus = activeStatus;
     await wrapper.vm.onBabelioCookieSaved();
     await run;
 
@@ -147,8 +158,39 @@ describe('LivresAuteurs - pause de validation (Issue #352)', () => {
     await run;
   });
 
+  it('ne s\'arrête pas si le relai a déjà rafraîchi le cookie du serveur', async () => {
+    // Refus pour cookie périmé, puis le serveur a un cookie frais (Issue #527)
+    validate
+      .mockResolvedValueOnce(verified)
+      .mockResolvedValueOnce(cookieExpired)
+      .mockResolvedValueOnce(notFound);
+    serverStatus = { ...activeStatus, cookie_age_sec: 0, cookie_source: 'relay' };
+
+    await wrapper.vm.validateWithBabelio();
+
+    expect(wrapper.vm.babelioValidationPaused).toBe(false);
+    expect(validate).toHaveBeenCalledTimes(3);
+    expect(sentBooks().map((b) => b.validation_status)).toEqual(['verified', 'not_found']);
+  });
+
+  it('reprend seule quand le relai envoie un cookie pendant la pause', async () => {
+    validate.mockImplementationOnce(refuseExpired()).mockResolvedValue(verified);
+    vi.useFakeTimers();
+
+    const run = wrapper.vm.validateWithBabelio();
+    await flushPromises();
+    expect(wrapper.vm.babelioValidationPaused).toBe(true);
+
+    serverStatus = { ...activeStatus, cookie_age_sec: 0, cookie_source: 'relay' };
+    await vi.advanceTimersByTimeAsync(16_000);
+    await run;
+    vi.useRealTimers();
+
+    expect(sentBooks()).toHaveLength(2);
+  });
+
   it('« Arrêter » enregistre les résultats déjà obtenus et laisse le reste à valider', async () => {
-    validate.mockResolvedValueOnce(verified).mockResolvedValueOnce(cookieExpired);
+    validate.mockResolvedValueOnce(verified).mockImplementationOnce(refuseExpired());
 
     const run = wrapper.vm.validateWithBabelio();
     await flushPromises();
@@ -240,7 +282,7 @@ describe('LivresAuteurs - pause de validation (Issue #352)', () => {
   });
 
   it('quitter la page pendant une pause n\'envoie rien', async () => {
-    validate.mockResolvedValueOnce(verified).mockResolvedValueOnce(cookieExpired);
+    validate.mockResolvedValueOnce(verified).mockImplementationOnce(refuseExpired());
 
     const run = wrapper.vm.validateWithBabelio();
     await flushPromises();

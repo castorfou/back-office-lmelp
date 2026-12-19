@@ -24,14 +24,15 @@
           Le cookie de session d'un navigateur <strong>connecté</strong> à Babelio est requis pour éviter les blocages 403.
           <template v-if="lifetimeLabel">Il reste actif {{ lifetimeLabel }} après son enregistrement.</template>
           Il est stocké <strong>côté serveur</strong> et utilisé automatiquement par toutes les requêtes Babelio.
-          Le navigateur n'en garde aucun : chaque cookie se colle frais.
+          <template v-if="fromRelay">Le relai Firefox le renvoie toutes les 10 minutes.</template>
+          <template v-else>Le navigateur n'en garde aucun : chaque cookie se colle frais.</template>
           <slot />
         </p>
 
         <!-- Cookie actif : pas de champ, seulement de quoi le remplacer -->
         <div v-if="!formVisible" class="cookie-actions">
           <button class="btn-save-cookie" data-test="cookie-replace" @click="startReplacing">
-            Entrer un cookie plus récent
+            {{ fromRelay ? 'Remplacer à la main' : 'Entrer un cookie plus récent' }}
           </button>
         </div>
 
@@ -121,6 +122,8 @@ const NON_FIREFOX_WARNING =
 
 // Rafraîchissement du temps restant affiché (pas d'appel serveur)
 const CLOCK_TICK_MS = 5000;
+// Cookie du relai périmé : relire le serveur en attendant qu'il en renvoie un
+const RELAY_POLL_MS = 15000;
 
 /**
  * Panneau « Cookie Babelio » partagé par les pages qui interrogent Babelio.
@@ -144,7 +147,9 @@ export default {
   // (compte à rebours compris) pour que la page grise ses actions Babelio.
   // cookie-remaining : temps restant du cookie (« ~3 min », « < 1 min » ou
   // null), émis à chaque changement, affiché pendant la validation Babelio.
-  emits: ['saved', 'cookie-state', 'cookie-remaining'],
+  // refresh : la page relit GET /api/babelio/status. Le relai du cookie Babelio
+  // l'a peut-être renouvelé sur le serveur, sans que la page le sache.
+  emits: ['saved', 'cookie-state', 'cookie-remaining', 'refresh'],
 
   data() {
     return {
@@ -162,6 +167,7 @@ export default {
       statusReceivedAt: Date.now(),
       now: Date.now(),
       clockTimer: null,
+      relayTimer: null,
       justSavedTimeout: null,
     };
   },
@@ -195,6 +201,18 @@ export default {
         minute: '2-digit',
       });
     },
+    fromRelay() {
+      return this.status?.cookie_source === 'relay';
+    },
+    receivedLabel() {
+      const age = this.status?.cookie_age_sec;
+      if (typeof age !== 'number') return null;
+      const minutes = Math.floor((age + (this.now - this.statusReceivedAt) / 1000) / 60);
+      return `reçu il y a ${minutes} min`;
+    },
+    waitingForRelay() {
+      return this.fromRelay && this.cookieState === 'expired';
+    },
     // Temps restant d'un cookie actif uniquement (null sinon)
     activeRemainingLabel() {
       return this.cookieState === 'active' ? this.remainingLabel : null;
@@ -222,10 +240,11 @@ export default {
     badge() {
       const badge = BADGES[this.cookieState];
       if (this.cookieState !== 'active') return badge;
-      const parts = [badge.label];
+      const parts = [this.fromRelay ? '🦊 Relai Firefox actif' : badge.label];
       if (this.anonymousWarning) parts.push('⚠ anonyme');
       if (this.browserWarning) parts.push('⚠ pas Firefox');
-      if (this.savedAtLabel) parts.push(`enregistré à ${this.savedAtLabel}`);
+      if (this.fromRelay && this.receivedLabel) parts.push(this.receivedLabel);
+      else if (this.savedAtLabel) parts.push(`enregistré à ${this.savedAtLabel}`);
       if (this.remainingLabel) parts.push(`expire dans ${this.remainingLabel}`);
       return { ...badge, label: parts.join(' · ') };
     },
@@ -245,8 +264,21 @@ export default {
   watch: {
     cookieState: {
       immediate: true,
-      handler(state) {
+      handler(state, previous) {
         this.$emit('cookie-state', state);
+        // Périmé d'après l'horloge locale seulement : le serveur, lui, ne l'a pas dit
+        if (previous === 'active' && state === 'expired' && !this.status?.cookie_expired) {
+          this.$emit('refresh');
+        }
+      },
+    },
+    waitingForRelay: {
+      immediate: true,
+      handler(waiting) {
+        this.clearRelayTimer();
+        if (waiting) {
+          this.relayTimer = setInterval(() => this.$emit('refresh'), RELAY_POLL_MS);
+        }
       },
     },
     activeRemainingLabel: {
@@ -292,7 +324,15 @@ export default {
       }
     },
 
+    clearRelayTimer() {
+      if (this.relayTimer) {
+        clearInterval(this.relayTimer);
+        this.relayTimer = null;
+      }
+    },
+
     clearTimers() {
+      this.clearRelayTimer();
       if (this.clockTimer) {
         clearInterval(this.clockTimer);
         this.clockTimer = null;

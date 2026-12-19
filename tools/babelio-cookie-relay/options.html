@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Relai du cookie Babelio</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 1.5rem; max-width: 36rem; }
+    input { width: 100%; box-sizing: border-box; padding: 0.4rem; margin: 0.4rem 0; }
+    button { padding: 0.4rem 0.9rem; margin-right: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Relai du cookie Babelio</h1>
+  <form id="form">
+    <label for="url">Adresse de lmelp (celle de la page que vous ouvrez)</label>
+    <input id="url" type="url" required placeholder="http://nas.local:8080">
+    <button type="submit">Enregistrer</button>
+    <button type="button" id="test">Tester</button>
+  </form>
+  <p id="message" role="status"></p>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

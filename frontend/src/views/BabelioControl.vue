@@ -95,6 +95,7 @@
           :status="status"
           :collapsible="false"
           @saved="loadStatus"
+          @refresh="loadStatus"
         />
       </section>
 

@@ -20,6 +20,7 @@
         <BabelioCookiePanel
           :status="babelioServiceStatus"
           @saved="loadBabelioServiceStatus"
+          @refresh="loadBabelioServiceStatus"
           @cookie-state="babelioCookieState = $event"
         >
           Chaque recherche interroge Babelio.

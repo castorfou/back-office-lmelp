@@ -1178,8 +1178,12 @@ limiter), so Babelio's HTTP logs see nothing. It backs « Rafraîchir »
 closes a `connect_timeout` circuit, only a fresh cookie closes an `http_403` or `captcha` one.
 `captcha` is a 403 whose body is the « Vérification de sécurité » page (`_reason_for_403()`):
 the cookie was copied while logged out of Babelio, so a fresh cookie only helps after logging
-in. `id_user`/`bbac` survive a logout, so the cookie alone cannot prove a session is open
-(`is_anonymous_cookie()` only catches a browser that never logged in). Any code that starts
+in. A logout from Babelio's menu removes `id_user`/`bbac` (`PHPSESSID` keeps its value), but
+their presence does not prove the session is still alive. Re-sending the refused session
+(same `PHPSESSID`, `id_user`, `bbac`) refreshes the cookie's date without closing an `http_403`
+or `captcha` circuit: the Firefox cookie relay (`tools/babelio-cookie-relay/`, ADR 0004) posts
+every 10 minutes and would otherwise earn a second 403. The relay identifies itself with
+`source: "relay"` in the body, never with its own `User-Agent`. Any code that starts
 a Babelio job must run the probe first. In tests, the autouse fixture `babelio_reachable`
 (`tests/conftest.py`) patches the probe on every loaded `babelio_service` singleton: a
 real probe succeeds locally but times out in CI. The fixture must never import a module:

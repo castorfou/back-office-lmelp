@@ -3906,6 +3906,7 @@ async def get_babelio_status(live_check: bool = False) -> dict[str, Any]:
     return {
         "overall": overall,
         "cookie_active": bool(babelio_service.get_cookie()),
+        "cookie_source": babelio_service.get_cookie_source(),
         "cookie_age_sec": (
             round(cookie_age_sec, 1) if cookie_age_sec is not None else None
         ),
@@ -3964,6 +3965,8 @@ async def set_babelio_cookie(request: Request) -> dict[str, Any]:
         cookie,
         user_agent=request.headers.get("user-agent"),
         accept_language=request.headers.get("accept-language"),
+        # Seul le relai se déclare ; jamais par le User-Agent, rejoué vers Babelio
+        source="relay" if body.get("source") == "relay" else None,
     )
     # Pas de refus : un cookie anonyme passe parfois, mais l'utilisateur est prévenu
     warning = (
@@ -3982,6 +3985,8 @@ async def set_babelio_cookie(request: Request) -> dict[str, Any]:
         "cookie_active": bool(cookie),
         "warning": warning,
         "browser_warning": browser_warning,
+        "circuit_open": bool(getattr(babelio_service, "_circuit_open", False)),
+        "circuit_reason": babelio_service.get_circuit_reason(),
     }
 
 

@@ -171,6 +171,7 @@
           :status="babelioStatus"
           :open="cookiePanelOpen"
           @saved="onBabelioCookieSaved"
+          @refresh="loadBabelioStatus"
           @cookie-state="babelioCookieState = $event"
           @cookie-remaining="babelioCookieRemaining = $event"
         >
@@ -537,6 +538,7 @@
                 :open="!babelioCookieUsable || validationUrlBlocked"
                 data-testid="validation-babelio-cookie-panel"
                 @saved="onModalCookieSaved('validation')"
+                @refresh="loadBabelioStatus"
                 @cookie-state="babelioCookieState = $event"
               />
             </div>
@@ -643,6 +645,7 @@
               :open="!babelioCookieUsable || manualUrlBlocked"
               data-testid="manual-babelio-cookie-panel"
               @saved="onModalCookieSaved('manual')"
+              @refresh="loadBabelioStatus"
               @cookie-state="babelioCookieState = $event"
             />
           </div>
@@ -765,6 +768,9 @@ import axios from 'axios';
 import EcouteEmission from '../components/correction-passages/EcouteEmission.vue';
 import * as ecouteEmission from '../services/ecouteEmission.js';
 import { fmt as fmtPassage } from '../services/correctionPassages.js';
+
+// Pendant la pause de validation, rythme de relecture du cookie serveur
+const PAUSE_POLL_MS = 15000;
 
 export default {
   name: 'LivresAuteurs',
@@ -2319,12 +2325,19 @@ export default {
      * Pause de validation (Issue #352) : ouvre le panneau cookie et attend.
      * Résout true pour reprendre (cookie actif enregistré), false pour arrêter.
      */
-    pauseBabelioValidation() {
+    async pauseBabelioValidation() {
+      // Le relai a peut-être déjà renouvelé le cookie du serveur (Issue #527)
+      await this.loadBabelioStatus();
+      await this.$nextTick();
+      if (this.babelioCookieUsable) return true;
       this.babelioValidationPaused = true;
       this.cookiePanelOpen = true;
+      // Le relai peut envoyer un cookie pendant la pause : le guetter
+      const poll = setInterval(() => this.loadBabelioStatus(), PAUSE_POLL_MS);
       return new Promise((resolve) => {
         this._resumeBabelioValidation = resolve;
       }).finally(() => {
+        clearInterval(poll);
         this.babelioValidationPaused = false;
         this._resumeBabelioValidation = null;
       });

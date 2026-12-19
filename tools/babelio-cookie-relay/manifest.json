@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Relai du cookie Babelio",
+  "version": "0.1.0",
+  "description": "Relaie le cookie Babelio de Firefox vers lmelp.",
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+  "permissions": ["cookies", "alarms", "storage"],
+  "host_permissions": ["*://*.babelio.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "type": "module"
+  },
+  "action": {
+    "default_icon": "icons/icon.svg",
+    "default_title": "Relai du cookie Babelio"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "lmelp-relay@lmelp.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["authenticationInfo"] }
+    }
+  }
+}
