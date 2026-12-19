@@ -85,7 +85,7 @@ async def test_title_read_from_a_book_page_should_restore_the_apostrophe():
         ("Qui a tué mon père ?", "Qui a tué mon père ?"),
         ("Où vas-tu?", "Où vas-tu?"),
         ("Où on va, papa?On verra", "Où on va, papa?On verra"),
-        # « ? » à la place d'un œ perdu : pas une apostrophe
+        # « ? » à la place d'un œ perdu : pas une apostrophe (voir repair_babelio_text)
         ("Le c?ur cousu", "Le c?ur cousu"),
         ("Ma s?ur", "Ma s?ur"),
     ],
