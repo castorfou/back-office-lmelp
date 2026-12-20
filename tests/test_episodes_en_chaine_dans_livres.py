@@ -104,3 +104,34 @@ def test_un_episode_objectid_ajoute_a_un_livre_existant_devient_une_chaine(
 
     assert db.livres.count_documents({}) == 1
     assert db.livres.find_one()["episodes"] == [autre, EPISODE_OID]
+
+
+def test_traiter_une_entree_verifiee_ecrit_l_avis_critique_en_chaine(db: Any) -> None:
+    """Issue #533 : l'avis critique aussi est écrit en chaîne."""
+    from back_office_lmelp.services.collections_management_service import (
+        collections_management_service,
+    )
+
+    cache_id = _entree_verified(db)
+
+    collections_management_service.auto_process_verified_books(cache_id=str(cache_id))
+
+    avis_id = str(db.avis_critiques.find_one()["_id"])
+    assert db.livres.find_one()["avis_critiques"] == [avis_id]
+
+
+def test_la_recherche_rend_un_livre_dont_les_references_sont_des_objectid(
+    db: Any,
+) -> None:
+    """Issue #533 : ces livres déjà en base faisaient échouer /api/search en 500."""
+    from back_office_lmelp.services.mongodb_service import mongodb_service
+
+    avis = ObjectId()
+    livre = _livre(db, [ObjectId(EPISODE_OID)])
+    livre["avis_critiques"] = [avis]
+    db.livres.insert_one(livre)
+
+    trouve = mongodb_service.search_livres("dissidents")["livres"][0]
+
+    assert trouve["episodes"] == [EPISODE_OID]
+    assert trouve["avis_critiques"] == [str(avis)]
