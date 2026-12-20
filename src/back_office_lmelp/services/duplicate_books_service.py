@@ -287,11 +287,13 @@ class DuplicateBooksService:
         duplicates = books[1:]
 
         # Étape 4: Fusionner episodes et avis_critiques (union, déduplication)
-        all_episodes = []
-        all_avis = []
+        all_episodes: list[str] = []
+        all_avis: list[str] = []
         for book in books:
-            all_episodes.extend(book.get("episodes", []))
-            all_avis.extend(book.get("avis_critiques", []))
+            # En chaînes : le validateur de `livres` refuse l'ObjectId qu'un
+            # doublon invalide recopierait dans le livre primaire (#535)
+            all_episodes.extend(str(e) for e in book.get("episodes", []))
+            all_avis.extend(str(a) for a in book.get("avis_critiques", []))
 
         unique_episodes = list(set(all_episodes))  # Déduplication
         unique_avis = list(set(all_avis))

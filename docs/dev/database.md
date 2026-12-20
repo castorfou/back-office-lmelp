@@ -82,6 +82,38 @@ interface Episode {
 }
 ```
 
+### Collection `livres`
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `titre` | String | Titre du livre |
+| `auteur_id` | ObjectId | Auteur (`auteurs._id`), un seul par livre |
+| `editeur` / `editeur_id` | String / ObjectId | Éditeur en texte ou référence à `editeurs` |
+| `url_babelio` | String ou null | Fiche Babelio |
+| `episodes` | Array de String | Ids des épisodes qui citent le livre |
+| `avis_critiques` | Array de String | Ids des résumés (`avis_critiques._id`) qui le citent |
+
+#### Validateur de schéma
+
+MongoDB refuse tout élément qui n'est pas une chaîne dans `episodes` et `avis_critiques`,
+quel que soit l'écrivain (backend, script, `mongosh`), ainsi que toute autre valeur qu'un
+tableau (`null` compris). Un champ absent est accepté, les autres champs sont libres.
+
+Le backend pose ce `$jsonSchema` à chaque démarrage
+(`mongodb_service.poser_validateur_livres()`), en `validationLevel: moderate` : un document
+déjà invalide reste modifiable, et n'est plus contrôlé tant qu'il n'est pas réparé. La pose
+demande le droit `collMod` ; en cas d'échec, le backend démarre sans et journalise
+« Validateur de schéma de livres non posé ».
+
+```js
+// mongosh : lire le validateur, puis compter les livres invalides
+db.getCollectionInfos({ name: "livres" })[0].options
+db.livres.countDocuments({ $or: [
+  { episodes: { $elemMatch: { $not: { $type: "string" } } } },
+  { avis_critiques: { $elemMatch: { $not: { $type: "string" } } } },
+] })
+```
+
 ### Collection `rss_download_logs` (Issue #295)
 
 Un document par run de synchronisation RSS (`RssSyncService.sync()`), qu'il soit déclenché manuellement (UI) ou via un appel API externe (automatisation Automatisch/n8n).

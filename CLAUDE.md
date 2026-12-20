@@ -460,6 +460,14 @@ back to `editeur_extrait` (the LLM summary's publisher), hiding the one the user
   whose `nom` matches (`search_emissions` does both).
 - **UI**: show `avis.editeur || avis.editeur_extrait`, never `editeur_extrait` alone.
 
+### `livres.episodes` and `livres.avis_critiques` Hold Strings Only — MongoDB Enforces It
+
+The backend sets a `$jsonSchema` validator on `livres` at startup
+(`poser_validateur_livres()`, `moderate`): an ObjectId or `null` written to these lists
+raises `WriteError`. Convert with `str()` before writing, including values copied from
+another document. `mongomock` ignores validators: check such a write against a real
+MongoDB (`tests/test_validateur_livres.py`).
+
 ### Livres avec Co-Auteurs - Limitation Modèle Actuel
 
 **IMPORTANT** : Le modèle de données actuel ne supporte **qu'un seul auteur par livre** via le champ `auteur_id`.
