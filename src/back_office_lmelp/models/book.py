@@ -67,8 +67,8 @@ class Book:
             "titre": data["titre"],
             "auteur_id": data["auteur_id"],
             "url_babelio": data.get("url_babelio"),
-            "episodes": data.get("episodes", []),
-            "avis_critiques": data.get("avis_critiques", []),
+            "episodes": data.get("episodes") or [],
+            "avis_critiques": data.get("avis_critiques") or [],
             "created_at": now,
             "updated_at": now,
         }

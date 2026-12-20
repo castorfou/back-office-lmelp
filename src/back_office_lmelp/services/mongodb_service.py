@@ -101,6 +101,32 @@ class MongoDBService:
         if self.client:
             self.client.close()
 
+    def poser_validateur_livres(self) -> None:
+        """Fait refuser par MongoDB tout ObjectId dans les listes de chaînes de `livres`.
+
+        `episodes` et `avis_critiques` ne contiennent que des chaînes (Issues #485,
+        #533). `moderate` : un livre déjà invalide reste modifiable.
+        """
+        if self.db is None:
+            raise Exception("Connexion MongoDB non établie")
+        liste_de_chaines = {"bsonType": "array", "items": {"bsonType": "string"}}
+        options: dict[str, Any] = {
+            "validator": {
+                "$jsonSchema": {
+                    "properties": {
+                        "episodes": liste_de_chaines,
+                        "avis_critiques": liste_de_chaines,
+                    }
+                }
+            },
+            "validationLevel": "moderate",
+            "validationAction": "error",
+        }
+        if "livres" in self.db.list_collection_names():
+            self.db.command("collMod", "livres", **options)
+        else:
+            self.db.create_collection("livres", **options)
+
     def get_collection(self, collection_name: str) -> Collection:
         """Récupère une collection MongoDB par son nom."""
         if self.db is None:

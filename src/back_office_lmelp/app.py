@@ -412,6 +412,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             raise Exception("Impossible de se connecter à MongoDB")
         print("Connexion MongoDB établie")
 
+        # `livres` : MongoDB refuse un ObjectId dans ses listes de chaînes (#535)
+        try:
+            mongodb_service.poser_validateur_livres()
+        except Exception as e:
+            print(f"Validateur de schéma de livres non posé : {e}")
+
         # Clé d'écoute de lmelp-mobile : créée au premier démarrage (ADR 0003)
         try:
             from .services.cle_ecoute_service import cle_ecoute_service
