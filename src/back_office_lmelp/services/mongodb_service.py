@@ -938,6 +938,11 @@ class MongoDBService:
                 if "editeur_id" in livre and livre["editeur_id"]:
                     livre["editeur_id"] = str(livre["editeur_id"])
 
+                # Des livres en base portent des ObjectId dans ces listes
+                for field in ("episodes", "avis_critiques"):
+                    if field in livre:
+                        livre[field] = [str(i) for i in livre[field] or []]
+
                 results.append(livre)
 
             return {"livres": results, "total_count": total_count}
@@ -2333,13 +2338,12 @@ class MongoDBService:
         if self.livres_collection is None:
             raise Exception("Connexion MongoDB non établie")
 
-        # `livres.episodes` ne contient que des chaînes, comme `episode_oid` partout
-        # ailleurs : un ObjectId s'y ajoute en doublon de la chaîne (Issue #485)
-        if book_data.get("episodes"):
-            book_data = {
-                **book_data,
-                "episodes": [str(e) for e in book_data["episodes"]],
-            }
+        # `livres.episodes` et `livres.avis_critiques` ne contiennent que des
+        # chaînes : un ObjectId s'y ajoute en doublon de la chaîne (Issue #485) et
+        # n'est pas sérialisable en JSON (Issue #533)
+        for field in ("episodes", "avis_critiques"):
+            if book_data.get(field):
+                book_data = {**book_data, field: [str(i) for i in book_data[field]]}
 
         try:
             # Issue #189: Résoudre editeur → editeur_id via get_or_create_editeur
