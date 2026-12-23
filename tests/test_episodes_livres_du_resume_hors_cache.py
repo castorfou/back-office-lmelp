@@ -70,12 +70,12 @@ async def _episode(avis_critique, cache):
                 return_value=[avis_critique],
             ),
             patch(
-                "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                return_value=episode,
+                "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                side_effect=lambda ids, ep=episode: dict.fromkeys(ids, ep),
             ),
             patch(
-                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                return_value=cache,
+                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                side_effect=lambda oids, b=cache: dict.fromkeys(oids, b),
             ),
         ):
             response = await client.get("/api/episodes-with-reviews")
