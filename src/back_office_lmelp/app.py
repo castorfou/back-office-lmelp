@@ -24,7 +24,7 @@ import json
 import os
 import re
 import socket
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -6095,6 +6095,43 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
             else None
         )
 
+        # Lectures groupées des entités liées : une requête par collection, pas
+        # une par avis
+        livres_by_id: dict[str, dict[str, Any]] = {}
+        if mongodb_service.livres_collection is not None:
+            livre_oids = [
+                ObjectId(avis["livre_oid"])
+                for avis in avis_list
+                if avis.get("livre_oid")
+            ]
+            if livre_oids:
+                for livre in mongodb_service.livres_collection.find(
+                    {"_id": {"$in": livre_oids}}
+                ):
+                    livres_by_id[str(livre["_id"])] = livre
+                # Éditeur officiel (texte ou editeur_id), une requête pour le lot
+                mongodb_service.fill_editeur_names(livres_by_id.values())
+
+        critiques_by_id: dict[str, dict[str, Any]] = {
+            str(critique["_id"]): critique for critique in existing_critiques or []
+        }
+
+        auteurs_by_id: dict[str, dict[str, Any]] = {}
+
+        def load_auteurs(auteur_ids: Iterable[Any]) -> None:
+            """Charge en une requête les auteurs pas encore lus."""
+            missing = {
+                aid for aid in auteur_ids if aid and str(aid) not in auteurs_by_id
+            }
+            if not missing or mongodb_service.auteurs_collection is None:
+                return
+            for auteur in mongodb_service.auteurs_collection.find(
+                {"_id": {"$in": list(missing)}}
+            ):
+                auteurs_by_id[str(auteur["_id"])] = auteur
+
+        load_auteurs(livre.get("auteur_id") for livre in livres_by_id.values())
+
         # Enrichir avec les noms des entités liées
         enriched_avis = []
         for avis in avis_list:
@@ -6125,13 +6162,10 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
             # Enrichir avec le nom du livre et l'auteur si résolu
             livre_oid = avis.get("livre_oid")
             if livre_oid and mongodb_service.livres_collection is not None:
-                livre = mongodb_service.livres_collection.find_one(
-                    {"_id": ObjectId(livre_oid)}
-                )
+                livre = livres_by_id.get(str(livre_oid))
                 if livre:
                     enriched["livre_titre"] = livre.get("titre", "")
-                    # Enrichir avec l'éditeur officiel du livre (texte ou editeur_id)
-                    mongodb_service.fill_editeur_names([livre])
+                    # Éditeur officiel du livre, déjà résolu pour le lot
                     editeur_officiel = livre.get("editeur", "")
                     if editeur_officiel:
                         enriched["editeur"] = editeur_officiel
@@ -6139,19 +6173,14 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
                     if auteur_id:
                         enriched["auteur_oid"] = str(auteur_id)
                         # Enrichir avec le nom de l'auteur officiel
-                        if mongodb_service.auteurs_collection is not None:
-                            auteur = mongodb_service.auteurs_collection.find_one(
-                                {"_id": auteur_id}
-                            )
-                            if auteur:
-                                enriched["auteur_nom"] = auteur.get("nom", "")
+                        auteur = auteurs_by_id.get(str(auteur_id))
+                        if auteur:
+                            enriched["auteur_nom"] = auteur.get("nom", "")
 
             # Enrichir avec le nom du critique si résolu
             critique_oid = avis.get("critique_oid")
             if critique_oid and mongodb_service.critiques_collection is not None:
-                critique = mongodb_service.critiques_collection.find_one(
-                    {"_id": ObjectId(critique_oid)}
-                )
+                critique = critiques_by_id.get(str(critique_oid))
                 if critique:
                     enriched["critique_nom"] = critique.get("nom", "")
             elif not critique_oid:
@@ -6216,6 +6245,8 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
                     if str(livre["_id"]) in cited_livre_oids
                 }
 
+                load_auteurs(livre.get("auteur_id") for livre in livres_episode)
+
                 for livre in livres_episode:
                     livre_oid = str(livre["_id"])
                     if livre_oid in cited_livre_oids:
@@ -6223,10 +6254,8 @@ async def get_avis_by_emission(emission_id: str) -> JSONResponse:
 
                     auteur_nom = ""
                     auteur_id = livre.get("auteur_id")
-                    if auteur_id and mongodb_service.auteurs_collection is not None:
-                        auteur = mongodb_service.auteurs_collection.find_one(
-                            {"_id": auteur_id}
-                        )
+                    if auteur_id:
+                        auteur = auteurs_by_id.get(str(auteur_id))
                         if auteur:
                             auteur_nom = auteur.get("nom", "")
 
