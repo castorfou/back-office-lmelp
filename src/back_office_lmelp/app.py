@@ -1382,10 +1382,17 @@ async def get_episodes_with_reviews() -> list[dict[str, Any]]:
             {avis["episode_oid"] for avis in avis_critiques if avis.get("episode_oid")}
         )
 
+        # Lectures groupées : une requête par collection, pas une par épisode
+        # (le N+1 cumulait des centaines d'allers-retours réseau vers MongoDB)
+        episodes_by_id = mongodb_service.get_episodes_by_ids(unique_episode_oids)
+        cached_books_by_episode = (
+            livres_auteurs_cache_service.get_books_by_episode_oids(unique_episode_oids)
+        )
+
         # Récupérer les détails des épisodes correspondants avec avis_critique_id
         episodes_with_reviews = []
         for episode_oid in unique_episode_oids:
-            episode_data = mongodb_service.get_episode_by_id(episode_oid)
+            episode_data = episodes_by_id.get(episode_oid)
             if episode_data:
                 episode = Episode(episode_data)
 
@@ -1409,9 +1416,7 @@ async def get_episodes_with_reviews() -> list[dict[str, Any]]:
 
                 # Ajouter le flag has_cached_books pour indiquer si l'épisode a déjà été affiché
                 # (présence de livres dans livresauteurs_cache)
-                cached_books = livres_auteurs_cache_service.get_books_by_episode_oid(
-                    episode_oid
-                )
+                cached_books = cached_books_by_episode.get(episode_oid, [])
                 episode_dict["has_cached_books"] = len(cached_books) > 0
 
                 # Ajouter le flag has_incomplete_books pour identifier les épisodes avec livres non validés

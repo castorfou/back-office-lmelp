@@ -76,12 +76,14 @@ class TestEpisodesIncompleteBooks:
                     return_value=mock_avis_critiques,
                 ),
                 patch(
-                    "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                    return_value=mock_episode,
+                    "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                    side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
                 ),
                 patch(
-                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                    return_value=mock_cached_books,
+                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                    side_effect=lambda oids, b=mock_cached_books: dict.fromkeys(
+                        oids, b
+                    ),
                 ),
             ):
                 response = await client.get("/api/episodes-with-reviews")
@@ -143,12 +145,14 @@ class TestEpisodesIncompleteBooks:
                     return_value=mock_avis_critiques,
                 ),
                 patch(
-                    "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                    return_value=mock_episode,
+                    "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                    side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
                 ),
                 patch(
-                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                    return_value=mock_cached_books,
+                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                    side_effect=lambda oids, b=mock_cached_books: dict.fromkeys(
+                        oids, b
+                    ),
                 ),
             ):
                 response = await client.get("/api/episodes-with-reviews")
@@ -195,12 +199,14 @@ class TestEpisodesIncompleteBooks:
                     return_value=mock_avis_critiques,
                 ),
                 patch(
-                    "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                    return_value=mock_episode,
+                    "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                    side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
                 ),
                 patch(
-                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                    return_value=mock_cached_books,
+                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                    side_effect=lambda oids, b=mock_cached_books: dict.fromkeys(
+                        oids, b
+                    ),
                 ),
             ):
                 response = await client.get("/api/episodes-with-reviews")
@@ -268,12 +274,14 @@ class TestEpisodesIncompleteBooks:
                     return_value=mock_avis_critiques,
                 ),
                 patch(
-                    "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                    return_value=mock_episode,
+                    "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                    side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
                 ),
                 patch(
-                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                    return_value=mock_cached_books,
+                    "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                    side_effect=lambda oids, b=mock_cached_books: dict.fromkeys(
+                        oids, b
+                    ),
                 ),
             ):
                 response = await client.get("/api/episodes-with-reviews")

@@ -185,6 +185,27 @@ class LivresAuteursCacheService:
         # Convertir en liste et retourner
         return list(cursor)
 
+    def get_books_by_episode_oids(
+        self, episode_oids: list[str]
+    ) -> dict[str, list[dict[str, Any]]]:
+        """
+        Récupère en une seule requête les livres en cache de plusieurs épisodes.
+
+        Équivalent groupé de `get_books_by_episode_oid()` : chaque `episode_oid`
+        demandé est présent dans le résultat, avec une liste vide s'il n'a aucun
+        livre en cache.
+        """
+        books_by_episode: dict[str, list[dict[str, Any]]] = {
+            oid: [] for oid in episode_oids
+        }
+        if not episode_oids:
+            return books_by_episode
+
+        cache_collection = self.mongodb_service.get_collection("livresauteurs_cache")
+        for book in cache_collection.find({"episode_oid": {"$in": list(episode_oids)}}):
+            books_by_episode.setdefault(book["episode_oid"], []).append(book)
+        return books_by_episode
+
     def get_books_by_status(self, status: str) -> list[dict[str, Any]]:
         """
         Récupère tous les livres en cache pour un statut donné, tous épisodes confondus.

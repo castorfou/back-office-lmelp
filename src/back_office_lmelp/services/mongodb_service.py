@@ -193,6 +193,31 @@ class MongoDBService:
             print(f"Erreur lors de la récupération de l'épisode {episode_id}: {e}")
             return None
 
+    def get_episodes_by_ids(self, episode_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Récupère plusieurs épisodes en une seule requête, indexés par leur ID.
+
+        Équivalent groupé de `get_episode_by_id()` : `_id` est converti en str,
+        les identifiants invalides ou introuvables sont absents du résultat.
+        """
+        if self.episodes_collection is None:
+            raise Exception("Connexion MongoDB non établie")
+
+        object_ids = []
+        for episode_id in episode_ids:
+            try:
+                object_ids.append(ObjectId(episode_id))
+            except Exception:
+                continue
+        if not object_ids:
+            return {}
+
+        episodes: dict[str, dict[str, Any]] = {}
+        for episode in self.episodes_collection.find({"_id": {"$in": object_ids}}):
+            episode_dict: dict[str, Any] = dict(episode)
+            episode_dict["_id"] = str(episode_dict["_id"])
+            episodes[episode_dict["_id"]] = episode_dict
+        return episodes
+
     def delete_episode(self, episode_id: str) -> bool:
         """Supprime un épisode et toutes ses données associées.
 

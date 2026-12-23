@@ -59,12 +59,12 @@ class TestEpisodesWithCachedBooksFlag:
                 return_value=mock_avis_critiques,
             ),
             patch(
-                "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                return_value=mock_episode,
+                "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
             ),
             patch(
-                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                return_value=mock_cached_books,
+                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                side_effect=lambda oids, b=mock_cached_books: dict.fromkeys(oids, b),
             ),
         ):
             async with AsyncClient(
@@ -115,12 +115,12 @@ class TestEpisodesWithCachedBooksFlag:
                 return_value=mock_avis_critiques,
             ),
             patch(
-                "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                return_value=mock_episode,
+                "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                side_effect=lambda ids, ep=mock_episode: dict.fromkeys(ids, ep),
             ),
             patch(
-                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                return_value=[],  # Cache vide
+                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                side_effect=lambda oids: {o: [] for o in oids},  # Cache vide
             ),
         ):
             async with AsyncClient(
@@ -190,12 +190,14 @@ class TestEpisodesWithCachedBooksFlag:
                 return_value=mock_avis_critiques,
             ),
             patch(
-                "back_office_lmelp.app.mongodb_service.get_episode_by_id",
-                side_effect=lambda oid: mock_episodes.get(oid),
+                "back_office_lmelp.app.mongodb_service.get_episodes_by_ids",
+                side_effect=lambda ids: {
+                    i: mock_episodes[i] for i in ids if i in mock_episodes
+                },
             ),
             patch(
-                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oid",
-                side_effect=mock_get_cached_books,
+                "back_office_lmelp.app.livres_auteurs_cache_service.get_books_by_episode_oids",
+                side_effect=lambda oids: {o: mock_get_cached_books(o) for o in oids},
             ),
         ):
             async with AsyncClient(
