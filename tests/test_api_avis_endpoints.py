@@ -145,18 +145,22 @@ class TestGetAvisByEmission:
             }
         ]
         self.mock_mongodb.livres_collection = MagicMock()
-        self.mock_mongodb.livres_collection.find_one.return_value = {
-            "_id": livre_id,
-            "titre": "Titre Enrichi depuis MongoDB",
-            "auteur_id": auteur_id,
-        }
+        self.mock_mongodb.livres_collection.find.return_value = [
+            {
+                "_id": livre_id,
+                "titre": "Titre Enrichi depuis MongoDB",
+                "auteur_id": auteur_id,
+            }
+        ]
         self.mock_mongodb.livres_collection.count_documents.return_value = 1
         # Mock auteurs_collection pour l'enrichissement auteur_nom
         self.mock_mongodb.auteurs_collection = MagicMock()
-        self.mock_mongodb.auteurs_collection.find_one.return_value = {
-            "_id": auteur_id,
-            "nom": "Auteur Test",
-        }
+        self.mock_mongodb.auteurs_collection.find.return_value = [
+            {
+                "_id": auteur_id,
+                "nom": "Auteur Test",
+            }
+        ]
         self.mock_mongodb.critiques_collection = None
         # Mock nécessaire pour les stats de matching
         self.mock_mongodb.emissions_collection = MagicMock()
@@ -199,18 +203,22 @@ class TestGetAvisByEmission:
             }
         ]
         self.mock_mongodb.livres_collection = MagicMock()
-        self.mock_mongodb.livres_collection.find_one.return_value = {
-            "_id": livre_id,
-            "titre": "Kolkhoze",
-            "auteur_id": auteur_id,
-            "editeur": "P.O.L.",
-        }
+        self.mock_mongodb.livres_collection.find.return_value = [
+            {
+                "_id": livre_id,
+                "titre": "Kolkhoze",
+                "auteur_id": auteur_id,
+                "editeur": "P.O.L.",
+            }
+        ]
         self.mock_mongodb.livres_collection.count_documents.return_value = 1
         self.mock_mongodb.auteurs_collection = MagicMock()
-        self.mock_mongodb.auteurs_collection.find_one.return_value = {
-            "_id": auteur_id,
-            "nom": "Emmanuel Carrère",
-        }
+        self.mock_mongodb.auteurs_collection.find.return_value = [
+            {
+                "_id": auteur_id,
+                "nom": "Emmanuel Carrère",
+            }
+        ]
         self.mock_mongodb.critiques_collection = None
         self.mock_mongodb.emissions_collection = MagicMock()
         self.mock_mongodb.emissions_collection.find_one.return_value = {
@@ -261,12 +269,14 @@ class TestGetAvisByEmission:
         ]
         self.mock_mongodb.livres_collection = MagicMock()
         # Livre réel post-#189 : editeur_id, pas de champ texte editeur
-        self.mock_mongodb.livres_collection.find_one.return_value = {
-            "_id": livre_id,
-            "titre": 'Conférence, n°40 - "L\'Europe inouïe"',
-            "auteur_id": auteur_id,
-            "editeur_id": editeur_id,
-        }
+        self.mock_mongodb.livres_collection.find.return_value = [
+            {
+                "_id": livre_id,
+                "titre": 'Conférence, n°40 - "L\'Europe inouïe"',
+                "auteur_id": auteur_id,
+                "editeur_id": editeur_id,
+            }
+        ]
         self.mock_mongodb.livres_collection.count_documents.return_value = 1
         self.mock_mongodb.editeurs_collection = MagicMock()
         self.mock_mongodb.editeurs_collection.find.return_value = [
@@ -277,10 +287,12 @@ class TestGetAvisByEmission:
             MongoDBService.fill_editeur_names(self.mock_mongodb, livres)
         )
         self.mock_mongodb.auteurs_collection = MagicMock()
-        self.mock_mongodb.auteurs_collection.find_one.return_value = {
-            "_id": auteur_id,
-            "nom": "Livres de Revue Conférence",
-        }
+        self.mock_mongodb.auteurs_collection.find.return_value = [
+            {
+                "_id": auteur_id,
+                "nom": "Livres de Revue Conférence",
+            }
+        ]
         self.mock_mongodb.critiques_collection = None
         self.mock_mongodb.emissions_collection = MagicMock()
         self.mock_mongodb.emissions_collection.find_one.return_value = {
