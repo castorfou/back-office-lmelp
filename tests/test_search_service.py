@@ -373,7 +373,7 @@ class TestSearchService:
         mock_cursor.skip.return_value.limit.return_value = mock_livres
         self.mock_livres_collection.find.return_value = mock_cursor
         self.mock_livres_collection.count_documents.return_value = 1
-        self.mock_auteurs_collection.find_one.return_value = mock_auteur
+        self.mock_auteurs_collection.find.return_value = [mock_auteur]
 
         result = mongodb_service.search_livres("Étranger", limit=10)
 

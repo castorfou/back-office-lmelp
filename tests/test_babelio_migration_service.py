@@ -107,7 +107,7 @@ class TestBabelioMigrationService:
         # Mock MongoDB: les 3 derniers ont babelio_not_found=true
         # On utilise une liste pour side_effect pour éviter les problèmes de conversion ObjectId/str
         # L'ordre correspond à l'ordre de la liste 'cases' ci-dessus
-        mock_livres_collection.find_one.side_effect = [
+        mock_livres_collection.find.return_value = [
             {"_id": cases[0]["livre_id"]},  # Pas de flag
             {"_id": cases[1]["livre_id"]},  # Pas de flag
             {"_id": cases[2]["livre_id"], "babelio_not_found": True},

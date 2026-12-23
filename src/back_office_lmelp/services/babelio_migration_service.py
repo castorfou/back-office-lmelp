@@ -376,6 +376,17 @@ class BabelioMigrationService:
                 if auteur_id:
                     auteur_cases_index[auteur_id] = case
 
+        # Livres des cas problématiques en une seule requête
+        livres_by_id: dict[str, dict[str, Any]] = {}
+        livre_oids = [
+            ObjectId(case["livre_id"])
+            for case in all_cases
+            if case.get("type") == "livre" and case.get("livre_id")
+        ]
+        if livre_oids:
+            for livre_doc in livres_collection.find({"_id": {"$in": livre_oids}}):
+                livres_by_id[str(livre_doc["_id"])] = livre_doc
+
         # Traiter les cas livre et auteur
         grouped_auteur_ids: set[str] = set()  # Track auteurs déjà groupés
 
@@ -387,7 +398,7 @@ class BabelioMigrationService:
                 livre_id = case.get("livre_id")
                 livre = None
                 if livre_id:
-                    livre = livres_collection.find_one({"_id": ObjectId(livre_id)})
+                    livre = livres_by_id.get(str(livre_id))
                     # Exclure si déjà marqué "not found" ou si a déjà une URL
                     if livre and (
                         livre.get("babelio_not_found") or livre.get("url_babelio")

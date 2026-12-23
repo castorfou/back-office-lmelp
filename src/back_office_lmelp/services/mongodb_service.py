@@ -782,6 +782,15 @@ class MongoDBService:
                 .limit(limit)
             )
 
+            # Émissions des épisodes trouvés : une requête pour toute la page
+            # (la première par épisode, comme `find_one`)
+            emission_by_episode: dict[Any, dict[str, Any]] = {}
+            if self.emissions_collection is not None and episodes:
+                for emission in self.emissions_collection.find(
+                    {"episode_id": {"$in": [ep["_id"] for ep in episodes]}}
+                ):
+                    emission_by_episode.setdefault(emission["episode_id"], emission)
+
             # Conversion ObjectId simple - score minimal pour compatibility frontend
             results = []
             for episode in episodes:
@@ -797,12 +806,9 @@ class MongoDBService:
 
                 # Enrichir avec emission_date pour lien cliquable vers /emissions/YYYYMMDD
                 emission_date_str = None
-                if self.emissions_collection is not None:
-                    emission = self.emissions_collection.find_one(
-                        {"episode_id": episode_original_id}
-                    )
-                    if emission and emission.get("date"):
-                        emission_date_str = emission["date"].strftime("%Y%m%d")
+                emission = emission_by_episode.get(episode_original_id)
+                if emission and emission.get("date"):
+                    emission_date_str = emission["date"].strftime("%Y%m%d")
                 episode["emission_date"] = emission_date_str
 
                 results.append(episode)
@@ -962,25 +968,33 @@ class MongoDBService:
 
             self.fill_editeur_names(livres)
 
+            # Noms des auteurs : une requête pour toute la page
+            auteur_noms: dict[Any, str] = {}
+            auteur_ids = {
+                livre["auteur_id"] for livre in livres if livre.get("auteur_id")
+            }
+            if auteur_ids and self.auteurs_collection is not None:
+                try:
+                    for auteur in self.auteurs_collection.find(
+                        {"_id": {"$in": list(auteur_ids)}}, {"nom": 1}
+                    ):
+                        auteur_noms[auteur["_id"]] = auteur.get("nom", "")
+                except Exception:
+                    auteur_noms = {}
+
             # Conversion ObjectId en string et enrichissement avec nom auteur
             results = []
             for livre in livres:
                 livre["_id"] = str(livre["_id"])
 
-                # Récupérer le nom de l'auteur si auteur_id existe
+                # Nom de l'auteur si auteur_id existe
                 if (
                     "auteur_id" in livre
                     and livre["auteur_id"]
                     and self.auteurs_collection is not None
                 ):
-                    try:
-                        auteur = self.auteurs_collection.find_one(
-                            {"_id": livre["auteur_id"]}
-                        )
-                        if auteur:
-                            livre["auteur_nom"] = auteur.get("nom", "")
-                    except Exception:
-                        livre["auteur_nom"] = ""
+                    if livre["auteur_id"] in auteur_noms:
+                        livre["auteur_nom"] = auteur_noms[livre["auteur_id"]]
 
                     # Convertir auteur_id en string
                     livre["auteur_id"] = str(livre["auteur_id"])
@@ -1053,22 +1067,38 @@ class MongoDBService:
             livres = auteur_data.get("livres", [])
             self.fill_editeur_names(livres)
 
+            # Avis de tous les livres de l'auteur en une requête
+            notes_by_livre: dict[str, list[float]] = {}
+            if self.avis_collection is not None and livres:
+                for a in self.avis_collection.find(
+                    {"livre_oid": {"$in": [str(livre["_id"]) for livre in livres]}}
+                ):
+                    if a.get("note") is not None:
+                        notes_by_livre.setdefault(a["livre_oid"], []).append(
+                            float(a["note"])
+                        )
+
+            # Émissions de tous les épisodes de ces livres en une requête
+            emissions_by_episode: dict[Any, list[dict[str, Any]]] = {}
+            if self.emissions_collection is not None:
+                all_episode_oids = {
+                    ObjectId(ep_id)
+                    for livre in livres
+                    for ep_id in livre.get("episodes", [])
+                    if ep_id
+                }
+                if all_episode_oids:
+                    for em in self.emissions_collection.find(
+                        {"episode_id": {"$in": list(all_episode_oids)}}
+                    ):
+                        emissions_by_episode.setdefault(em["episode_id"], []).append(em)
+
             # Issue #190: Pour chaque livre, récupérer les avis et émissions
             livres_formatted = []
             for livre in livres:
                 livre_id_str = str(livre["_id"])
 
-                # Récupérer les avis pour ce livre
-                livre_notes: list[float] = []
-                if self.avis_collection is not None:
-                    livre_avis = list(
-                        self.avis_collection.find({"livre_oid": livre_id_str})
-                    )
-                    livre_notes = [
-                        float(a["note"])
-                        for a in livre_avis
-                        if a.get("note") is not None
-                    ]
+                livre_notes = notes_by_livre.get(livre_id_str, [])
 
                 note_moyenne = (
                     round(sum(livre_notes) / len(livre_notes), 1)
@@ -1084,10 +1114,14 @@ class MongoDBService:
                 if episode_strs and self.emissions_collection is not None:
                     episode_oids = [ObjectId(ep_id) for ep_id in episode_strs if ep_id]
                     if episode_oids:
+                        # Une émission par document, même si deux épisodes du
+                        # livre pointaient vers elle (comme `$in`)
                         emissions_docs = list(
-                            self.emissions_collection.find(
-                                {"episode_id": {"$in": episode_oids}}
-                            )
+                            {
+                                em["_id"]: em
+                                for oid in episode_oids
+                                for em in emissions_by_episode.get(oid, [])
+                            }.values()
                         )
                         for em in emissions_docs:
                             em_date = em.get("date")
@@ -1770,20 +1804,26 @@ class MongoDBService:
                     self.auteurs_collection.find({"nom": regex_query})
                 )
                 if matching_auteurs:
-                    for auteur in matching_auteurs:
-                        # livres.auteur_id est ObjectId, auteurs._id est ObjectId
-                        auteur_livres = list(
-                            self.livres_collection.find({"auteur_id": auteur["_id"]})
+                    # livres.auteur_id est ObjectId, auteurs._id est ObjectId :
+                    # tous les livres des auteurs trouvés en une requête, puis
+                    # leurs avis en une autre
+                    auteur_livre_ids_str = [
+                        str(livre["_id"])
+                        for livre in self.livres_collection.find(
+                            {
+                                "auteur_id": {
+                                    "$in": [a["_id"] for a in matching_auteurs]
+                                }
+                            },
+                            {"_id": 1},
                         )
-                        if auteur_livres:
-                            auteur_livre_ids_str = [
-                                str(livre["_id"]) for livre in auteur_livres
-                            ]
-                            for avis in self.avis_collection.find(
-                                {"livre_oid": {"$in": auteur_livre_ids_str}}
-                            ):
-                                avis_id = str(avis["_id"])
-                                matching_avis_by_id[avis_id] = avis
+                    ]
+                    if auteur_livre_ids_str:
+                        for avis in self.avis_collection.find(
+                            {"livre_oid": {"$in": auteur_livre_ids_str}}
+                        ):
+                            avis_id = str(avis["_id"])
+                            matching_avis_by_id[avis_id] = avis
 
             matching_avis = list(matching_avis_by_id.values())
             total_avis_count = len(matching_avis)
@@ -1818,6 +1858,21 @@ class MongoDBService:
             # Paginer sur les émissions triées
             paginated_emissions = emissions_docs[offset : offset + limit]
 
+            # Vrais titres des livres cités dans la page : une seule requête
+            page_livre_oids = {
+                avis["livre_oid"]
+                for emission in paginated_emissions
+                for avis in emissions_map.get(str(emission["_id"]), [])
+                if avis.get("livre_oid")
+            }
+            livres_titles: dict[str, str] = {}
+            if page_livre_oids and self.livres_collection is not None:
+                for livre in self.livres_collection.find(
+                    {"_id": {"$in": [ObjectId(oid) for oid in page_livre_oids]}},
+                    {"titre": 1},
+                ):
+                    livres_titles[str(livre["_id"])] = livre.get("titre", "")
+
             results = []
             for emission in paginated_emissions:
                 emission_id_str = str(emission["_id"])
@@ -1830,23 +1885,6 @@ class MongoDBService:
 
                 # Construire le contexte depuis les avis matchés pour cette émission
                 matched_avis = emissions_map.get(emission_id_str, [])
-
-                # Pré-charger les vrais titres depuis livres_collection (batch)
-                livre_oids = [
-                    avis.get("livre_oid")
-                    for avis in matched_avis
-                    if avis.get("livre_oid")
-                ]
-                livres_titles: dict[str, str] = {}
-                if livre_oids and self.livres_collection is not None:
-                    livre_oids_as_objectid = [
-                        ObjectId(oid) for oid in livre_oids if oid
-                    ]
-                    for livre in self.livres_collection.find(
-                        {"_id": {"$in": livre_oids_as_objectid}},
-                        {"titre": 1},
-                    ):
-                        livres_titles[str(livre["_id"])] = livre.get("titre", "")
 
                 context_parts = []
                 seen_books: set[str] = set()
