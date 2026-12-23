@@ -543,11 +543,13 @@ class TestSearchEpisodesWithEmissionDate:
             }
         ]
 
-        mock_emissions_collection.find_one.return_value = {
-            "_id": emission_id,
-            "date": datetime(2025, 12, 31),
-            "episode_id": episode_id,
-        }
+        mock_emissions_collection.find.return_value = [
+            {
+                "_id": emission_id,
+                "date": datetime(2025, 12, 31),
+                "episode_id": episode_id,
+            }
+        ]
 
         service.episodes_collection = mock_episodes_collection
         service.emissions_collection = mock_emissions_collection

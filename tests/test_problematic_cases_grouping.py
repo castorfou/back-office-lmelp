@@ -70,12 +70,14 @@ def test_get_problematic_cases_should_group_book_and_author_when_both_problemati
 
     # Mock de la collection livres (pas encore résolu)
     mock_livres_collection = MagicMock()
-    mock_livres_collection.find_one.return_value = {
-        "_id": ObjectId(livre_id),
-        "titre": "Romance",
-        "auteur_id": ObjectId(auteur_id),
-        # Pas de url_babelio ni babelio_not_found
-    }
+    mock_livres_collection.find.return_value = [
+        {
+            "_id": ObjectId(livre_id),
+            "titre": "Romance",
+            "auteur_id": ObjectId(auteur_id),
+            # Pas de url_babelio ni babelio_not_found
+        }
+    ]
 
     mock_mongodb_service.db.__getitem__.side_effect = lambda key: {
         "babelio_problematic_cases": mock_problematic_collection,
@@ -133,11 +135,13 @@ def test_get_problematic_cases_should_not_group_when_only_book_is_problematic(
 
     # Mock de la collection livres
     mock_livres_collection = MagicMock()
-    mock_livres_collection.find_one.return_value = {
-        "_id": ObjectId(livre_id),
-        "titre": "Un autre livre",
-        "auteur_id": ObjectId(auteur_id),
-    }
+    mock_livres_collection.find.return_value = [
+        {
+            "_id": ObjectId(livre_id),
+            "titre": "Un autre livre",
+            "auteur_id": ObjectId(auteur_id),
+        }
+    ]
 
     mock_mongodb_service.db.__getitem__.side_effect = lambda key: {
         "babelio_problematic_cases": mock_problematic_collection,
@@ -204,23 +208,18 @@ def test_get_problematic_cases_should_handle_mixed_cases(
 
     mock_livres_collection = MagicMock()
 
-    def find_one_side_effect(query):
-        livre_id_query = str(query["_id"])
-        if livre_id_query == livre1_id:
-            return {
-                "_id": ObjectId(livre1_id),
-                "titre": "Romance",
-                "auteur_id": ObjectId(auteur1_id),
-            }
-        if livre_id_query == livre2_id:
-            return {
-                "_id": ObjectId(livre2_id),
-                "titre": "Autre livre",
-                "auteur_id": ObjectId(auteur2_id),
-            }
-        return None
-
-    mock_livres_collection.find_one.side_effect = find_one_side_effect
+    mock_livres_collection.find.return_value = [
+        {
+            "_id": ObjectId(livre1_id),
+            "titre": "Romance",
+            "auteur_id": ObjectId(auteur1_id),
+        },
+        {
+            "_id": ObjectId(livre2_id),
+            "titre": "Autre livre",
+            "auteur_id": ObjectId(auteur2_id),
+        },
+    ]
 
     mock_mongodb_service.db.__getitem__.side_effect = lambda key: {
         "babelio_problematic_cases": mock_problematic_collection,
