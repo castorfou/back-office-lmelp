@@ -564,10 +564,8 @@ Total livres traités : {total_traites}"""
         Rouge (count_mismatch): Écart de comptage OU note manquante
         Jaune (unmatched): Livres non matchés
 
-        OPTIMIZED (Issue #194): Utilise batch fetching (2 requêtes) au lieu
-        d'itérer sur N émissions avec N×3 requêtes.
-
-        Performance: ~N+2 requêtes au lieu de ~1500 requêtes (pour 500 émissions).
+        Lectures groupées : 3 requêtes (émissions, avis, livres), quel que soit
+        le nombre d'émissions.
 
         La logique de badge est préservée depuis _calculate_emission_badge_status
         (app.py:1058-1133) pour garantir la cohérence.
@@ -604,6 +602,19 @@ Total livres traités : {total_traites}"""
                     avis_by_emission[emission_id] = []
                 avis_by_emission[emission_id].append(avis)
 
+        # Step 3b: Nombre de livres MongoDB par épisode, en une seule requête
+        # (un livre compte une fois par épisode, comme `count_documents`)
+        episode_ids = {str(e["episode_id"]) for e in emissions}
+        livres_per_episode: dict[str, int] = {}
+        if episode_ids:
+            for livre in livres_collection.find(
+                {"episodes": {"$in": list(episode_ids)}}, {"episodes": 1}
+            ):
+                for episode_id in set(livre.get("episodes") or []) & episode_ids:
+                    livres_per_episode[episode_id] = (
+                        livres_per_episode.get(episode_id, 0) + 1
+                    )
+
         # Step 4: Pour chaque émission, calculer le badge status (en mémoire, rapide)
         count = 0
         for emission in emissions:
@@ -633,10 +644,7 @@ Total livres traités : {total_traites}"""
 
             livres_summary = len(unique_titles)
 
-            # Compter les livres MongoDB pour cet épisode (requête indexée rapide)
-            livres_mongo_count = livres_collection.count_documents(
-                {"episodes": episode_id_str}
-            )
+            livres_mongo_count = livres_per_episode.get(episode_id_str, 0)
 
             # Déterminer le badge status
             # 🔴 count_mismatch: écart de comptage OU note manquante

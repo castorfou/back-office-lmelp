@@ -135,7 +135,7 @@ class TestCountEmissionsWithProblemsOptimization:
         ]
 
         # 1 livre dans MongoDB pour cet épisode
-        livres_collection.count_documents.return_value = 1
+        livres_collection.find.return_value = [{"episodes": ["ep1"]}] * 1
 
         stats_service = StatsService()
         stats_service.mongodb_service = mock_mongodb_service
@@ -173,7 +173,7 @@ class TestCountEmissionsWithProblemsOptimization:
         ]
 
         # Mais 2 livres dans MongoDB (écart de comptage)
-        livres_collection.count_documents.return_value = 2
+        livres_collection.find.return_value = [{"episodes": ["ep1"]}] * 2
 
         stats_service = StatsService()
         stats_service.mongodb_service = mock_mongodb_service
@@ -211,7 +211,7 @@ class TestCountEmissionsWithProblemsOptimization:
         ]
 
         # 1 livre dans MongoDB (comptes égaux)
-        livres_collection.count_documents.return_value = 1
+        livres_collection.find.return_value = [{"episodes": ["ep1"]}] * 1
 
         stats_service = StatsService()
         stats_service.mongodb_service = mock_mongodb_service
@@ -276,7 +276,7 @@ class TestCountEmissionsWithProblemsOptimization:
         ]
 
         # Comptes égaux (1 avis = 1 livre)
-        livres_collection.count_documents.return_value = 1
+        livres_collection.find.return_value = [{"episodes": ["ep1"]}] * 1
 
         stats_service = StatsService()
         stats_service.mongodb_service = mock_mongodb_service

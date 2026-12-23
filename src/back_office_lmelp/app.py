@@ -5117,6 +5117,10 @@ async def get_critiques_manquants_count() -> JSONResponse:
         # Récupérer tous les critiques existants une seule fois
         existing_critiques = list(mongodb_service.critiques_collection.find({}))
 
+        avis_by_episode = _first_avis_critique_by_episode(
+            [str(ep["_id"]) for ep in episodes_data]
+        )
+
         for episode_data in episodes_data:
             # Filtrer les épisodes masqués
             episode = Episode(episode_data)
@@ -5126,9 +5130,7 @@ async def get_critiques_manquants_count() -> JSONResponse:
             episode_id = str(episode_data["_id"])
 
             # Récupérer l'avis critique
-            avis_critique = mongodb_service.avis_critiques_collection.find_one(
-                {"episode_oid": episode_id}
-            )
+            avis_critique = avis_by_episode.get(episode_id)
 
             if not avis_critique:
                 continue
@@ -5160,6 +5162,20 @@ async def get_critiques_manquants_count() -> JSONResponse:
     except Exception as e:
         logger.error(f"Erreur lors du comptage des critiques manquants: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+def _first_avis_critique_by_episode(
+    episode_oids: list[str],
+) -> dict[str, dict[str, Any]]:
+    """Un avis critique par épisode (le premier, comme `find_one`), en une requête."""
+    avis_by_episode: dict[str, dict[str, Any]] = {}
+    if mongodb_service.avis_critiques_collection is None or not episode_oids:
+        return avis_by_episode
+    for avis in mongodb_service.avis_critiques_collection.find(
+        {"episode_oid": {"$in": episode_oids}}
+    ):
+        avis_by_episode.setdefault(avis["episode_oid"], avis)
+    return avis_by_episode
 
 
 @app.get("/api/episodes-with-avis-critiques")
@@ -5202,11 +5218,9 @@ async def get_episodes_with_avis_critiques() -> JSONResponse:
         # (même structure que /api/episodes-with-reviews)
         # Lectures groupées : un avis par épisode (le premier, comme find_one) et la
         # liste des critiques, lue une seule fois
-        avis_by_episode: dict[str, dict[str, Any]] = {}
-        for avis in mongodb_service.avis_critiques_collection.find(
-            {"episode_oid": {"$in": [str(oid) for oid in episode_object_ids]}}
-        ):
-            avis_by_episode.setdefault(avis["episode_oid"], avis)
+        avis_by_episode = _first_avis_critique_by_episode(
+            [str(oid) for oid in episode_object_ids]
+        )
         existing_critiques: list[dict[str, Any]] | None = None
 
         episodes_json = []
