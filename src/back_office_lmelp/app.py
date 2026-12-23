@@ -1479,19 +1479,33 @@ def _calculate_emission_badge_status(
     if mongodb_service.avis_collection is None:
         return "no_avis"
 
-    # Compter les avis extraits pour cette émission
-    avis_count = mongodb_service.avis_collection.count_documents(
-        {"emission_oid": emission_id}
-    )
-
-    # Si pas d'avis extraits
-    if avis_count == 0:
-        return "no_avis"
-
     # Récupérer les stats de matching (comme dans /api/avis/by-emission)
     avis_list = list(
         mongodb_service.avis_collection.find({"emission_oid": emission_id})
     )
+    if not avis_list:
+        return "no_avis"
+
+    # Compter livres MongoDB pour cet épisode
+    livres_mongo_count = 0
+    if mongodb_service.livres_collection is not None:
+        livres_mongo_count = mongodb_service.livres_collection.count_documents(
+            {"episodes": str(episode_id)}
+        )
+
+    return _badge_status_from_avis(avis_list, livres_mongo_count)
+
+
+def _badge_status_from_avis(
+    avis_list: list[dict[str, Any]], livres_mongo_count: int
+) -> str:
+    """Statut du badge d'une émission à partir de ses avis et du nombre de livres
+    MongoDB de son épisode (calcul pur, sans requête : voir
+    `_calculate_emission_badge_status` pour la version qui lit la base).
+    """
+    # Si pas d'avis extraits
+    if not avis_list:
+        return "no_avis"
 
     # Compter livres uniques par titre (dans le summary)
     unique_titles: set[str] = set()
@@ -1511,13 +1525,6 @@ def _calculate_emission_badge_status(
 
     livres_summary = len(unique_titles)
 
-    # Compter livres MongoDB pour cet épisode
-    livres_mongo_count = 0
-    if mongodb_service.livres_collection is not None:
-        livres_mongo_count = mongodb_service.livres_collection.count_documents(
-            {"episodes": str(episode_id)}
-        )
-
     # Déterminer le statut
     # 🔴 Écart de comptage OU au moins une note manquante
     if livres_summary != livres_mongo_count or missing_notes_count > 0:
@@ -1529,6 +1536,37 @@ def _calculate_emission_badge_status(
 
     # 🟢 Parfait : comptes égaux, tous matchés, toutes notes présentes
     return "perfect"
+
+
+def _badge_inputs_for_emissions(
+    emissions: list[dict[str, Any]],
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, int]]:
+    """Lit en deux requêtes ce que `_calculate_emission_badge_status` lit émission
+    par émission : les avis de chaque émission et le nombre de livres MongoDB de
+    chaque épisode.
+    """
+    emission_ids = [str(e["_id"]) for e in emissions]
+    episode_ids = [str(e["episode_id"]) for e in emissions]
+
+    avis_by_emission: dict[str, list[dict[str, Any]]] = {}
+    if mongodb_service.avis_collection is not None and emission_ids:
+        for avis in mongodb_service.avis_collection.find(
+            {"emission_oid": {"$in": emission_ids}}
+        ):
+            avis_by_emission.setdefault(avis["emission_oid"], []).append(avis)
+
+    livres_per_episode: dict[str, int] = {}
+    if mongodb_service.livres_collection is not None and episode_ids:
+        wanted = set(episode_ids)
+        for livre in mongodb_service.livres_collection.find(
+            {"episodes": {"$in": episode_ids}}, {"episodes": 1}
+        ):
+            # Un livre compte une fois par épisode, comme count_documents()
+            for episode_id in set(livre.get("episodes") or []) & wanted:
+                livres_per_episode[episode_id] = (
+                    livres_per_episode.get(episode_id, 0) + 1
+                )
+    return avis_by_emission, livres_per_episode
 
 
 @app.get("/api/emissions", response_model=list[dict[str, Any]])
@@ -1557,14 +1595,19 @@ async def get_all_emissions() -> list[dict[str, Any]]:
         emissions = mongodb_service.get_all_emissions()
 
         # Enrichir avec données episode, avis_critique et statut badge
+        # Lectures groupées : une requête par collection, pas une par émission
+        episodes_by_id = mongodb_service.get_episodes_by_ids(
+            [str(e["episode_id"]) for e in emissions]
+        )
+        avis_by_id = mongodb_service.get_avis_critiques_by_ids(
+            [str(e["avis_critique_id"]) for e in emissions]
+        )
+        avis_by_emission, livres_per_episode = _badge_inputs_for_emissions(emissions)
+
         enriched_emissions = []
         for emission in emissions:
-            episode_data = mongodb_service.get_episode_by_id(
-                str(emission["episode_id"])
-            )
-            avis_data = mongodb_service.get_avis_critique_by_id(
-                str(emission["avis_critique_id"])
-            )
+            episode_data = episodes_by_id.get(str(emission["episode_id"]))
+            avis_data = avis_by_id.get(str(emission["avis_critique_id"]))
 
             emission_dict = Emission(emission).to_dict()
             emission_dict["episode"] = (
@@ -1574,8 +1617,9 @@ async def get_all_emissions() -> list[dict[str, Any]]:
 
             # Calculer le statut du badge (pastille) pour l'émission
             # Basé sur l'extraction et le matching des avis
-            emission_dict["badge_status"] = _calculate_emission_badge_status(
-                str(emission["_id"]), str(emission["episode_id"]), mongodb_service
+            emission_dict["badge_status"] = _badge_status_from_avis(
+                avis_by_emission.get(str(emission["_id"]), []),
+                livres_per_episode.get(str(emission["episode_id"]), 0),
             )
 
             enriched_emissions.append(emission_dict)
@@ -1615,6 +1659,9 @@ async def auto_convert_episodes_to_emissions() -> dict[str, Any]:
         # 1. Récupérer tous les avis_critiques
         all_avis = mongodb_service.get_all_critical_reviews()
 
+        # Épisodes qui ont déjà une émission : une requête, pas une par avis
+        episodes_with_emission = mongodb_service.get_emission_episode_ids()
+
         for avis in all_avis:
             try:
                 episode_oid = avis.get("episode_oid")
@@ -1622,8 +1669,7 @@ async def auto_convert_episodes_to_emissions() -> dict[str, Any]:
                     continue
 
                 # 2. Vérifier si émission existe déjà
-                existing = mongodb_service.get_emission_by_episode_id(episode_oid)
-                if existing:
+                if str(episode_oid) in episodes_with_emission:
                     skipped_count += 1
                     continue
 
@@ -5154,6 +5200,15 @@ async def get_episodes_with_avis_critiques() -> JSONResponse:
 
         # Convertir en format JSON compatible avec EpisodeDropdown
         # (même structure que /api/episodes-with-reviews)
+        # Lectures groupées : un avis par épisode (le premier, comme find_one) et la
+        # liste des critiques, lue une seule fois
+        avis_by_episode: dict[str, dict[str, Any]] = {}
+        for avis in mongodb_service.avis_critiques_collection.find(
+            {"episode_oid": {"$in": [str(oid) for oid in episode_object_ids]}}
+        ):
+            avis_by_episode.setdefault(avis["episode_oid"], avis)
+        existing_critiques: list[dict[str, Any]] | None = None
+
         episodes_json = []
         for episode_data in episodes:
             from back_office_lmelp.models.episode import Episode
@@ -5178,9 +5233,7 @@ async def get_episodes_with_avis_critiques() -> JSONResponse:
             num_new_critiques = 0
             num_existing_critiques = 0
 
-            avis_critique = mongodb_service.avis_critiques_collection.find_one(
-                {"episode_oid": episode_oid}
-            )
+            avis_critique = avis_by_episode.get(episode_oid)
             if (
                 avis_critique
                 and avis_critique.get("summary")
@@ -5194,9 +5247,10 @@ async def get_episodes_with_avis_critiques() -> JSONResponse:
                 )
                 if detected_critiques:
                     # Récupérer les critiques existants
-                    existing_critiques = list(
-                        mongodb_service.critiques_collection.find()
-                    )
+                    if existing_critiques is None:
+                        existing_critiques = list(
+                            mongodb_service.critiques_collection.find()
+                        )
                     # Compter les critiques "new" vs existants
                     for detected_name in detected_critiques:
                         match = critiques_extraction_service.find_matching_critique(

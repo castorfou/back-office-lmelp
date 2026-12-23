@@ -49,9 +49,13 @@ class TestGetAllEmissions:
         """Doit retourner la liste des émissions."""
         with patch("back_office_lmelp.app.mongodb_service") as mock_service:
             mock_service.get_all_emissions.return_value = [mock_emission]
-            mock_service.get_episode_by_id.return_value = mock_episode
-            mock_service.get_avis_critique_by_id.return_value = {
-                "_id": mock_emission["avis_critique_id"]
+            mock_service.get_episodes_by_ids.return_value = {
+                str(mock_emission["episode_id"]): mock_episode
+            }
+            mock_service.get_avis_critiques_by_ids.return_value = {
+                str(mock_emission["avis_critique_id"]): {
+                    "_id": mock_emission["avis_critique_id"]
+                }
             }
 
             response = client.get("/api/emissions")
@@ -59,6 +63,7 @@ class TestGetAllEmissions:
             assert response.status_code == 200
             data = response.json()
             assert len(data) == 1
+            assert data[0]["has_avis_critique"] is True
             assert data[0]["id"] == str(mock_emission["_id"])
             assert data[0]["episode"]["titre"] == mock_episode["titre"]
 

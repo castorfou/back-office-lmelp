@@ -2637,6 +2637,43 @@ class MongoDBService:
         result = self.emissions_collection.find_one({"episode_id": episode_oid})
         return dict(result) if result else None
 
+    def get_emission_episode_ids(self) -> set[str]:
+        """Retourne en une requête les `episode_id` (str) qui ont déjà une émission."""
+        if self.emissions_collection is None:
+            raise Exception("Connexion MongoDB non établie")
+
+        return {
+            str(emission["episode_id"])
+            for emission in self.emissions_collection.find({}, {"episode_id": 1})
+            if emission.get("episode_id") is not None
+        }
+
+    def get_avis_critiques_by_ids(
+        self, avis_critique_ids: list[str]
+    ) -> dict[str, dict[str, Any]]:
+        """Récupère plusieurs avis critiques en une requête, indexés par leur ID (str).
+
+        Équivalent groupé de `get_avis_critique_by_id()` : les identifiants
+        invalides ou introuvables sont absents du résultat.
+        """
+        if self.avis_critiques_collection is None:
+            raise Exception("Connexion MongoDB non établie")
+
+        object_ids = []
+        for avis_critique_id in avis_critique_ids:
+            try:
+                object_ids.append(ObjectId(avis_critique_id))
+            except Exception:
+                continue
+        if not object_ids:
+            return {}
+
+        avis_by_id: dict[str, dict[str, Any]] = {}
+        for avis in self.avis_critiques_collection.find({"_id": {"$in": object_ids}}):
+            avis["_id"] = str(avis["_id"])
+            avis_by_id[avis["_id"]] = avis
+        return avis_by_id
+
     def create_emission(self, emission_data: dict[str, Any]) -> str:
         """
         Crée une nouvelle émission dans la collection.

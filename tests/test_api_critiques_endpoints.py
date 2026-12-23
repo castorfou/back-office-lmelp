@@ -194,25 +194,18 @@ def test_get_episodes_with_avis_critiques_success(client, mock_mongodb_service):
         # Mock des avis critiques pour vérifier les critiques "new"
         # Premier épisode: a des critiques dont au moins un "new" (Bernard Poiret)
         # Deuxième épisode: tous les critiques existent déjà (Elisabeth Philippe)
-        def mock_find_one(query):
-            episode_oid = query.get("episode_oid")
-            if episode_oid == "686bf5e18380ee925ae5e318":  # pragma: allowlist secret
-                return {
-                    "_id": "avis1",
-                    "episode_oid": episode_oid,
-                    "summary": "**Bernard Poiret**: avis critique",
-                }
-            if episode_oid == "686bf5e18380ee925ae5e319":  # pragma: allowlist secret
-                return {
-                    "_id": "avis2",
-                    "episode_oid": episode_oid,
-                    "summary": "**Elisabeth Philippe**: avis critique",
-                }
-            return None
-
-        mock_mongodb_service.avis_critiques_collection.find_one.side_effect = (
-            mock_find_one
-        )
+        mock_mongodb_service.avis_critiques_collection.find.return_value = [
+            {
+                "_id": "avis1",
+                "episode_oid": "686bf5e18380ee925ae5e318",  # pragma: allowlist secret
+                "summary": "**Bernard Poiret**: avis critique",
+            },
+            {
+                "_id": "avis2",
+                "episode_oid": "686bf5e18380ee925ae5e319",  # pragma: allowlist secret
+                "summary": "**Elisabeth Philippe**: avis critique",
+            },
+        ]
 
         # Mock du service d'extraction de critiques
         mock_critiques_service.extract_critiques_from_summary.side_effect = (
