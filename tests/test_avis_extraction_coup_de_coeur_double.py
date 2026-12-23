@@ -150,7 +150,7 @@ def test_dashboard_ne_compte_pas_l_emission_en_probleme():
         {"_id": ObjectId(EMISSION_ID), "episode_id": ObjectId(EPISODE_ID)}
     ]
     collections["avis"].find.return_value = AVIS_STOCKES
-    collections["livres"].count_documents.return_value = 1
+    collections["livres"].find.return_value = [{"episodes": [EPISODE_ID]}]
     mongodb = MagicMock()
     mongodb.get_collection.side_effect = collections.__getitem__
 

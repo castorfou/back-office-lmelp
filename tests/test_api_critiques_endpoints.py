@@ -503,7 +503,11 @@ def test_get_critiques_manquants_count(client, mock_mongodb_service):
             }
         return None
 
-    mock_mongodb_service.avis_critiques_collection.find_one.side_effect = mock_find_one
+    mock_mongodb_service.avis_critiques_collection.find.side_effect = lambda query: [
+        avis
+        for oid in query["episode_oid"]["$in"]
+        if (avis := mock_find_one({"episode_oid": oid}))
+    ]
 
     # Mock du service d'extraction de critiques
     with patch(
@@ -592,7 +596,11 @@ def test_get_critiques_manquants_count_filters_masked_episodes(
             }
         return None
 
-    mock_mongodb_service.avis_critiques_collection.find_one.side_effect = mock_find_one
+    mock_mongodb_service.avis_critiques_collection.find.side_effect = lambda query: [
+        avis
+        for oid in query["episode_oid"]["$in"]
+        if (avis := mock_find_one({"episode_oid": oid}))
+    ]
 
     # Mock du service d'extraction
     with patch(
