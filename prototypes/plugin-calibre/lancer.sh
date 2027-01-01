@@ -5,10 +5,35 @@
 set -euo pipefail
 ICI=$(cd "$(dirname "$0")" && pwd)
 SOURCE=${SOURCE:-"$HOME/Calibre Library"}
-REGLAGES=${REGLAGES:-"$HOME/.config/calibre"}
 COPIE=${COPIE:-"$HOME/calibre-prototype-lmelp"}
 
-command -v calibre-debug >/dev/null || { echo "calibre-debug introuvable"; exit 1; }
+# Où est Calibre ? PATH, dossiers habituels (ou CALIBRE_BIN=/dossier), puis Flatpak
+FLATPAK=com.calibre_ebook.calibre
+DOSSIER=""
+for d in "${CALIBRE_BIN:-}" "$(dirname "$(command -v calibre-debug || echo /x/x)")" \
+         /opt/calibre "$HOME/calibre" "$HOME/calibre-bin/calibre" "$HOME/opt/calibre" \
+         "$HOME/.local/calibre" "$HOME/.local/bin" /usr/local/bin /snap/bin; do
+  if [ -n "$d" ] && [ -x "$d/calibre-debug" ]; then DOSSIER=$d; break; fi
+done
+if [ -n "$DOSSIER" ]; then
+  echo "Calibre : $DOSSIER"
+  REGLAGES=${REGLAGES:-"$HOME/.config/calibre"}
+  cal() { local c=$1; shift; "$DOSSIER/$c" "$@"; }
+elif command -v flatpak >/dev/null && flatpak info "$FLATPAK" >/dev/null 2>&1; then
+  echo "Calibre : Flatpak"
+  REGLAGES=${REGLAGES:-"$HOME/.var/app/$FLATPAK/config/calibre"}
+  cal() { local c=$1; shift
+    flatpak run --filesystem="$COPIE" --filesystem="$ICI" \
+      --env=CALIBRE_CONFIG_DIRECTORY="$CALIBRE_CONFIG_DIRECTORY" --command="$c" "$FLATPAK" "$@"; }
+else
+  echo "Calibre introuvable. Traces trouvées sur ce PC :"
+  type -a calibre 2>/dev/null || true
+  ps -eo args | grep -i '[c]alibre' | grep -v lancer.sh | head -5 || true
+  grep -il calibre /usr/share/applications/*.desktop /usr/local/share/applications/*.desktop \
+    "$HOME"/.local/share/applications/*.desktop 2>/dev/null | xargs -r grep -H '^Exec=' || true
+  echo "Relance avec : CALIBRE_BIN=/dossier/de/calibre $0"
+  exit 1
+fi
 [ -f "$ICI/plugin/scores.json" ] || { echo "plugin/scores.json manque"; exit 1; }
 if pgrep -x calibre >/dev/null; then echo "Ferme d'abord Calibre, puis relance."; exit 1; fi
 
@@ -21,7 +46,7 @@ if [ ! -f "$COPIE/bibliotheque/PROTOTYPE" ]; then
   touch "$COPIE/bibliotheque/PROTOTYPE"
 fi
 export CALIBRE_CONFIG_DIRECTORY="$COPIE/reglages"
-calibre-customize -b "$ICI/plugin"
-calibre-debug -e "$ICI/preparer.py" -- "$COPIE/bibliotheque" "$ICI/plugin"
+cal calibre-customize -b "$ICI/plugin"
+cal calibre-debug -e "$ICI/preparer.py" -- "$COPIE/bibliotheque" "$ICI/plugin"
 [ -n "${SANS_LANCER:-}" ] && exit 0
-exec calibre --with-library "$COPIE/bibliotheque"
+cal calibre --with-library "$COPIE/bibliotheque"
