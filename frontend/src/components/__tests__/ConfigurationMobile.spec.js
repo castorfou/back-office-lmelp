@@ -1,6 +1,6 @@
 /**
- * Page « Configuration mobile » (Issue #427, prototype #418) : QR code de la
- * clé d'écoute, saisie manuelle, invalidation avec confirmation.
+ * Configuration de l'écoute dans lmelp-mobile (Issue #427, prototype #418) : QR code
+ * de la clé d'écoute, saisie manuelle, invalidation avec confirmation.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -22,12 +22,7 @@ const lienDe = (cle) =>
   `lmelp://ecoute?base=${encodeURIComponent('https://lmelp-streaming.ascot63.synology.me')}&cle=${encodeURIComponent(cle)}`;
 
 function monter() {
-  return mount(ConfigurationMobile, {
-    global: {
-      stubs: { Navigation: { template: '<div />' } },
-      mocks: { $router: { back: vi.fn(), push: vi.fn() } },
-    },
-  });
+  return mount(ConfigurationMobile);
 }
 
 describe('ConfigurationMobile', () => {

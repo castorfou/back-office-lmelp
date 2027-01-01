@@ -4325,10 +4325,25 @@ def invalider_cle_ecoute() -> dict[str, Any]:
 @app.get("/api/cle-ecoute")
 def lire_cle_ecoute() -> dict[str, Any]:
     """Clé d'écoute, date de création et dates des changements, pour
-    « Configuration mobile » (réseau local)."""
+    la page « lmelp-mobile » (réseau local)."""
     from .services.cle_ecoute_service import cle_ecoute_service
 
     return cle_ecoute_service.lire()
+
+
+# ---------------------------------------------- applis et extensions
+
+
+@app.get("/api/applis/lmelp-mobile")
+async def lire_version_mobile() -> dict[str, Any]:
+    """Dernière version publiée de lmelp-mobile et lien de son APK. 503 si GitHub
+    n'a pas répondu et qu'aucune version n'est encore connue."""
+    from .services.applis_service import applis_service
+
+    version = await applis_service.derniere_version_mobile()
+    if version is None:
+        raise HTTPException(status_code=503, detail="Dernière version introuvable")
+    return version
 
 
 @app.get("/api/passages/statuts")

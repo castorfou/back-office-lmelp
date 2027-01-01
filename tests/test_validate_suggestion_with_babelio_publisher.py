@@ -46,9 +46,15 @@ class TestValidateSuggestionWithBabelioPublisher:
             "babelio_url": "https://www.babelio.com/livres/Carrere-Kolkhoze/123456",
         }
 
-        with patch(
-            "back_office_lmelp.app.collections_management_service"
-        ) as mock_service:
+        with (
+            patch(
+                "back_office_lmelp.app.collections_management_service"
+            ) as mock_service,
+            # lit la page du livre sur babelio.com : pas de vraie requête en test
+            patch(
+                "back_office_lmelp.app._enrich_livre_from_babelio_page"
+            ) as mock_enrich,
+        ):
             # Mock du service
             mock_service.handle_book_validation.return_value = {
                 "success": True,
@@ -80,6 +86,12 @@ class TestValidateSuggestionWithBabelioPublisher:
             assert (
                 call_args["babelio_url"]
                 == "https://www.babelio.com/livres/Carrere-Kolkhoze/123456"
+            )
+            mock_enrich.assert_awaited_once_with(
+                "507f1f77bcf86cd799439015",  # pragma: allowlist secret
+                "507f1f77bcf86cd799439014",  # pragma: allowlist secret
+                "https://www.babelio.com/livres/Carrere-Kolkhoze/123456",
+                expected_title="Kolkhoze",
             )
 
     def test_validate_suggestion_should_update_summary_with_babelio_publisher(self):

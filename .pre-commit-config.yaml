@@ -2,10 +2,16 @@
 # Hooks de qualité de code exécutés avant chaque commit
 
 repos:
-  - repo: https://github.com/AnswerDotAI/nbdev
-    rev: 3.3.38
+  # Nettoyage des notebooks (fastship remplace nbdev, archivé).
+  # Tourne dans le venv du projet : ses dépendances sont figées par uv.lock.
+  - repo: local
     hooks:
-      - id: nbdev-clean
+      - id: ship-clean
+        name: ship-clean (notebooks)
+        entry: uv run --active ship-clean --fname notebooks
+        language: system
+        always_run: true
+        pass_filenames: false
 
   # Hooks pre-commit standards
   - repo: https://github.com/pre-commit/pre-commit-hooks

@@ -1,9 +1,26 @@
-# Configuration mobile
+# lmelp-mobile : installer et configurer
+
+La page **lmelp-mobile** (`/applis/lmelp-mobile`, tableau de bord → « Applis et extensions »)
+donne la dernière version de l'application Android et l'accès à l'écoute des Passages.
+L'adresse `/configuration-mobile` y mène aussi.
+
+## Installer l'application
+
+1. Ouvrir la page depuis le téléphone et toucher **Télécharger l'APK**. Le numéro et la date
+   de la version sont indiqués à côté du bouton.
+2. Ouvrir le fichier téléchargé et accepter l'installation, même si Android signale une
+   source inconnue.
+3. Pour écouter les Passages, afficher la page sur un autre écran et scanner son QR code
+   (voir ci-dessous).
+
+Si la page annonce « Dernière version introuvable pour l'instant » (GitHub injoignable), le
+lien « Voir toutes les versions » mène aux versions publiées. La configuration reste utilisable.
+
+## Clé d'écoute
 
 Les Passages audio s'écoutent aussi dans **lmelp-mobile**, depuis internet. L'audio y est servi
 par **lmelp-streaming**, qui exige une **clé d'écoute** : un secret partagé par le cercle des
-auditeurs. La page **Configuration mobile** (`/configuration-mobile`, tableau de bord →
-« Application mobile ») remet cette clé par QR code et permet de la changer.
+auditeurs. La page lmelp-mobile remet cette clé par QR code et permet de la changer.
 
 ## Donner l'accès à un auditeur
 

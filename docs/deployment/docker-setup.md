@@ -92,7 +92,7 @@ Règle **lmelp-streaming**, la seule exposée sur Internet (ADR 0003) :
   le port n'étant publié que sur `127.0.0.1`, seul le reverse proxy DSM l'atteint.
 - Le nom d'hôte doit être couvert par le certificat (`*.ascot63.synology.me`).
 - L'adresse se déduit de celle de lmelp (`lmelp.` → `lmelp-streaming.`) : la page
-  « Configuration mobile » la met dans le QR code remis aux auditeurs.
+  « lmelp-mobile » la met dans le QR code remis aux auditeurs.
 
 ## lmelp-streaming
 
