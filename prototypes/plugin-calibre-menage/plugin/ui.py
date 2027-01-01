@@ -40,7 +40,7 @@ from qt.core import (
 
 
 prefs = JSONConfig("plugins/lmelp_menage")
-prefs.defaults["variante"] = "A"
+prefs.defaults["variante"] = "B"
 VARIANTES = {
     "A": "A - Assistant : une étape à la fois",
     "B": "B - Tableau : un livre par ligne, tout visible",
@@ -85,12 +85,15 @@ def bouton(texte, f, principal=False):
 
 
 def choix_note(m, i):
+    # Notes entières seulement ; une demi-étoile déjà présente reste affichée telle quelle
     c = QComboBox()
     c.addItem("—", 0)
+    actuelle = m.val("rating", i) or 0
     for n in range(1, 11):
-        c.addItem("★" * (n // 2) + ("½" if n % 2 else ""), n)
-    c.setCurrentIndex(m.val("rating", i) or 0)
-    c.activated.connect(lambda k: m.ecrire("rating", {i: k or None}))
+        if n % 2 == 0 or n == actuelle:
+            c.addItem("★" * (n // 2) + ("½" if n % 2 else ""), n)
+    c.setCurrentIndex(c.findData(actuelle))
+    c.activated.connect(lambda k: m.ecrire("rating", {i: c.itemData(k) or None}))
     return c
 
 
@@ -379,35 +382,64 @@ def pastille(e, cle):
 
 
 # --- B : tableau ---------------------------------------------------------
+def pluriel(n, un, plusieurs):
+    return f"{n} {un if n == 1 else plusieurs}"
+
+
+def avec_aide(w, aide):
+    w.setToolTip(aide)
+    return w
+
+
 class Tableau(QDialog, Commun):
-    COLS = ("Livre", "Lu", "Note", "Début", "Fin", "Rangé", "Babelio", "Liseuse")
+    COLS = (
+        ("Livre", ""),
+        ("Reste à faire", "Les étapes restantes ; la prochaine est en gras"),
+        ("Lu", "La colonne Read de Calibre"),
+        ("Note", "Écrite aussitôt dans Calibre"),
+        ("Début", "Écrite aussitôt dans Calibre"),
+        ("Fin", "Écrite aussitôt dans Calibre"),
+        ("Tags", "onkindle devient lu"),
+        ("Babelio", "Le tag babelio, une fois ta lecture saisie sur le site"),
+        ("Liseuse", "Le fichier sur la liseuse ; le livre reste dans Calibre"),
+    )
 
     def __init__(self, gui, m):
         QDialog.__init__(self, gui)
         self.gui, self.m = gui, m
         self.setWindowTitle("Ménage de la liseuse (PROTOTYPE B)")
-        self.resize(1180, 600)
+        self.resize(min(1480, gui.screen().availableGeometry().width() - 40), 620)
         v = QVBoxLayout(self)
         self.haut = QLabel()
         v.addWidget(self.haut)
         t = self.t = QTableWidget(0, len(self.COLS))
-        t.setHorizontalHeaderLabels(self.COLS)
+        for k, (nom, aide) in enumerate(self.COLS):
+            t.setHorizontalHeaderItem(k, avec_aide(QTableWidgetItem(nom), aide))
         t.verticalHeader().hide()
         t.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         t.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for k, l in enumerate((110, 110, 125, 125, 100, 190, 130), 1):
+        for k, l in enumerate((290, 140, 90, 110, 110, 120, 205, 100), 1):
             t.setColumnWidth(k, l)
         v.addWidget(t, 1)
-        self.bas = QLabel()
-        self.bas.setWordWrap(True)
-        v.addWidget(self.bas)
+        self.suivi = QLabel()
+        self.suivi.setWordWrap(True)
+        v.addWidget(self.suivi)
         h = QHBoxLayout()
         v.addLayout(h)
-        self.b_ranger = bouton("", lambda: m.ranger(self.prets()), True)
+        self.b_ranger = avec_aide(
+            bouton("", lambda: m.ranger(self.prets()), True),
+            "Les livres dont la note et les dates sont en ordre : pose lu, retire "
+            "onkindle, arrête le suivi KOReader (MD5 vidé)",
+        )
         self.b_suppr = bouton("", lambda: self.supprimer(self.e["supprimer"]), True)
+        self.b_fantomes = avec_aide(
+            bouton("", lambda: m.etiqueter(self.e["fantomes"], moins=["onkindle"])),
+            "Livres non lus marqués onkindle, mais absents de la liseuse",
+        )
         h.addWidget(self.b_ranger)
         h.addWidget(self.b_suppr)
+        h.addWidget(self.b_fantomes)
         h.addWidget(bouton("Mes recommandations", self.recommandations))
         h.addStretch(1)
         h.addWidget(bouton("Fermer", self.close))
@@ -416,68 +448,170 @@ class Tableau(QDialog, Commun):
     def prets(self):
         return [i for i in self.e["ranger"] if i not in self.e["verifier"]]
 
+    def reste(self, i):
+        e = self.e
+        r = [
+            f"<span style='color:#e05050'>{p}</span>" for p in e["verifier"].get(i, [])
+        ]
+        r += [
+            nom
+            for cle, nom in (
+                ("ranger", "tags"),
+                ("sans_babelio", "Babelio"),
+                ("supprimer", "liseuse"),
+            )
+            if i in e[cle]
+        ]
+        if r:
+            r[0] = f"<b>{r[0]}</b>"
+        return ", ".join(r)
+
+    def bilan(self):
+        e = self.e
+        r = [
+            texte
+            for n, texte in (
+                (
+                    len(e["verifier"]),
+                    pluriel(
+                        len(e["verifier"]), "livre à corriger", "livres à corriger"
+                    ),
+                ),
+                (len(e["ranger"]), f"{len(e['ranger'])} à passer en « lu »"),
+                (
+                    len(e["sans_babelio"]),
+                    f"{len(e['sans_babelio'])} à reporter dans Babelio",
+                ),
+                (
+                    len(e["supprimer"]),
+                    f"{len(e['supprimer'])} à supprimer de la liseuse",
+                ),
+            )
+            if n
+        ]
+        return "Reste : " + " · ".join(r) if r else "✓ Tout est fait."
+
+    def bouton_tags(self, i):
+        m = self.m
+        kindle, lu = "onkindle" in m.tags(i), "lu" in m.tags(i)
+        texte = (
+            "retirer onkindle"
+            if kindle and lu
+            else "onkindle → lu"
+            if kindle
+            else "arrêter le suivi"
+            if lu
+            else "poser lu"
+        )
+        gestes = ([] if lu else ["pose le tag lu"]) + (
+            ["retire le tag onkindle"] if kindle else []
+        )
+        if m.val("#ko_md5", i):
+            gestes.append("arrête le suivi KOReader (MD5 vidé)")
+        return avec_aide(bouton(texte, lambda: m.ranger([i])), " · ".join(gestes))
+
     def rafraichir(self):
         e, m, t = self.m.etat(), self.m, self.t
         self.e = e
+        e["sans_babelio"] = {i for i in e["seance"] if "babelio" not in m.tags(i)}
         self.haut.setText(
-            f"✓ Liseuse connectée, {len(e['sur'])} livres."
-            if e["connectee"]
-            else "○ Liseuse non connectée : connecte-la d'abord de préférence, sinon la prochaine connexion peut écraser tes corrections."
+            f"<big><b>{self.bilan()}</b></big><br>"
+            + (
+                f"✓ Liseuse connectée, {len(e['sur'])} livres."
+                if e["connectee"]
+                else "○ Liseuse non connectée : connecte-la d'abord de préférence, sinon la prochaine connexion peut écraser tes corrections."
+            )
         )
-        lignes = m.trier(e["seance"]) + m.trier(e["en_cours"])
+        lus, en_cours = m.trier(e["seance"]), m.trier(e["en_cours"])
+        lignes = lus + ([None] + en_cours if en_cours else [])
+        position = t.verticalScrollBar().value()
+        t.clearSpans()
         t.setRowCount(0)
         t.setRowCount(len(lignes))
+        gris = self.palette().placeholderText()
+
         for r, i in enumerate(lignes):
 
-            def texte(c, s, alerte=False):
+            def texte(c, s, fait=False):
                 it = QTableWidgetItem(s)
-                if alerte:
-                    it.setForeground(Qt.GlobalColor.red)
+                if fait:
+                    it.setForeground(gris)
                 t.setItem(r, c, it)
+                return it
 
-            pb = e["verifier"].get(i, [])
-            texte(
-                0,
-                ("⚠ " if pb else "")
-                + m.titre(i)
-                + (f"  ({', '.join(pb)})" if pb else ""),
-                bool(pb),
-            )
-            if i in e["en_cours"]:
-                t.setCellWidget(r, 1, bouton("J'ai fini", lambda i=i: self.fini(i)))
-                texte(2, f"{100 * (m.val('#ko_progfloat', i) or 0):.0f} % lu")
-                texte(7, "présent" if i in e["sur"] else "")
+            if i is None:
+                it = texte(0, "En cours de lecture")
+                f = it.font()
+                f.setBold(True)
+                it.setFont(f)
+                t.setSpan(r, 0, 1, len(self.COLS))
                 continue
-            texte(1, "✓")
-            t.setCellWidget(r, 2, choix_note(m, i))
-            t.setCellWidget(r, 3, choix_date(m, i, DEBUT))
-            t.setCellWidget(r, 4, choix_date(m, i, FIN))
+            texte(0, m.titre(i)).setToolTip(m.titre(i))
+            if i in e["en_cours"]:
+                texte(1, f"{100 * (m.val('#ko_progfloat', i) or 0):.0f} % lu", True)
+                t.setCellWidget(
+                    r,
+                    2,
+                    avec_aide(
+                        bouton("Marquer comme lu", lambda i=i: self.fini(i)),
+                        "Pour un livre fini sans que la liseuse le sache",
+                    ),
+                )
+                texte(8, "sur la liseuse" if i in e["sur"] else "", True)
+                continue
+            q = QLabel(self.reste(i))
+            q.setContentsMargins(4, 0, 4, 0)
+            q.setToolTip(q.text())
+            t.setCellWidget(r, 1, q)
+            texte(2, "✓", True)
+            t.setCellWidget(r, 3, choix_note(m, i))
+            t.setCellWidget(r, 4, choix_date(m, i, DEBUT))
+            t.setCellWidget(r, 5, choix_date(m, i, FIN))
             if i in e["ranger"]:
-                t.setCellWidget(r, 5, bouton("Ranger", lambda i=i: m.ranger([i])))
+                t.setCellWidget(r, 6, self.bouton_tags(i))
             else:
-                texte(5, "✓")
-            if "babelio" in m.tags(i):
-                texte(6, "✓")
+                texte(6, "✓ lu", True)
+            if i not in e["sans_babelio"]:
+                texte(7, "✓ taggé", True)
             else:
                 w = QWidget()
                 h = QHBoxLayout(w)
                 h.setContentsMargins(0, 0, 0, 0)
-                h.addWidget(bouton("Ouvrir", lambda i=i: self.ouvrir(i)))
                 h.addWidget(
-                    bouton("Reporté", lambda i=i: m.etiqueter([i], plus=["babelio"]))
+                    avec_aide(
+                        bouton("Voir la page", lambda i=i: self.ouvrir(i)),
+                        "Ouvre Babelio dans le navigateur ; à toi de saisir la lecture",
+                    )
                 )
-                t.setCellWidget(r, 6, w)
+                h.addWidget(
+                    avec_aide(
+                        bouton(
+                            "Poser le tag",
+                            lambda i=i: m.etiqueter([i], plus=["babelio"]),
+                        ),
+                        "Pose le tag babelio dans Calibre ; rien n'est envoyé au site",
+                    )
+                )
+                t.setCellWidget(r, 7, w)
             if i in e["sur"]:
                 t.setCellWidget(
-                    r, 7, bouton("Supprimer…", lambda i=i: self.supprimer([i]))
+                    r, 8, bouton("Supprimer…", lambda i=i: self.supprimer([i]))
                 )
             else:
-                texte(7, "✓ absent" if e["connectee"] else "○ inconnu")
-        self.b_ranger.setText(f"Ranger les {len(self.prets())} complets")
-        self.b_ranger.setEnabled(bool(self.prets()))
-        self.b_suppr.setText(f"Supprimer les {len(e['supprimer'])} lus de la liseuse…")
-        self.b_suppr.setEnabled(bool(e["supprimer"]))
-        self.bas.setText(
+                texte(8, "✓ supprimé" if e["connectee"] else "non connectée", True)
+        t.verticalScrollBar().setValue(position)
+        n = len(self.prets())
+        self.b_ranger.setText(f"Passer {pluriel(n, 'livre', 'livres')} en « lu »")
+        self.b_ranger.setVisible(bool(n))
+        n = len(e["supprimer"])
+        self.b_suppr.setText(
+            f"Supprimer {pluriel(n, 'livre lu', 'livres lus')} de la liseuse…"
+        )
+        self.b_suppr.setVisible(bool(n))
+        n = len(e["fantomes"])
+        self.b_fantomes.setText(f"Retirer onkindle de {pluriel(n, 'livre', 'livres')}")
+        self.b_fantomes.setVisible(bool(n))
+        self.suivi.setText(
             "<br>".join(
                 f"⚠ {x} : {', '.join(m.titre(i) for i in ids)}" for x, ids in alertes(e)
             )

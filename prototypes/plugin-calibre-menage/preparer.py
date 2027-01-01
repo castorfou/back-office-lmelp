@@ -71,7 +71,9 @@ CHAMPS = (
     "#ko_start",
     "#ko_finish",
 )
-V["depart"] = {c: {str(i): db.field_for(c, i) for i in touches} for c in CHAMPS}
+# Le tableau peut aussi retirer onkindle à d'autres livres que ceux du scénario
+memoire = set(touches) | set(db.search('tags:"=onkindle"'))
+V["depart"] = {c: {str(i): db.field_for(c, i) for i in memoire} for c in CHAMPS}
 
 
 def poser(champ, i, v):
