@@ -259,6 +259,12 @@ const routes = [
     }
   },
   {
+    path: '/applis', // PROTOTYPE #553
+    name: 'PrototypeApplis',
+    component: () => import('../prototypes/applis/PageApplis.vue'),
+    meta: { title: 'Applis et extensions - lmelp' }
+  },
+  {
     path: '/signalements',
     name: 'Signalements',
     component: () => import('../views/Signalements.vue'),

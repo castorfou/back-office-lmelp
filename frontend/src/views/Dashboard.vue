@@ -501,22 +501,8 @@
         </div>
       </section>
 
-      <!-- Section Application mobile (Issue #427) -->
-      <section class="functions-section">
-        <h2>Application mobile</h2>
-        <div class="functions-grid functions-grid--single">
-          <div
-            class="function-card clickable"
-            data-testid="function-configuration-mobile"
-            @click="navigateToConfigurationMobile"
-          >
-            <div class="function-icon">📲</div>
-            <h3>Configuration mobile</h3>
-            <p>QR code de la clé d'écoute des Passages pour lmelp-mobile, et son invalidation</p>
-            <div class="function-arrow">→</div>
-          </div>
-        </div>
-      </section>
+      <!-- PROTOTYPE #553 -->
+      <ZoneDashboard />
     </main>
 
     <!-- Footer version (Issue #205) -->
@@ -530,6 +516,7 @@
 
 <script>
 import axios from 'axios';
+import ZoneDashboard from '../prototypes/applis/ZoneDashboard.vue';
 import TextSearchEngine from '../components/TextSearchEngine.vue';
 import babelioSymbol from '../assets/babelio-symbol.svg';
 import babelioSymbolLiaison from '../assets/babelio-symbol-liaison.svg';
@@ -538,7 +525,7 @@ import calibreIcon from '../assets/calibre_logo.png';
 export default {
   name: 'Dashboard',
 
-  components: {
+  components: { ZoneDashboard,
     TextSearchEngine,
   },
 
@@ -917,6 +904,7 @@ export default {
 </script>
 
 <style scoped>
+/* PROTOTYPE : les styles des cartes servent aussi à ZoneDashboard */
 .dashboard {
   min-height: 100vh;
   display: flex;

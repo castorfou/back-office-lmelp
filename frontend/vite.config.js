@@ -45,7 +45,17 @@ function getBackendTarget() {
 }
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    { // PROTOTYPE #553 : Firefox n'installe un .xpi au clic qu'avec ce type
+      name: 'proto-xpi',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (req.url.endsWith('.xpi')) res.setHeader('Content-Type', 'application/x-xpinstall');
+          next();
+        });
+      },
+    },
+    vue()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')
