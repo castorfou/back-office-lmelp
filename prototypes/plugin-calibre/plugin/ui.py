@@ -18,6 +18,7 @@ from qt.core import (
     QIcon,
     QLabel,
     QMenu,
+    QPixmap,
     QTimer,
     QToolButton,
     QUrl,
@@ -25,7 +26,7 @@ from qt.core import (
 
 
 prefs = JSONConfig("plugins/lmelp_proto")
-prefs.defaults["variante"] = "B"
+prefs.defaults["variante"] = "C"
 prefs.defaults["un_critique"] = False
 prefs.defaults["scores"] = []
 prefs.defaults["date"] = None
@@ -89,6 +90,9 @@ class VueRecommandations(InterfaceAction):
         self.avant = None
         self.bandeau = None
         self.nouveaux = False
+        image = QPixmap()
+        image.loadFromData(self.load_resources(["lmelp.png"])["lmelp.png"])
+        self.qaction.setIcon(QIcon(image))
         self.qaction.setCheckable(True)
         self.qaction.triggered.connect(self.basculer)
         self.menu = QMenu(self.gui)
@@ -242,7 +246,9 @@ class VueRecommandations(InterfaceAction):
         # Livres non lus d'après Calibre, dans la bibliothèque virtuelle active
         permis = set(
             db.data.search_getting_ids(
-                'not #read:yes and not tags:"=lu"', "", use_virtual_library=True
+                'not #read:yes and not tags:"=lu" and not tags:"=onkindle"',
+                "",
+                use_virtual_library=True,
             )
         )
         mini = 1 if prefs["un_critique"] else 2
