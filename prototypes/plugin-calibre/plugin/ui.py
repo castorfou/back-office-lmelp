@@ -251,15 +251,17 @@ class VueRecommandations(InterfaceAction):
                 use_virtual_library=True,
             )
         )
-        mini = 1 if prefs["un_critique"] else 2
-        livres = [
-            s
-            for s in prefs["scores"]
-            if s["calibre_id"] in permis and s["nb_critiques"] >= mini
-        ]
+        livres = [s for s in prefs["scores"] if s["calibre_id"] in permis]
         livres.sort(key=lambda s: -s["score"])
-        self.total = len(livres)
-        return livres[:NB]
+        plusieurs = [s for s in livres if s["nb_critiques"] >= 2]
+        self.total = len(plusieurs)
+        # L'option ajoute des livres aux 20 recommandations, elle n'en retire aucune
+        self.ajoutes = (
+            [s for s in livres if s["nb_critiques"] == 1]
+            if prefs["un_critique"]
+            else []
+        )
+        return plusieurs[:NB] + self.ajoutes
 
     def appliquer(self):
         self.livres = self.choisir()
@@ -404,7 +406,9 @@ class VueRecommandations(InterfaceAction):
         elif not self.livres:
             t = "Aucune recommandation dans cette bibliothèque virtuelle"
         else:
-            t = f"{len(self.livres)} recommandations sur {self.total}"
+            t = f"{len(self.livres) - len(self.ajoutes)} recommandations sur {self.total}"
+            if self.ajoutes:
+                t += f" + {len(self.ajoutes)} avec un seul critique"
         if date:
             t += f" · scores du {date}"
         if self.en_cours and prefs["scores"]:
