@@ -441,6 +441,13 @@ def noter_un(ent, summary):
         if s and k not in lien and lid not in pris:
             lien[k] = lid
             pris.add(lid)
+    # Un même livre sur deux lignes, à une lettre près : on réunit ses avis.
+    for s_, k, lid in paires:
+        if k not in lien and s_ >= 1.8:
+            jumeau = next(j for j, x in lien.items() if x == lid)
+            gen[jumeau]["avis"].update(gen.pop(k)["avis"])
+            lien[k] = None
+    lien = {k: lid for k, lid in lien.items() if lid}
 
     def lib(r):
         return f"{r['titres'][0]} ({(r['auteurs'] or ['?'])[0]})"
