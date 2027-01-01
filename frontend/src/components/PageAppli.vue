@@ -18,11 +18,11 @@
         <p v-if="chargement" class="pa-note">Recherche de la dernière version…</p>
         <p v-else-if="!version" class="pa-introuvable" data-test="version-introuvable">
           Dernière version introuvable pour l'instant.
-          <a :href="lienVersions" target="_blank" rel="noopener">Voir toutes les versions</a>
+          <a v-if="lienVersions" :href="lienVersions" target="_blank" rel="noopener">Voir toutes les versions</a>
         </p>
         <div v-else class="pa-telecharger">
           <a class="pa-bouton" data-test="installer" :href="version.url">{{ libelleBouton }}</a>
-          <span class="pa-note" data-test="version">Version {{ version.numero }}, publiée le {{ datePubliee }}</span>
+          <span class="pa-note" data-test="version">Version {{ version.numero }}<template v-if="version.publieeLe">, publiée le {{ datePubliee }}</template></span>
         </div>
         <ol data-test="etapes">
           <li v-for="etape in etapes" :key="etape">{{ etape }}</li>
@@ -44,11 +44,11 @@ export default {
     icone: { type: String, required: true },
     nom: { type: String, required: true },
     role: { type: String, required: true },
-    /** {numero, publieeLe (ISO), url} ; null si introuvable */
+    /** {numero, url, publieeLe (ISO, facultatif)} ; null si introuvable */
     version: { type: Object, default: null },
     chargement: { type: Boolean, default: false },
     libelleBouton: { type: String, required: true },
-    lienVersions: { type: String, required: true },
+    lienVersions: { type: String, default: null },
     etapes: { type: Array, required: true },
   },
   computed: {

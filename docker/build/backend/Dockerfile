@@ -57,6 +57,9 @@ COPY build_info.json changelog.json /app/
 # Copy scripts directory (needed for migration_runner imports)
 COPY scripts/ /app/scripts/
 
+# Copy the Calibre plugin: the backend zips it on demand (Issue #559)
+COPY tools/calibre-plugin/plugin/ /app/tools/calibre-plugin/plugin/
+
 # Copy entrypoint (drops root privileges to appuser after remapping
 # PUID/PGID and chowning the bind-mounted cache volume — Issue #258)
 COPY docker/build/backend/entrypoint.sh /app/entrypoint.sh

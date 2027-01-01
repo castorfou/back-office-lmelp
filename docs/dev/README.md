@@ -183,6 +183,7 @@ npm test -- --coverage  # Avec couverture
 ### Architecture et API
 - [Architecture détaillée](architecture.md)
 - [Documentation API](api.md)
+- [Plugin Calibre](plugin-calibre.md)
 - [Schéma base de données](database.md)
 - [Flux de vérification bibliographique](biblio-verification-flow.md)
 

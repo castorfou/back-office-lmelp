@@ -504,7 +504,7 @@
       <!-- Section Applis et extensions (Issue #557) -->
       <section class="functions-section" data-testid="zone-applis">
         <h2>Applis et extensions</h2>
-        <div class="functions-grid functions-grid--single">
+        <div class="functions-grid">
           <div
             class="function-card clickable"
             data-testid="function-appli-mobile"
@@ -513,6 +513,17 @@
             <div class="function-icon">📲</div>
             <h3>lmelp-mobile</h3>
             <p>L'application Android : l'installer, et la configurer par QR code pour écouter les Passages</p>
+            <div class="function-arrow">→</div>
+          </div>
+
+          <div
+            class="function-card clickable"
+            data-testid="function-plugin-calibre"
+            @click="navigateToPluginCalibre"
+          >
+            <div class="function-icon">📚</div>
+            <h3>Plugin Calibre</h3>
+            <p>Le bouton « lmelp » de Calibre : le télécharger et l'installer</p>
             <div class="function-arrow">→</div>
           </div>
         </div>
@@ -851,6 +862,9 @@ export default {
     },
     navigateToAppliMobile() {
       this.$router.push('/applis/lmelp-mobile');
+    },
+    navigateToPluginCalibre() {
+      this.$router.push('/applis/plugin-calibre');
     },
 
     navigateToCorrectionPassages() {

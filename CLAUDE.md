@@ -1371,6 +1371,15 @@ an hour (GitHub allows 60 anonymous calls per hour). A tool page of the « Appli
 extensions » zone is built on `frontend/src/components/PageAppli.vue`; the dashboard only
 shows a card for a tool that has its page.
 
+### Calibre Plugin — Pure Rules, Thin Adapter, Version Bump
+
+`tools/calibre-plugin/plugin/` is shipped as a ZIP built on demand by
+`plugin_calibre_service.py`. Decisions go in `regles/` (standard library only, tested by
+pytest without Calibre); `adaptateur/` holds everything that imports Calibre or Qt. Guards
+raise exceptions, never `assert`. **Any change in that folder must increase `version`** in its
+`__init__.py`: the CI job `version-plugin` rejects the PR otherwise. Changes to `adaptateur/`
+are tried in a real Calibre. Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
+
 ### Cache Invalidation Without a Write Abstraction Layer
 
 **Problem**: A TTL cache over aggregated stats needs invalidating whenever relevant MongoDB collections change — but this backend has no single abstraction for writes. Collections are accessed directly (`mongodb_service.livres_collection.update_one(...)`) from dozens of call sites across `app.py` and multiple services.

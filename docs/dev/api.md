@@ -1700,6 +1700,24 @@ Dernière version publiée de lmelp-mobile, lue dans les releases GitHub de `cas
 - La réponse est gardée une heure en mémoire : GitHub limite les appels anonymes à 60 par heure.
 - GitHub injoignable : la dernière version connue, ou `503` si aucune ne l'est.
 
+### GET /api/applis/plugin-calibre
+
+Version du [plugin Calibre](plugin-calibre.md) servi par lmelp.
+
+```json
+{"version": "0.1.0"}
+```
+
+### GET /api/applis/plugin-calibre/zip
+
+ZIP du plugin, à charger dans Calibre (`lmelp-<version>.zip`).
+
+| Paramètre | Description |
+|---|---|
+| `adresse` (obligatoire) | Adresse de lmelp vue par le navigateur, inscrite dans le plugin : `http(s)://serveur[:port]` |
+
+`400` si l'adresse contient autre chose (chemin, paramètres, identifiants) ou n'est pas en `http(s)`.
+
 ## Roadmap API
 
 - [ ] Authentification JWT
