@@ -9,7 +9,8 @@ from calibre.utils.config import prefs
 
 
 lib, plugin = sys.argv[1:3]
-assert os.path.exists(os.path.join(lib, "PROTOTYPE")), "pas la copie"
+if not os.path.exists(os.path.join(lib, "PROTOTYPE")):
+    raise SystemExit("pas la copie : arrêt")
 prefs["library_path"] = lib  # un redémarrage de Calibre rouvre la copie, pas la vraie
 dynamic.set("welcome_wizard_was_run", True)
 for barre in ("action-layout-toolbar", "action-layout-toolbar-device"):
