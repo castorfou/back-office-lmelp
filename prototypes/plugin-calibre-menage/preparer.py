@@ -20,9 +20,12 @@ if not os.path.exists(os.path.join(lib, "PROTOTYPE")):
 prefs["library_path"] = lib
 dynamic.set("welcome_wizard_was_run", True)
 for barre in ("action-layout-toolbar", "action-layout-toolbar-device"):
-    actions = list(gprefs[barre])
-    if "lmelp MENAGE PROTOTYPE" not in actions:
-        gprefs[barre] = ["lmelp MENAGE PROTOTYPE"] + actions
+    # Un seul bouton « lmelp » : celui des recommandations passe dans son menu
+    gprefs[barre] = ["lmelp MENAGE PROTOTYPE"] + [
+        a
+        for a in gprefs[barre]
+        if a not in ("lmelp MENAGE PROTOTYPE", "lmelp PROTOTYPE")
+    ]
 # La fausse liseuse n'a pas de données KOReader : pas de synchro automatique ici
 ko = JSONConfig(os.path.join("plugins", "KOReader Sync.json"))
 if ko:

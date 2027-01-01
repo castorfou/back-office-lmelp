@@ -4,6 +4,7 @@
 # Tout effacer : rm -rf ~/calibre-prototype-lmelp
 set -euo pipefail
 ICI=$(cd "$(dirname "$0")" && pwd)
+RECO=$(cd "$ICI/../plugin-calibre" && pwd)  # « Mes recommandations »
 SOURCE=${SOURCE:-"$HOME/Calibre Library"}
 COPIE=${COPIE:-"$HOME/calibre-prototype-lmelp"}
 
@@ -23,7 +24,7 @@ elif command -v flatpak >/dev/null && flatpak info "$FLATPAK" >/dev/null 2>&1; t
   echo "Calibre : Flatpak"
   REGLAGES=${REGLAGES:-"$HOME/.var/app/$FLATPAK/config/calibre"}
   cal() { local c=$1; shift
-    flatpak run --filesystem="$COPIE" --filesystem="$ICI" \
+    flatpak run --filesystem="$COPIE" --filesystem="$ICI" --filesystem="$RECO" \
       --env=CALIBRE_CONFIG_DIRECTORY="$CALIBRE_CONFIG_DIRECTORY" --command="$c" "$FLATPAK" "$@"; }
 else
   echo "Calibre introuvable. Traces trouvées sur ce PC :"
@@ -35,6 +36,7 @@ else
   exit 1
 fi
 [ -f "$ICI/plugin/babelio.json" ] || echo "plugin/babelio.json manque : les liens Babelio iront à l'accueil"
+[ -f "$RECO/plugin/scores.json" ] || { echo "$RECO/plugin/scores.json manque"; exit 1; }
 if pgrep -x calibre >/dev/null; then echo "Ferme d'abord Calibre, puis relance."; exit 1; fi
 
 if [ ! -f "$COPIE/bibliotheque/PROTOTYPE" ]; then
@@ -46,7 +48,9 @@ if [ ! -f "$COPIE/bibliotheque/PROTOTYPE" ]; then
   touch "$COPIE/bibliotheque/PROTOTYPE"
 fi
 export CALIBRE_CONFIG_DIRECTORY="$COPIE/reglages"
+cal calibre-customize -b "$RECO/plugin"
 cal calibre-customize -b "$ICI/plugin"
+cal calibre-debug -e "$RECO/preparer.py" -- "$COPIE/bibliotheque" "$RECO/plugin"
 cal calibre-debug -e "$ICI/preparer.py" -- "$COPIE/bibliotheque"
 [ -n "${SANS_LANCER:-}" ] && exit 0
 cal calibre --with-library "$COPIE/bibliotheque"

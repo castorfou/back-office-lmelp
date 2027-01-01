@@ -374,6 +374,7 @@ class VueRecommandations(InterfaceAction):
             for nom, f in (
                 ("Fiche lmelp", self.ouvrir_fiche),
                 ("Actualiser", self.actualiser),
+                ("Mes lectures", self.vers_lectures),
                 ("Quitter la vue", self.sortir),
             ):
                 t = self.boutons[nom] = QToolButton(b)
@@ -383,6 +384,12 @@ class VueRecommandations(InterfaceAction):
             self.placer(b)
         self.bandeau.show()
         self.maj_bandeau()
+
+    def vers_lectures(self):
+        # Fonction sœur, dans l'autre prototype (ticket #552)
+        a = self.gui.iactions.get("lmelp MENAGE PROTOTYPE")
+        if a:
+            a.ouvrir()
 
     def placer(self, b):
         # Entre les onglets de bibliothèque virtuelle et la zone de la liste
