@@ -501,18 +501,18 @@
         </div>
       </section>
 
-      <!-- Section Application mobile (Issue #427) -->
-      <section class="functions-section">
-        <h2>Application mobile</h2>
+      <!-- Section Applis et extensions (Issue #557) -->
+      <section class="functions-section" data-testid="zone-applis">
+        <h2>Applis et extensions</h2>
         <div class="functions-grid functions-grid--single">
           <div
             class="function-card clickable"
-            data-testid="function-configuration-mobile"
-            @click="navigateToConfigurationMobile"
+            data-testid="function-appli-mobile"
+            @click="navigateToAppliMobile"
           >
             <div class="function-icon">📲</div>
-            <h3>Configuration mobile</h3>
-            <p>QR code de la clé d'écoute des Passages pour lmelp-mobile, et son invalidation</p>
+            <h3>lmelp-mobile</h3>
+            <p>L'application Android : l'installer, et la configurer par QR code pour écouter les Passages</p>
             <div class="function-arrow">→</div>
           </div>
         </div>
@@ -849,8 +849,8 @@ export default {
     navigateToAjoutEmission() {
       this.$router.push('/ajout-emission');
     },
-    navigateToConfigurationMobile() {
-      this.$router.push('/configuration-mobile');
+    navigateToAppliMobile() {
+      this.$router.push('/applis/lmelp-mobile');
     },
 
     navigateToCorrectionPassages() {

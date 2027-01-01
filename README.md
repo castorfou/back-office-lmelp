@@ -241,6 +241,9 @@ export BABELIO_CACHE_LOG=1
 - 📋 **Historique persisté** : Nouvelle collection MongoDB `pgx_transcription_logs` (un document par cycle, manuel ou automatisé) consultable via `GET /api/pgx/logs` et sur `/transcription-pgx`
 - 🔔 **Notifications ntfy.sh** : Alerte dès le premier échec de joignabilité (une seule fois) et en fin de cycle (succès/échec/abandon)
 
+#### Applis et extensions
+- 📲 **lmelp-mobile** : Page `/applis/lmelp-mobile` avec la dernière version de l'APK (`GET /api/applis/lmelp-mobile`), les étapes d'installation et le QR code de la clé d'écoute des Passages
+
 #### Moteur de Recherche Textuelle
 - 🔍 **Recherche multi-collections** : Episodes, auteurs, livres, éditeurs
 - 📚 **Collections dédiées** : Recherche directe dans `auteurs` et `livres` MongoDB

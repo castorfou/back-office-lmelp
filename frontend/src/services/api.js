@@ -797,7 +797,21 @@ export const passagesService = {
 };
 
 /**
- * Clé d'écoute de lmelp-mobile, remise par QR code depuis « Configuration mobile ».
+ * Applis et extensions à installer à côté de lmelp.
+ */
+export const applisService = {
+  /**
+   * Dernière version publiée de lmelp-mobile ; échoue si elle est introuvable.
+   * @returns {Promise<{version: string, publiee_le: string, apk_url: string}>}
+   */
+  async versionMobile() {
+    const response = await api.get('/applis/lmelp-mobile');
+    return response.data;
+  },
+};
+
+/**
+ * Clé d'écoute de lmelp-mobile, remise par QR code depuis la page de lmelp-mobile.
  */
 export const cleEcouteService = {
   /** @returns {Promise<{cle: string, creee_le: string, changements: string[]}>} */

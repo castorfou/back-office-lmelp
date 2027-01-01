@@ -1362,6 +1362,15 @@ class DynamicUrlService:
 
 **Example**: `src/back_office_lmelp/services/annas_archive_url_service.py` (Issue #188)
 
+### lmelp-mobile Releases — "Latest" Is Data, Not the App
+
+`castorfou/lmelp-mobile` mixes `data-vN` (marked "Latest"), `app-preview` and `vX.Y.Z`
+releases. Never use `releases/latest` for the APK: `applis_service.derniere_version_mobile()`
+filters on `vX.Y.Z` with an `.apk`, compares versions as numbers and remembers the answer for
+an hour (GitHub allows 60 anonymous calls per hour). A tool page of the « Applis et
+extensions » zone is built on `frontend/src/components/PageAppli.vue`; the dashboard only
+shows a card for a tool that has its page.
+
 ### Cache Invalidation Without a Write Abstraction Layer
 
 **Problem**: A TTL cache over aggregated stats needs invalidating whenever relevant MongoDB collections change — but this backend has no single abstraction for writes. Collections are accessed directly (`mongodb_service.livres_collection.update_one(...)`) from dozens of call sites across `app.py` and multiple services.

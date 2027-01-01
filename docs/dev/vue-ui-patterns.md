@@ -504,6 +504,14 @@ router.afterEach((to) => {
 });
 ```
 
+## Page d'une appli ou d'une extension
+
+Une page de la zone « Applis et extensions » du tableau de bord utilise le gabarit
+`frontend/src/components/PageAppli.vue` : navigation, « ← Retour », icône, nom, rôle, version
+(ou « introuvable » avec un lien), bouton d'installation et étapes. Le contenu propre à l'outil
+va dans le slot. Exemple : `frontend/src/views/AppliMobile.vue`. Le tableau de bord n'a une carte
+que pour un outil qui a sa page.
+
 ## Considérations d'accessibilité
 
 - Utiliser du HTML sémantique (`<button>`, `<section>`, `<header>`)

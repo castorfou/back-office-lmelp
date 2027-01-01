@@ -27,7 +27,7 @@ MongoDB, générée par le backend au premier démarrage ; elle ne figure ni dan
 dans la SQLite, ni dans une variable d'environnement. `lmelp-streaming` la fait vérifier
 au backend par une sous-requête `auth_request` (route `internal`, sur le réseau Docker) et
 garde en cache 60 s les réponses « valide » ; un refus n'est pas mis en cache, et un
-backend injoignable vaut refus. La page « Configuration mobile » de lmelp, joignable en
+backend injoignable vaut refus. La page « lmelp-mobile » de lmelp, joignable en
 réseau local seulement, affiche la clé en QR code (`lmelp://ecoute?base=…&cle=…`) et
 permet de l'invalider : une nouvelle clé la remplace, l'ancienne est refusée dès la fin
 du cache, sans période de grâce, et chaque auditeur rescanne. Seules les dates des

@@ -1682,6 +1682,24 @@ curl "http://localhost:<PORT>/api/recommendations/me?top_n=5" | jq
 
 ---
 
+## Applis et extensions API
+
+### GET /api/applis/lmelp-mobile
+
+Dernière version publiée de lmelp-mobile, lue dans les releases GitHub de `castorfou/lmelp-mobile`.
+
+```json
+{
+  "version": "1.4.0",
+  "publiee_le": "2026-12-03T06:56:48Z",
+  "apk_url": "https://github.com/castorfou/lmelp-mobile/releases/download/v1.4.0/lmelp-mobile-v1.4.0.apk"
+}
+```
+
+- Seules comptent les releases `vX.Y.Z`, ni brouillon ni prerelease, avec un fichier `.apk`. La release « Latest » du dépôt est celle des données (`data-vN`).
+- La réponse est gardée une heure en mémoire : GitHub limite les appels anonymes à 60 par heure.
+- GitHub injoignable : la dernière version connue, ou `503` si aucune ne l'est.
+
 ## Roadmap API
 
 - [ ] Authentification JWT

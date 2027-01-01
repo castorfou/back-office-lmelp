@@ -209,7 +209,7 @@ describe('Dashboard - Tests d\'intégration', () => {
     expect(push).toHaveBeenCalledWith('/correction-passages');
   });
 
-  it('mène à la page « Configuration mobile » depuis la section Application mobile (Issue #427)', async () => {
+  it('mène à la page de lmelp-mobile depuis la zone « Applis et extensions » (Issue #557)', async () => {
     const push = vi.spyOn(router, 'push');
 
     wrapper = mount(Dashboard, {
@@ -220,9 +220,15 @@ describe('Dashboard - Tests d\'intégration', () => {
 
     await wrapper.vm.$nextTick();
 
-    await wrapper.find('[data-testid="function-configuration-mobile"]').trigger('click');
+    const zone = wrapper.find('[data-testid="zone-applis"]');
+    expect(zone.find('h2').text()).toBe('Applis et extensions');
+    expect(wrapper.text()).not.toContain('Application mobile');
+    // pas de carte qui ne mène nulle part : les autres outils n'ont pas encore de page
+    expect(zone.findAll('.function-card')).toHaveLength(1);
 
-    expect(push).toHaveBeenCalledWith('/configuration-mobile');
+    await zone.find('[data-testid="function-appli-mobile"]').trigger('click');
+
+    expect(push).toHaveBeenCalledWith('/applis/lmelp-mobile');
   });
 
   it('est responsive sur petits écrans', async () => {

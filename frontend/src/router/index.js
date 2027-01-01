@@ -251,12 +251,17 @@ const routes = [
     }
   },
   {
-    path: '/configuration-mobile',
-    name: 'ConfigurationMobile',
-    component: () => import('../views/ConfigurationMobile.vue'),
+    path: '/applis/lmelp-mobile',
+    name: 'AppliMobile',
+    component: () => import('../views/AppliMobile.vue'),
     meta: {
-      title: 'Configuration mobile - lmelp'
+      title: 'lmelp-mobile - lmelp'
     }
+  },
+  {
+    // adresse déjà en favori chez des utilisateurs
+    path: '/configuration-mobile',
+    redirect: '/applis/lmelp-mobile'
   },
   {
     path: '/signalements',

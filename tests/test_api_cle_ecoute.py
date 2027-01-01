@@ -1,7 +1,7 @@
 """Clé d'écoute de lmelp-mobile (Issue #427, tranche 6, ADR 0003).
 
 Une clé unique, partagée par le cercle des auditeurs, vit dans MongoDB :
-créée au premier démarrage, invalidable depuis « Configuration mobile ».
+créée au premier démarrage, invalidable depuis la page « lmelp-mobile ».
 lmelp-streaming la fait vérifier au backend (`auth_request`) : 204 ou 403.
 Seules les dates des changements sont gardées, jamais les anciennes clés.
 """
