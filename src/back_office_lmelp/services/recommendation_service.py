@@ -22,6 +22,7 @@ import pandas as pd
 from bson import ObjectId
 from surprise import SVD, Dataset, Reader
 
+from ..utils.pannes import DonneesIndisponiblesError
 from ..utils.text_utils import normalize_for_matching
 
 
@@ -85,7 +86,30 @@ class RecommendationService:
         Returns:
             Liste de dicts avec rank, livre_id, titre, auteur_id, auteur_nom,
             score_hybride, svd_predict, masque_mean, masque_count.
+            Liste vide si Calibre ou MongoDB n'a pas pu être lu.
         """
+        try:
+            scored = self.calculer_scores(min_critiques_per_livre)
+        except DonneesIndisponiblesError as e:
+            logger.error(f"{e} — recommandations vides")
+            return []
+        return self._enrich_with_livre_auteur(scored[:top_n])
+
+    def calculer_scores(
+        self, min_critiques_per_livre: int = MIN_CRITIQUES_PER_LIVRE
+    ) -> list[dict[str, Any]]:
+        """Scores de tous les livres candidats, du meilleur au moins bon.
+
+        Returns:
+            Liste de dicts avec livre_oid, score_hybride, svd_predict, masque_mean,
+            masque_count. Vide si l'utilisateur ou le Masque n'a rien noté.
+
+        Raises:
+            DonneesIndisponiblesError: si Calibre ou MongoDB n'a pas pu être lu
+        """
+        if not self._calibre_service._available:
+            raise DonneesIndisponiblesError("Calibre n'est pas disponible")
+
         # 1. Charger les notes Calibre de l'utilisateur
         calibre_notes = self._load_calibre_notes()
         if not calibre_notes:
@@ -153,14 +177,9 @@ class RecommendationService:
                 }
             )
 
-        # 10. Trier par score décroissant et limiter à top_n
+        # 10. Trier par score décroissant
         scored.sort(key=lambda x: x["score_hybride"], reverse=True)
-        top = scored[:top_n]
-
-        # 11. Enrichir avec titres et auteurs depuis MongoDB
-        enriched = self._enrich_with_livre_auteur(top)
-
-        return enriched
+        return scored
 
     # ------------------------------------------------------------------
     # Méthodes privées — chargement des données
@@ -177,9 +196,10 @@ class RecommendationService:
 
         try:
             books = self._calibre_service.get_all_books_with_tags()
-        except Exception:
-            logger.exception("Erreur lors du chargement des livres Calibre")
-            return {}
+        except Exception as e:
+            raise DonneesIndisponiblesError(
+                f"Lecture de Calibre impossible: {e}"
+            ) from e
 
         notes: dict[str, float] = {}
         for book in books:
@@ -202,7 +222,7 @@ class RecommendationService:
             Liste de dicts {critique_oid: str, livre_oid: str, note: int}
         """
         if self._mongodb_service.avis_collection is None:
-            return []
+            raise DonneesIndisponiblesError("Connexion MongoDB non établie")
 
         pipeline: list[dict[str, Any]] = [
             {
@@ -224,9 +244,8 @@ class RecommendationService:
 
         try:
             return list(self._mongodb_service.avis_collection.aggregate(pipeline))
-        except Exception:
-            logger.exception("Erreur lors du chargement des avis MongoDB")
-            return []
+        except Exception as e:
+            raise DonneesIndisponiblesError(f"Lecture des avis impossible: {e}") from e
 
     def _match_calibre_to_livre_oids(
         self, calibre_notes: dict[str, float]
@@ -240,15 +259,16 @@ class RecommendationService:
             Dict {livre_oid: note_sur_10} — livres déjà notés par l'utilisateur
         """
         if self._mongodb_service.livres_collection is None:
-            return {}
+            raise DonneesIndisponiblesError("Connexion MongoDB non établie")
 
         try:
             livres = list(
                 self._mongodb_service.livres_collection.find({}, {"_id": 1, "titre": 1})
             )
-        except Exception:
-            logger.exception("Erreur lors du chargement des livres MongoDB")
-            return {}
+        except Exception as e:
+            raise DonneesIndisponiblesError(
+                f"Lecture des livres impossible: {e}"
+            ) from e
 
         matched: dict[str, float] = {}
         for livre in livres:

@@ -1,9 +1,11 @@
 """Essais dans un vrai Calibre, hors de la suite habituelle (docs/dev/plugin-calibre.md)."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from banc import Banc
+from faux_lmelp import FauxLmelp
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -12,5 +14,12 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture
-def calibre(tmp_path: Path) -> Banc:
-    return Banc(tmp_path)
+def lmelp() -> Iterator[FauxLmelp]:
+    faux = FauxLmelp()
+    yield faux
+    faux.arreter()
+
+
+@pytest.fixture
+def calibre(tmp_path: Path, lmelp: FauxLmelp) -> Banc:
+    return Banc(tmp_path, lmelp.adresse)

@@ -20,6 +20,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from ..utils.pannes import DonneesIndisponiblesError
 from ..utils.text_utils import normalize_for_matching
 
 
@@ -193,8 +194,50 @@ class CalibreMatchingService:
         if self._cache and "matches" in self._cache:
             return copy.deepcopy(self._cache["matches"])
 
-        refused = self._refused_pairs()
+        matches = self._associer(
+            calibre_books, mongo_livres, authors_by_id, self._refused_pairs()
+        )
 
+        if self._cache:
+            self._cache["matches"] = copy.deepcopy(matches)
+        return matches
+
+    def associations(self) -> list[dict[str, Any]]:
+        """Associations lues à neuf, chacune avec l'`url_babelio` du livre.
+
+        Contrairement à `match_all()`, ni cache ni liste vide en cas de panne.
+
+        Raises:
+            DonneesIndisponiblesError: si Calibre ou MongoDB n'a pas pu être lu
+        """
+        if not self._calibre_service.is_available():
+            raise DonneesIndisponiblesError("Calibre n'est pas disponible")
+        try:
+            calibre_books = self._calibre_service.get_all_books_with_tags()
+            mongo_livres = self._mongodb_service.lire_livres()
+            authors_by_id = {
+                a["_id"]: a["nom"] for a in self._mongodb_service.lire_auteurs()
+            }
+            refused = self._lire_refus()
+        except Exception as e:
+            raise DonneesIndisponiblesError(f"Lecture impossible: {e}") from e
+
+        urls = {livre["_id"]: livre.get("url_babelio") for livre in mongo_livres}
+        return [
+            {**match, "url_babelio": urls[match["mongo_livre_id"]]}
+            for match in self._associer(
+                calibre_books, mongo_livres, authors_by_id, refused
+            )
+        ]
+
+    def _associer(
+        self,
+        calibre_books: list[dict[str, Any]],
+        mongo_livres: list[dict[str, Any]],
+        authors_by_id: dict[str, str],
+        refused: set[tuple[int, str]],
+    ) -> list[dict[str, Any]]:
+        """Algorithme à 3 niveaux décrit dans `match_all()`, sur des données lues."""
         # Index Calibre par titre normalisé
         # (normalisé une seule fois : la boucle par inclusion compare chaque livre de
         # la base à chaque livre Calibre, soit des centaines de milliers de paires)
@@ -297,8 +340,6 @@ class CalibreMatchingService:
                         matched_mongo_ids.add(livre["_id"])
                         break
 
-        if self._cache:
-            self._cache["matches"] = copy.deepcopy(matches)
         return matches
 
     def _build_match_result(
@@ -683,13 +724,17 @@ class CalibreMatchingService:
 
     # --- Associations refusées (Issue #513) -------------------------------
 
-    def _refused_pairs(self) -> set[tuple[int, str]]:
+    def _lire_refus(self) -> set[tuple[int, str]]:
         """Paires (identifiant Calibre, identifiant du livre) refusées."""
+        return {
+            (r["calibre_id"], str(r["mongo_livre_id"]))
+            for r in self._mongodb_service.get_associations_refusees()
+        }
+
+    def _refused_pairs(self) -> set[tuple[int, str]]:
+        """Paires refusées, ou aucune si leur lecture échoue."""
         try:
-            return {
-                (r["calibre_id"], str(r["mongo_livre_id"]))
-                for r in self._mongodb_service.get_associations_refusees()
-            }
+            return self._lire_refus()
         except Exception as e:
             logger.error(
                 "Lecture des associations refusées impossible: les refus ne sont "

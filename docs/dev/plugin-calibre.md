@@ -40,6 +40,23 @@ La validation de l'adresse existe dans `plugin_calibre_service.py` et dans
 Dans l'image Docker, le `Dockerfile` du backend copie le dossier dans
 `/app/tools/calibre-plugin/plugin/`, au même endroit relatif que dans le dépôt.
 
+## Les données reçues de lmelp
+
+`adaptateur/donnees.py` appelle `GET /api/applis/plugin-calibre/livres`
+([API](api.md#get-apiapplisplugin-calibrelivres)) au démarrage, sur « Actualiser » et quand
+l'adresse change. Un seul appel à la fois.
+
+- L'appel tourne dans un `ThreadedJob`, hors de l'interface ; le résultat revient par un
+  `Dispatcher`. Ne jamais toucher à Qt ni aux réglages dans `telecharger()`.
+- La tâche n'est pas arrêtable (`killable=False`) : Calibre ne prévient pas le plugin d'une
+  tâche arrêtée à la main.
+- Les réglages gardent la dernière réponse réussie dans
+  `donnees = {"recus_le": secondes, "livres": [...]}`, écrite en une seule fois. Rien n'est
+  écrit dans la base Calibre.
+- `regles/donnees.py` refuse une réponse qui n'a pas la forme attendue, nomme la panne et
+  compose la ligne du menu. Un champ inconnu est ignoré : lmelp peut en ajouter sans casser
+  les plugins installés. Retirer un champ ou changer son type les casserait.
+
 ## Version
 
 `version` dans `__init__.py` est la seule source : la page, le nom du ZIP et Calibre la
@@ -81,6 +98,16 @@ CALIBRE_DEBUG=/opt/calibre/calibre-debug PYTHONPATH=src uv run pytest tools/cali
 - Fermer Calibre avant : il n'accepte qu'une fenêtre par utilisateur, et l'essai s'arrête avec
   « Un Calibre est déjà ouvert ». Pour la même raison, ne pas lancer deux essais à la fois.
 - L'essai utilise ses propres réglages et sa propre bibliothèque, dans un dossier temporaire.
+
+### Le faux lmelp
+
+`essais/faux_lmelp.py` répond à la place de lmelp : aucun essai ne contacte un vrai site. La
+fixture `lmelp` règle ses réponses avant `calibre.lancer(...)` :
+
+```python
+lmelp.codes = [200, None]  # répond au démarrage, puis plus rien
+lmelp.attente = 10         # secondes avant chaque réponse
+```
 
 ### Ajouter un cas
 

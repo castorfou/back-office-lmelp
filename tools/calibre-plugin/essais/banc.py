@@ -13,7 +13,6 @@ from back_office_lmelp.services import plugin_calibre_service
 
 
 ICI = Path(__file__).parent
-ADRESSE = "https://lmelp.exemple.fr"
 
 
 class EchecCalibreError(AssertionError):
@@ -32,9 +31,9 @@ def _refuser_un_calibre_ouvert() -> None:
 
 
 class Banc:
-    def __init__(self, dossier: Path) -> None:
+    def __init__(self, dossier: Path, adresse: str) -> None:
         self.dossier = dossier
-        self.plugin = plugin_calibre_service.construire_zip(ADRESSE)
+        self.plugin = plugin_calibre_service.construire_zip(adresse)
 
     def modifier_le_plugin(self, fichier: str, avant: str, apres: str) -> None:
         """Casse le plugin exprès, pour vérifier que le banc le voit."""
