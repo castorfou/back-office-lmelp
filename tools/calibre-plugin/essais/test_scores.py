@@ -13,13 +13,13 @@ def test_les_scores_arrivent_au_demarrage(calibre, lmelp) -> None:
     vu = calibre.lancer("scores")
 
     assert vu["au_demarrage"]["donnees"]["livres"] == LIVRES
-    (actualiser, etat, _, reglages) = vu["au_demarrage"]["menu"]
+    (_, actualiser, etat, _, reglages) = vu["au_demarrage"]["menu"]
     assert actualiser == ["Actualiser", True]
     assert re.fullmatch(f"Scores du {DATE}", etat[0])
     assert etat[1] is False  # une information, pas une action
     assert reglages == ["Réglages…", True]
-    assert vu["pendant"]["menu"][0] == ["Actualiser", False]
-    assert vu["pendant"]["menu"][1][0] == "Actualisation en cours…"
+    assert vu["pendant"]["menu"][1] == ["Actualiser", False]
+    assert vu["pendant"]["menu"][2][0] == "Actualisation en cours…"
     assert lmelp.appels == [CHEMIN, CHEMIN]  # démarrage et « Actualiser »
     assert (
         vu["apres"]["donnees"]["recus_le"] > vu["au_demarrage"]["donnees"]["recus_le"]
@@ -37,7 +37,7 @@ def test_une_panne_garde_les_derniers_scores(calibre, lmelp, code, message) -> N
 
     assert vu["apres"]["donnees"] == vu["au_demarrage"]["donnees"]
     assert vu["apres"]["donnees"]["livres"] == LIVRES
-    etat = vu["apres"]["menu"][1][0]
+    etat = vu["apres"]["menu"][2][0]
     assert re.fullmatch(f"{message}, scores du {DATE}", etat)
     assert vu["apres"]["barre_d_etat"] == etat
 
@@ -49,7 +49,7 @@ def test_calibre_ne_se_fige_pas_pendant_dix_secondes_d_attente(calibre, lmelp) -
 
     assert vu["duree"] > 5
     assert vu["plus_long_blocage"] < 1
-    assert vu["menu"][1].startswith("Scores du ")
+    assert vu["menu"][2].startswith("Scores du ")
 
 
 def test_changer_l_adresse_redemande_les_scores(calibre, lmelp) -> None:

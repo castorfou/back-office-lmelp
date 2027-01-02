@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -50,23 +51,20 @@ class Banc:
                 copie.writestr(nom, contenu)
         self.plugin = tampon.getvalue()
 
-    def lancer(self, scenario: str, delai: float = 90) -> dict:
-        """Installe le plugin, joue le scénario et renvoie ce qu'il a observé."""
-        _refuser_un_calibre_ouvert()
-        zip_lmelp = self.dossier / "lmelp.zip"
-        zip_lmelp.write_bytes(self.plugin)
-        zip_pilote = self.dossier / "pilote.zip"
-        with zipfile.ZipFile(zip_pilote, "w") as archive:
-            for fichier in (ICI / "pilote").iterdir():
-                if fichier.is_file():
-                    archive.write(fichier, fichier.name)
+    def lancer(
+        self, scenario: str, delai: float = 90, avec_colonnes: bool = True
+    ) -> dict:
+        """Joue le scénario et renvoie ce qu'il a observé.
 
+        Le premier lancement crée la bibliothèque et installe le plugin ; les suivants
+        rouvrent le même Calibre. `avec_colonnes` : celles de la vue existent déjà.
+        """
+        _refuser_un_calibre_ouvert()
         bibliotheque = self.dossier / "bibliotheque"
-        bibliotheque.mkdir()
-        self._calibre(
-            ["-e", ICI / "preparation.py", bibliotheque, zip_lmelp, zip_pilote], delai
-        )
+        if not bibliotheque.exists():
+            self._preparer(bibliotheque, avec_colonnes, delai)
         observations = self.dossier / "observations.json"
+        observations.unlink(missing_ok=True)
         sortie = self._calibre(
             ["-g", "--", "--with-library", bibliotheque],
             delai,
@@ -76,6 +74,25 @@ class Banc:
         if not observations.exists():
             raise EchecCalibreError(f"Scénario non terminé\n{sortie}")
         return json.loads(observations.read_text())
+
+    def _preparer(self, bibliotheque: Path, avec_colonnes: bool, delai: float) -> None:
+        zip_lmelp = self.dossier / "lmelp.zip"
+        zip_lmelp.write_bytes(self.plugin)
+        zip_pilote = self.dossier / "pilote.zip"
+        with zipfile.ZipFile(zip_pilote, "w") as archive:
+            for fichier in (ICI / "pilote").iterdir():
+                if fichier.is_file():
+                    archive.write(fichier, fichier.name)
+
+        bibliotheque.mkdir()
+        colonnes = "avec-colonnes" if avec_colonnes else "sans-colonnes"
+        self._calibre(
+            [
+                *("-e", ICI / "preparation.py", ICI, bibliotheque, colonnes),
+                *(zip_lmelp, zip_pilote),
+            ],
+            delai,
+        )
 
     def _environnement(self) -> dict[str, str]:
         # Le canal qui transmet un lancement au Calibre déjà ouvert porte ce nom : à
@@ -125,7 +142,8 @@ class Banc:
             ) from None
         if processus.returncode != 0:
             raise EchecCalibreError(f"Code {processus.returncode}\n{sortie}")
-        # Après une erreur d'un plugin, Calibre continue et rend le code 0
-        if "Traceback (most recent call last)" in sortie:
+        # Après une erreur d'un plugin, Calibre continue et rend le code 0. En retrait,
+        # c'est le journal d'une tâche échouée : une panne de lmelp, par exemple.
+        if re.search(r"^Traceback \(most recent call last\)", sortie, re.MULTILINE):
             raise EchecCalibreError(f"Erreur Python dans Calibre\n{sortie}")
         return sortie

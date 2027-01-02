@@ -9,7 +9,7 @@ class LmelpPlugin(InterfaceActionBase):
     author = "lmelp"
     supported_platforms = ["linux", "windows", "osx"]
     # À augmenter à chaque changement de ce dossier : un contrôle de CI le vérifie.
-    version = (0, 2, 0)
+    version = (0, 3, 0)
     minimum_calibre_version = (9, 0, 0)
     actual_plugin = "calibre_plugins.lmelp.adaptateur.action:ActionLmelp"
 

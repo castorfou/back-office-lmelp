@@ -5,27 +5,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from livres_inventes import reponse_de_lmelp
+
 
 CHEMIN = "/api/applis/plugin-calibre/livres"
-# Livres inventés : les identifiants sont ceux de la bibliothèque de preparation.py
-LIVRES = [
-    {
-        "calibre_id": 1,
-        "livre_id": "65f0c0ffee0000000000abcd",
-        "url_babelio": "https://babelio.exemple.fr/phare",
-        "score": 8.21,
-        "masque_moyenne": 8.5,
-        "nb_critiques": 4,
-    },
-    {
-        "calibre_id": 2,
-        "livre_id": "65f0c0ffee0000000000abce",
-        "url_babelio": None,
-        "score": None,
-        "masque_moyenne": None,
-        "nb_critiques": None,
-    },
-]
+LIVRES = reponse_de_lmelp()
 
 
 class FauxLmelp:

@@ -9,15 +9,11 @@ from calibre.gui2 import config, gprefs
 from calibre.utils.config import dynamic, prefs
 
 
-# Titres et auteurs inventés : aucune donnée d'une vraie bibliothèque
-LIVRES = [
-    ("Le Phare immobile", "Anne Exemple"),
-    ("Trois hivers à Nulle-Part", "Bruno Modèle"),
-    ("L'Été des brouillons", "Anne Exemple"),
-]
+ici, bibliotheque, colonnes, *plugins = sys.argv[1:]
+sys.path.insert(0, ici)
 
+from livres_inventes import LIVRES  # noqa: E402
 
-bibliotheque, *plugins = sys.argv[1:]
 
 dynamic.set("welcome_wizard_was_run", True)
 gprefs["quick_start_guide_added"] = True  # sinon Calibre ajoute ce livre
@@ -25,10 +21,22 @@ config["new_version_notification"] = False
 prefs["language"] = "fr"
 prefs["library_path"] = bibliotheque
 
-base = LibraryDatabase(bibliotheque)
-for titre, auteur in LIVRES:
-    base.new_api.create_book_entry(Metadata(titre, [auteur]))
-base.close()
-
 for plugin in plugins:
     add_plugin(plugin)
+
+base = LibraryDatabase(bibliotheque)
+base.create_custom_column("read", "Read", "bool", False)
+if colonnes == "avec-colonnes":
+    from calibre_plugins.lmelp.adaptateur.colonnes import creer
+
+    creer(base)
+base.close()
+
+base = LibraryDatabase(bibliotheque)  # Calibre ne lit les colonnes qu'à l'ouverture
+for numero, livre in enumerate(LIVRES):
+    fiche = Metadata(livre["titre"], [("Anne Exemple", "Bruno Modèle")[numero % 2]])
+    fiche.tags = livre.get("etiquettes", ["roman"])
+    calibre_id = base.new_api.create_book_entry(fiche)
+    if "lu" in livre:
+        base.new_api.set_field("#read", {calibre_id: livre["lu"]})
+base.close()

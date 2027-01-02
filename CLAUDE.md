@@ -1385,7 +1385,11 @@ A crashing plugin leaves Calibre's exit code at 0: only a Python traceback in it
 `CalibreMatchingService.associations()` and `RecommendationService.calculer_scores()`, which raise
 `DonneesIndisponiblesError` (→ 503), not `match_all()` / `get_recommendations()` / `get_all_books()`,
 which swallow read errors into `[]`. Adding a field to the response is safe, removing one breaks
-installed plugins. Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
+installed plugins.
+**The « Mes recommandations » view borrows Calibre's real book list and must give everything back**
+(columns, sort, marks, search, selection, highlight mode): anything new it changes is noted in
+`entrer()`, restored in `sortir()` and added to `photo()` (`essais/pilote/outils.py`), which the
+trials compare before and after. Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
 
 ### Cache Invalidation Without a Write Abstraction Layer
 

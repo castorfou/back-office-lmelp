@@ -21,11 +21,13 @@ class ActionPilote(InterfaceAction):
 
     def avancer(self):
         try:
-            attente = next(self.etapes)
-        except StopIteration:
-            with open(os.environ["LMELP_OBSERVATIONS"], "w") as f:
-                json.dump(self.vu, f)
-            self.quitter()
+            attente = next(self.etapes, None)
+            if attente is None:  # fini
+                vu = json.dumps(self.vu)
+                with open(os.environ["LMELP_OBSERVATIONS"], "w") as f:
+                    f.write(vu)
+                self.quitter()
+                return
         except Exception:
             traceback.print_exc()
             self.gui.quit()
