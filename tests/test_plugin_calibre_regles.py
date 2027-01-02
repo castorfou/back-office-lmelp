@@ -1,4 +1,4 @@
-"""Règles du plugin Calibre : sans Calibre ni Qt (Issues #559, #561)."""
+"""Règles du plugin Calibre : sans Calibre ni Qt (Issues #559, #561, #562)."""
 
 import json
 from datetime import datetime
@@ -15,6 +15,7 @@ from regles.donnees import (
     lire_reponse,
     panne,
 )
+from regles.recommandations import bandeau, choisir, marque
 
 from tests.fixtures.adresses_lmelp import ACCEPTEES, REFUSEES
 
@@ -155,3 +156,124 @@ def test_le_menu_dit_ou_en_sont_les_scores(
         "panne": None,
     }
     assert etat(**(defaut | situation)) == attendu
+
+
+def livre(calibre_id: int, score: float | None, nb_critiques: int = 3) -> dict:
+    return LIVRE | {
+        "calibre_id": calibre_id,
+        "score": score,
+        "nb_critiques": nb_critiques,
+    }
+
+
+# État d'un livre dans Calibre : (colonne Read, étiquettes)
+PAS_LU = (None, ())
+
+
+def choix(livres: list[dict], un_seul_critique: bool = False, **calibre: Any) -> Any:
+    etats = {x["calibre_id"]: PAS_LU for x in livres}
+    etats.update({int(i.removeprefix("livre_")): e for i, e in calibre.items()})
+    return choisir(livres, etats, un_seul_critique)
+
+
+def ids(livres: list[dict]) -> list[int]:
+    return [x["calibre_id"] for x in livres]
+
+
+def test_les_20_meilleurs_livres_sont_proposes_par_score() -> None:
+    resultat = choix([livre(i, i / 10) for i in range(1, 28)])
+
+    assert ids(resultat.livres) == list(range(27, 7, -1))
+    assert resultat.total == 27
+    assert resultat.ajoutes == 0
+
+
+@pytest.mark.parametrize(
+    ("etat_calibre", "propose"),
+    [
+        ((None, ()), True),
+        ((False, ("roman", "lu en partie")), True),
+        ((True, ()), False),
+        ((None, ("roman", "lu")), False),
+        ((None, ("Lu",)), False),
+        ((False, ("onkindle",)), False),
+        ((None, ("OnKindle",)), False),
+    ],
+)
+def test_un_livre_lu_ou_deja_sur_la_liseuse_n_est_pas_propose(
+    etat_calibre: tuple, propose: bool
+) -> None:
+    resultat = choix([livre(1, 8.0), livre(2, 7.0)], livre_1=etat_calibre)
+
+    assert ids(resultat.livres) == ([1, 2] if propose else [2])
+    assert resultat.total == (2 if propose else 1)
+
+
+def test_un_livre_sans_score_ou_hors_de_la_liste_de_calibre_est_ignore() -> None:
+    resultat = choisir(
+        [livre(1, None), livre(2, 8.0), livre(3, 7.0)], {3: PAS_LU}, True
+    )
+
+    assert ids(resultat.livres) == [3]
+
+
+def test_un_seul_critique_ajoute_des_livres_sans_en_retirer() -> None:
+    livres = [livre(i, i / 10) for i in range(1, 28)]
+    livres += [livre(50, 9.9, 1), livre(51, 0.1, 1), livre(52, 9.0, 1)]
+
+    sans = choix(livres, livre_52=(True, ()))
+    avec = choix(livres, un_seul_critique=True, livre_52=(True, ()))
+
+    assert set(ids(avec.livres)) == set(ids(sans.livres)) | {50, 51}
+    assert (avec.total, avec.ajoutes) == (27, 2)
+
+
+def test_la_marque_porte_le_score_la_moyenne_et_le_nombre() -> None:
+    assert marque(LIVRE | {"score": 8.207}) == "8.21|8.5|4"
+
+
+SCORES = "scores du 2 janvier 2027 à 14:05"
+LISTE = "20 recommandations sur 27"
+
+
+@pytest.mark.parametrize(
+    ("situation", "attendu"),
+    [
+        ({}, f"{LISTE} · {SCORES}"),
+        ({"ajoutes": 8}, f"{LISTE} + 8 avec un seul critique · {SCORES}"),
+        ({"en_cours": True}, f"{LISTE} · {SCORES} · actualisation en cours…"),
+        ({"panne": INJOIGNABLE}, f"{LISTE} · lmelp injoignable, {SCORES}"),
+        ({"panne": ERREUR}, f"{LISTE} · erreur de lmelp, {SCORES}"),
+        ({"proposes": 1, "total": 1}, f"1 recommandation sur 1 · {SCORES}"),
+        (
+            {"proposes": 0, "total": 0},
+            f"Aucune recommandation dans cette bibliothèque virtuelle · {SCORES}",
+        ),
+        (
+            {"proposes": 0, "total": 0, "ajoutes": 2},
+            f"Aucune recommandation + 2 avec un seul critique · {SCORES}",
+        ),
+        ({"recus_le": None, "en_cours": True}, "Calcul des scores par lmelp…"),
+        (
+            {"recus_le": None, "panne": INJOIGNABLE},
+            "lmelp injoignable, aucun score reçu",
+        ),
+        (
+            {"recus_le": None, "adresse": ""},
+            "Adresse de lmelp à renseigner dans Réglages…",
+        ),
+    ],
+)
+def test_le_bandeau_dit_ce_que_montre_la_vue(
+    situation: dict[str, Any], attendu: str
+) -> None:
+    defaut: dict[str, Any] = {
+        "adresse": "https://lmelp.exemple.fr",
+        "recus_le": RECUS,
+        "en_cours": False,
+        "panne": None,
+        "proposes": 20,
+        "total": 27,
+        "ajoutes": 0,
+    }
+    assert bandeau(**(defaut | situation)) == attendu

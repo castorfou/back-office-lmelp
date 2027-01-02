@@ -24,7 +24,10 @@
         Le plugin demande les scores de vos livres à chaque démarrage de Calibre. Le menu
         <strong>lmelp</strong> affiche leur date ; <strong>Actualiser</strong> les redemande.
       </p>
-      <p class="pc-note">La liste « Mes recommandations » arrivera dans une prochaine version.</p>
+      <p class="pc-note">
+        <strong>lmelp › Mes recommandations</strong> réduit la liste de Calibre aux 20 meilleurs
+        livres à lire. La première fois, Calibre ajoute deux colonnes et demande à redémarrer.
+      </p>
     </section>
   </PageAppli>
 </template>

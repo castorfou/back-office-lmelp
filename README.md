@@ -243,7 +243,7 @@ export BABELIO_CACHE_LOG=1
 
 #### Applis et extensions
 - 📲 **lmelp-mobile** : Page `/applis/lmelp-mobile` avec la dernière version de l'APK (`GET /api/applis/lmelp-mobile`), les étapes d'installation et le QR code de la clé d'écoute des Passages
-- 📚 **Plugin Calibre** : Page `/applis/plugin-calibre` qui fournit le ZIP du bouton « lmelp » pour Calibre 9+, déjà réglé sur l'adresse de lmelp, et les scores de vos livres (`GET /api/applis/plugin-calibre/livres`) ([installation](docs/user/plugin-calibre.md))
+- 📚 **Plugin Calibre** : Page `/applis/plugin-calibre` qui fournit le ZIP du bouton « lmelp » pour Calibre 9+, déjà réglé sur l'adresse de lmelp, et les scores de vos livres (`GET /api/applis/plugin-calibre/livres`). Dans Calibre, la vue « Mes recommandations » montre les 20 meilleurs livres à lire ([installation](docs/user/plugin-calibre.md))
 
 #### Moteur de Recherche Textuelle
 - 🔍 **Recherche multi-collections** : Episodes, auteurs, livres, éditeurs

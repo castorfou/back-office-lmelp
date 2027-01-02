@@ -16,6 +16,9 @@ reglages = JSONConfig("plugins/lmelp")
 reglages.defaults["adresse"] = ""
 # Dernière réponse réussie : {"recus_le": secondes, "livres": [...]}
 reglages.defaults["donnees"] = None
+reglages.defaults["un_seul_critique"] = False
+# Bibliothèque où les colonnes de la vue attendent le prochain démarrage
+reglages.defaults["colonnes_creees_dans"] = None
 
 
 def reprendre_l_adresse_du_zip():

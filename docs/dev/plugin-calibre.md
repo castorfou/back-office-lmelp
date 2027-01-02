@@ -57,6 +57,30 @@ l'adresse change. Un seul appel à la fois.
   compose la ligne du menu. Un champ inconnu est ignoré : lmelp peut en ajouter sans casser
   les plugins installés. Retirer un champ ou changer son type les casserait.
 
+## La vue « Mes recommandations »
+
+`regles/recommandations.py` choisit les livres et compose le texte du bandeau.
+`adaptateur/recommandations.py` applique ce choix à la liste de Calibre et rend tout en sortant.
+
+Le score passe par les marques de session de Calibre (`score|moyenne|nombre`), que deux colonnes
+composites affichent. Rien n'est écrit dans les livres. La création des colonnes
+(`adaptateur/colonnes.py`) est la seule écriture dans la bibliothèque.
+
+Comportements de Calibre à connaître avant d'y toucher :
+
+- **Colonnes enregistrées** : `allow_save_state` est à `False` pendant la vue, sinon Calibre garde
+  les colonnes réduites. `apply_state()` le remet à `True` : le couper après l'appel.
+- **Tri** : `apply_state()` ne rend que trois niveaux sans `max_sort_levels`.
+- **Mode « surligner les résultats »** : une recherche n'y réduit pas la liste. Il est coupé
+  pendant la vue.
+- **Zone de recherche** : `set_search_string()` prend le focus et remplace le texte. Une fois dans la
+  vue, utiliser `library_view.model().search()`.
+- **Quitter à temps** : dans `shutting_down()` et `library_about_to_change()`, avant que Calibre
+  n'enregistre ses colonnes ou n'ouvre l'autre bibliothèque.
+- **Colonne nouvelle** : utilisable seulement après un redémarrage (regarder
+  `library_view.column_map`), puis affichée d'office. Le plugin la masque une fois, grâce au
+  réglage `colonnes_creees_dans`.
+
 ## Version
 
 `version` dans `__init__.py` est la seule source : la page, le nom du ZIP et Calibre la
@@ -70,13 +94,14 @@ python scripts/verifier_version_plugin.py origin/main
 ## Essai automatique dans un vrai Calibre
 
 Le workflow `essai-calibre.yml` installe le ZIP de lmelp dans un vrai Calibre, sur un écran
-virtuel et une bibliothèque de trois livres inventés. Il se lance sur les PR qui touchent
+virtuel et une bibliothèque de livres inventés. Il se lance sur les PR qui touchent
 `tools/calibre-plugin/`, `plugin_calibre_service.py` ou le workflow. Il ne fait pas partie de
 `quality-gate` : regarder son résultat avant de merger.
 
 L'essai échoue si Calibre ne se ferme pas à temps, rend un code d'erreur, affiche une erreur
 Python ou se ferme avant la fin du scénario. Chercher l'erreur Python est nécessaire : quand
-un plugin plante, Calibre continue et rend le code 0. Le message d'échec contient toute la
+un plugin plante, Calibre continue et rend le code 0. Une erreur en retrait est ignorée : c'est le
+journal d'une tâche échouée, comme une panne de lmelp. Le message d'échec contient toute la
 sortie de Calibre.
 
 ### Lancer l'essai à la main
@@ -126,15 +151,23 @@ Un cas est fait de deux fichiers dans `tools/calibre-plugin/essais/` :
 
     ```python
     def test_la_bibliotheque_est_ouverte(calibre) -> None:
-        assert calibre.lancer("<nom>")["livres"] == 3
+        assert calibre.lancer("<nom>")["livres"] == len(LIVRES)
     ```
 
 Ne pas écrire d'`assert` dans un scénario : le Python de Calibre les ignore. Une valeur notée
 doit pouvoir s'écrire en JSON. Une fenêtre modale bloque le scénario : la fermer avec un
 `QTimer` posé avant de l'ouvrir.
 
-Les livres factices sont dans `preparation.py`. Le dépôt est public : n'y mettre que des livres
-inventés.
+`pilote/outils.py` contient ce que les scénarios partagent. `photo(gui)` note la liste, les colonnes,
+le tri, les marques, la recherche et la sélection : pour vérifier que Calibre est rendu comme avant,
+comparer deux photos.
+
+`calibre.lancer(...)` peut être appelé plusieurs fois dans un test : la bibliothèque et les réglages
+restent, comme après un redémarrage. `avec_colonnes=False` part d'une bibliothèque sans les
+colonnes de la vue.
+
+Les livres factices et leurs scores sont dans `livres_inventes.py`. Le dépôt est public : n'y mettre
+que des livres inventés.
 
 ### Changer de version de Calibre
 
