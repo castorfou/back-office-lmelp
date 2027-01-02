@@ -19,6 +19,7 @@ MIN_MAJOR = {
     "actions/checkout": 5,
     "actions/setup-python": 6,
     "actions/setup-node": 5,
+    "actions/cache": 5,
     "astral-sh/setup-uv": 7,
     "actions/configure-pages": 6,
     "actions/upload-pages-artifact": 5,  # composite, utilise upload-artifact v7

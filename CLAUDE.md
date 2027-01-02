@@ -1377,8 +1377,11 @@ shows a card for a tool that has its page.
 `plugin_calibre_service.py`. Decisions go in `regles/` (standard library only, tested by
 pytest without Calibre); `adaptateur/` holds everything that imports Calibre or Qt. Guards
 raise exceptions, never `assert`. **Any change in that folder must increase `version`** in its
-`__init__.py`: the CI job `version-plugin` rejects the PR otherwise. Changes to `adaptateur/`
-are tried in a real Calibre. Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
+`__init__.py`: the CI job `version-plugin` rejects the PR otherwise. The
+workflow `essai-calibre.yml` runs the ZIP in a real Calibre (cases in
+`tools/calibre-plugin/essais/`); it is outside `quality-gate`, so check it before merging.
+A crashing plugin leaves Calibre's exit code at 0: only a Python traceback in its output tells.
+Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
 
 ### Cache Invalidation Without a Write Abstraction Layer
 
