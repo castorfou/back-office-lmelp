@@ -1381,7 +1381,11 @@ raise exceptions, never `assert`. **Any change in that folder must increase `ver
 workflow `essai-calibre.yml` runs the ZIP in a real Calibre (cases in
 `tools/calibre-plugin/essais/`); it is outside `quality-gate`, so check it before merging.
 A crashing plugin leaves Calibre's exit code at 0: only a Python traceback in its output tells.
-Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
+**What the plugin receives is never an empty list on failure**: its endpoint uses
+`CalibreMatchingService.associations()` and `RecommendationService.calculer_scores()`, which raise
+`DonneesIndisponiblesError` (→ 503), not `match_all()` / `get_recommendations()` / `get_all_books()`,
+which swallow read errors into `[]`. Adding a field to the response is safe, removing one breaks
+installed plugins. Details: [docs/dev/plugin-calibre.md](docs/dev/plugin-calibre.md).
 
 ### Cache Invalidation Without a Write Abstraction Layer
 

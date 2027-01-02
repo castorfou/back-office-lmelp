@@ -1718,6 +1718,35 @@ ZIP du plugin, à charger dans Calibre (`lmelp-<version>.zip`).
 
 `400` si l'adresse contient autre chose (chemin, paramètres, identifiants) ou n'est pas en `http(s)`.
 
+### GET /api/applis/plugin-calibre/livres
+
+Livres de la bibliothèque virtuelle Calibre ayant une association avec un livre de la base.
+Sans paramètre ni limite. Une association refusée n'y figure pas.
+
+```json
+{
+  "livres": [
+    {
+      "calibre_id": 12,
+      "livre_id": "65f0c0ffee0000000000abcd",
+      "url_babelio": "https://www.babelio.com/livres/...",
+      "score": 8.21,
+      "masque_moyenne": 8.5,
+      "nb_critiques": 4
+    }
+  ]
+}
+```
+
+- `score`, `masque_moyenne` et `nb_critiques` valent `score_hybride`, `masque_mean` et
+  `masque_count` de `GET /api/recommendations/me`, dès un seul critique. Ils sont `null`
+  ensemble si le livre n'a pas de score, par exemple parce qu'il est déjà noté dans Calibre.
+- `url_babelio` est `null` si le livre n'a pas de lien.
+- Les données sont lues à chaque appel, sans le cache du matching.
+
+**Erreurs** : `503` si Calibre ou MongoDB n'a pas pu être lu, `500` si le calcul échoue. Une
+panne n'est jamais rendue par une liste vide : le plugin remplacerait ses données.
+
 ## Roadmap API
 
 - [ ] Authentification JWT

@@ -17,7 +17,14 @@
         Pour la changer : bouton <strong>lmelp › Réglages…</strong> dans Calibre. Une mise à jour
         du plugin garde l'adresse de vos réglages.
       </p>
-      <p class="pc-note">Pour l'instant, le menu du plugin ne contient que ses réglages.</p>
+    </section>
+    <section class="card pc-reglages">
+      <h2>Scores</h2>
+      <p data-test="scores">
+        Le plugin demande les scores de vos livres à chaque démarrage de Calibre. Le menu
+        <strong>lmelp</strong> affiche leur date ; <strong>Actualiser</strong> les redemande.
+      </p>
+      <p class="pc-note">La liste « Mes recommandations » arrivera dans une prochaine version.</p>
     </section>
   </PageAppli>
 </template>

@@ -100,6 +100,7 @@ from .services.stats_service import stats_service
 from .utils.build_info import get_build_info, get_changelog
 from .utils.livres_ecartes import is_titre_ecarte
 from .utils.memory_guard import memory_guard
+from .utils.pannes import DonneesIndisponiblesError
 from .utils.port_discovery import PortDiscovery
 from .utils.text_utils import normalize_for_matching
 
@@ -4352,6 +4353,26 @@ def lire_version_plugin_calibre() -> dict[str, str]:
     from .services import plugin_calibre_service
 
     return {"version": plugin_calibre_service.version()}
+
+
+@app.get("/api/applis/plugin-calibre/livres")
+def lire_livres_plugin_calibre() -> dict[str, list[dict[str, Any]]]:
+    """Livres associés de la bibliothèque virtuelle, avec lien Babelio et score.
+
+    503 si Calibre ou MongoDB n'a pas pu être lu : jamais une liste vide.
+    Synchrone : le calcul des scores occupe un thread, pas la boucle asyncio.
+    """
+    from .services.livres_plugin_calibre_service import livres_pour_le_plugin
+
+    try:
+        livres = livres_pour_le_plugin(calibre_matching_service, recommendation_service)
+    except DonneesIndisponiblesError as e:
+        logger.error(f"Livres du plugin Calibre: {e}")
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    except Exception as e:
+        logger.exception("Livres du plugin Calibre: calcul impossible")
+        raise HTTPException(status_code=500, detail=f"Erreur serveur: {e!s}") from e
+    return {"livres": livres}
 
 
 @app.get("/api/applis/plugin-calibre/zip")

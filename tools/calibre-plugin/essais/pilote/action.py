@@ -25,9 +25,17 @@ class ActionPilote(InterfaceAction):
         except StopIteration:
             with open(os.environ["LMELP_OBSERVATIONS"], "w") as f:
                 json.dump(self.vu, f)
-            self.gui.quit()
+            self.quitter()
         except Exception:
             traceback.print_exc()
             self.gui.quit()
         else:
             QTimer.singleShot(int(attente * 1000), self.avancer)
+
+    def quitter(self):
+        # Calibre met un instant à marquer une tâche finie ; d'ici là, il demanderait
+        # s'il faut vraiment quitter
+        if self.gui.job_manager.has_jobs():
+            QTimer.singleShot(100, self.quitter)
+        else:
+            self.gui.quit()

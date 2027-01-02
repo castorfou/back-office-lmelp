@@ -2595,45 +2595,57 @@ class MongoDBService:
             print(f"❌ Erreur lors de la mise à jour: {e}")
             return False
 
+    def lire_auteurs(self) -> list[dict[str, Any]]:
+        """Tous les auteurs ; une panne de lecture lève une exception."""
+        if self.auteurs_collection is None:
+            raise Exception("Connexion MongoDB non établie")
+
+        authors = list(self.auteurs_collection.find({}))
+        # Conversion ObjectId en string pour JSON
+        for author in authors:
+            author["_id"] = str(author["_id"])
+            # Convertir les ObjectIds dans la liste des livres
+            if "livres" in author:
+                author["livres"] = [str(livre_id) for livre_id in author["livres"]]
+        return authors
+
     def get_all_authors(self) -> list[dict[str, Any]]:
-        """Récupère tous les auteurs."""
+        """Récupère tous les auteurs (liste vide si la lecture échoue)."""
         if self.auteurs_collection is None:
             raise Exception("Connexion MongoDB non établie")
 
         try:
-            authors = list(self.auteurs_collection.find({}))
-            # Conversion ObjectId en string pour JSON
-            for author in authors:
-                author["_id"] = str(author["_id"])
-                # Convertir les ObjectIds dans la liste des livres
-                if "livres" in author:
-                    author["livres"] = [str(livre_id) for livre_id in author["livres"]]
-            return authors
+            return self.lire_auteurs()
         except Exception as e:
             print(f"Erreur lors de la récupération des auteurs: {e}")
             return []
 
+    def lire_livres(self) -> list[dict[str, Any]]:
+        """Tous les livres ; une panne de lecture lève une exception."""
+        if self.livres_collection is None:
+            raise Exception("Connexion MongoDB non établie")
+
+        books = list(self.livres_collection.find({}))
+        # Conversion ObjectId en string pour JSON
+        for book in books:
+            book["_id"] = str(book["_id"])
+            book["auteur_id"] = str(book["auteur_id"])
+            # Convertir les ObjectIds dans les listes
+            if "episodes" in book:
+                book["episodes"] = [str(episode_id) for episode_id in book["episodes"]]
+            if "avis_critiques" in book:
+                book["avis_critiques"] = [
+                    str(avis_id) for avis_id in book["avis_critiques"]
+                ]
+        return books
+
     def get_all_books(self) -> list[dict[str, Any]]:
-        """Récupère tous les livres."""
+        """Récupère tous les livres (liste vide si la lecture échoue)."""
         if self.livres_collection is None:
             raise Exception("Connexion MongoDB non établie")
 
         try:
-            books = list(self.livres_collection.find({}))
-            # Conversion ObjectId en string pour JSON
-            for book in books:
-                book["_id"] = str(book["_id"])
-                book["auteur_id"] = str(book["auteur_id"])
-                # Convertir les ObjectIds dans les listes
-                if "episodes" in book:
-                    book["episodes"] = [
-                        str(episode_id) for episode_id in book["episodes"]
-                    ]
-                if "avis_critiques" in book:
-                    book["avis_critiques"] = [
-                        str(avis_id) for avis_id in book["avis_critiques"]
-                    ]
-            return books
+            return self.lire_livres()
         except Exception as e:
             print(f"Erreur lors de la récupération des livres: {e}")
             return []

@@ -14,6 +14,8 @@ from qt.core import QFormLayout, QLabel, QLineEdit, QWidget
 
 reglages = JSONConfig("plugins/lmelp")
 reglages.defaults["adresse"] = ""
+# Dernière réponse réussie : {"recus_le": secondes, "livres": [...]}
+reglages.defaults["donnees"] = None
 
 
 def reprendre_l_adresse_du_zip():

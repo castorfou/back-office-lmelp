@@ -9,7 +9,7 @@ class LmelpPlugin(InterfaceActionBase):
     author = "lmelp"
     supported_platforms = ["linux", "windows", "osx"]
     # À augmenter à chaque changement de ce dossier : un contrôle de CI le vérifie.
-    version = (0, 1, 0)
+    version = (0, 2, 0)
     minimum_calibre_version = (9, 0, 0)
     actual_plugin = "calibre_plugins.lmelp.adaptateur.action:ActionLmelp"
 
@@ -24,3 +24,6 @@ class LmelpPlugin(InterfaceActionBase):
 
     def save_settings(self, config_widget):
         config_widget.enregistrer()
+        # None juste après l'installation : Calibre n'a pas encore chargé le bouton
+        if self.actual_plugin_ is not None:
+            self.actual_plugin_.reglages_enregistres()
