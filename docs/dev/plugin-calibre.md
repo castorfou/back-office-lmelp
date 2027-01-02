@@ -50,10 +50,75 @@ lisent là. Toute modification du dossier `plugin/` doit l'augmenter. En CI, le 
 python scripts/verifier_version_plugin.py origin/main
 ```
 
-## Essayer dans Calibre
+## Essai automatique dans un vrai Calibre
 
-Les tests ne lancent pas Calibre : tout changement de `adaptateur/` s'essaie dans un vrai
-Calibre. Pour ne pas toucher à sa propre configuration, en utiliser une à part :
+Le workflow `essai-calibre.yml` installe le ZIP de lmelp dans un vrai Calibre, sur un écran
+virtuel et une bibliothèque de trois livres inventés. Il se lance sur les PR qui touchent
+`tools/calibre-plugin/`, `plugin_calibre_service.py` ou le workflow. Il ne fait pas partie de
+`quality-gate` : regarder son résultat avant de merger.
+
+L'essai échoue si Calibre ne se ferme pas à temps, rend un code d'erreur, affiche une erreur
+Python ou se ferme avant la fin du scénario. Chercher l'erreur Python est nécessaire : quand
+un plugin plante, Calibre continue et rend le code 0. Le message d'échec contient toute la
+sortie de Calibre.
+
+### Lancer l'essai à la main
+
+Sur GitHub, pour n'importe quelle branche :
+
+```bash
+gh workflow run essai-calibre.yml --ref <branche>
+```
+
+Sur un ordinateur Linux avec Calibre 9 installé depuis le site officiel, `xvfb`, `xauth` et les
+dépendances du projet :
+
+```bash
+CALIBRE_DEBUG=/opt/calibre/calibre-debug PYTHONPATH=src uv run pytest tools/calibre-plugin/essais
+```
+
+- Le devcontainer a une glibc trop ancienne (2.36) : Calibre 9.22 en demande une 2.38 ou plus.
+- Fermer Calibre avant : il n'accepte qu'une fenêtre par utilisateur, et l'essai s'arrête avec
+  « Un Calibre est déjà ouvert ». Pour la même raison, ne pas lancer deux essais à la fois.
+- L'essai utilise ses propres réglages et sa propre bibliothèque, dans un dossier temporaire.
+
+### Ajouter un cas
+
+Un cas est fait de deux fichiers dans `tools/calibre-plugin/essais/` :
+
+1. `scenarios/<nom>.py`, exécuté **dans Calibre** : il agit et note ce qu'il voit. Chaque
+   `yield` rend la main à Calibre pendant ce nombre de secondes.
+
+    ```python
+    def essai(gui, observer):
+        yield 1
+        observer("livres", len(gui.current_db.new_api.all_book_ids()))
+    ```
+
+2. `test_<nom>.py`, exécuté par pytest : il vérifie ce qui a été noté.
+
+    ```python
+    def test_la_bibliotheque_est_ouverte(calibre) -> None:
+        assert calibre.lancer("<nom>")["livres"] == 3
+    ```
+
+Ne pas écrire d'`assert` dans un scénario : le Python de Calibre les ignore. Une valeur notée
+doit pouvoir s'écrire en JSON. Une fenêtre modale bloque le scénario : la fermer avec un
+`QTimer` posé avant de l'ouvrir.
+
+Les livres factices sont dans `preparation.py`. Le dépôt est public : n'y mettre que des livres
+inventés.
+
+### Changer de version de Calibre
+
+Modifier `CALIBRE_VERSION` et `CALIBRE_SHA256` dans `essai-calibre.yml`. L'empreinte de
+`calibre-<version>-x86_64.txz` est affichée sur la page de la release, dans
+`kovidgoyal/calibre`.
+
+## Essayer soi-même dans Calibre
+
+L'essai automatique ne voit pas ce qui est laid ou peu clair : regarder aussi le résultat. Pour
+ne pas toucher à sa propre configuration, en utiliser une à part :
 
 ```bash
 export CALIBRE_CONFIG_DIRECTORY=/tmp/calibre-essai

@@ -1,0 +1,81 @@
+name: Essai Calibre
+
+# Installe le plugin dans un vrai Calibre, sur un écran virtuel. Workflow à part :
+# absent, il ne bloque pas les PR qui ne touchent pas au plugin.
+on:
+  pull_request:
+    branches: [ main ]
+    paths: &chemins
+      - 'tools/calibre-plugin/**'
+      - 'src/back_office_lmelp/services/plugin_calibre_service.py'
+      - '.github/workflows/essai-calibre.yml'
+  push:
+    branches: [ main ]  # un cache créé sur main sert à toutes les PR
+    paths: *chemins
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  essai:
+    runs-on: ubuntu-26.04  # Calibre 9.22 demande une glibc 2.38 ou plus
+    timeout-minutes: 15
+    env:
+      # Pour changer de version : l'empreinte est affichée sur la page de la release
+      CALIBRE_VERSION: 9.22.0
+      CALIBRE_SHA256: b8476b70f8aa4128e838d733b88d1fc1ee803cedcb1c0ad1d439c9cd8432630f  # pragma: allowlist secret
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Cache Calibre
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: ~/calibre.txz
+        key: calibre-${{ env.CALIBRE_VERSION }}
+
+    - name: Download Calibre
+      if: steps.cache.outputs.cache-hit != 'true'
+      run: >
+        curl --fail --location --retry 3 --silent --show-error --output ~/calibre.txz
+        "https://github.com/kovidgoyal/calibre/releases/download/v${CALIBRE_VERSION}/calibre-${CALIBRE_VERSION}-x86_64.txz"
+
+    - name: Check and unpack Calibre
+      run: |
+        echo "$CALIBRE_SHA256 $HOME/calibre.txz" | sha256sum --check
+        mkdir ~/calibre
+        tar --extract --file ~/calibre.txz --directory ~/calibre
+
+    - name: Install system libraries
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends \
+          xvfb xauth libegl1 libopengl0 libgl1 libxcb-cursor0 libxcb-icccm4 \
+          libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+          libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 \
+          libxkbfile1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 \
+          libasound2t64
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.11'
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.3.3
+
+    - name: Install dependencies
+      run: uv sync --extra dev
+
+    - name: Run the plugin in Calibre
+      env:
+        CALIBRE_DEBUG: /home/runner/calibre/calibre-debug
+        PYTHONPATH: ${{ github.workspace }}/src
+      run: uv run pytest tools/calibre-plugin/essais -v
