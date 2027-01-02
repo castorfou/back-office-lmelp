@@ -183,6 +183,8 @@ plugins = ["pydantic.mypy"]
 
 # Chemins à analyser : `mypy` seul vérifie le code et les tests, comme le hook et la CI
 files = ["src", "tests"]
+# regles/ du plugin Calibre : vérifiées parce que les tests les importent
+mypy_path = "tools/calibre-plugin/plugin"
 
 # Ne pas chercher de namespace packages pour éviter la détection en double
 namespace_packages = false
@@ -256,7 +258,8 @@ ignore_missing_imports = true
 disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
-pythonpath = "."
+# regles/ : les règles du plugin Calibre, testées sans Calibre
+pythonpath = [".", "tools/calibre-plugin/plugin"]
 testpaths = ["tests"]
 # Garde-fou contre les mocks incomplets qui déclenchent de vraies requêtes
 # réseau (Issue #290) : un test qui dépasse 15s échoue vite et bruyamment

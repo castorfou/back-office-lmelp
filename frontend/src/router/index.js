@@ -259,6 +259,14 @@ const routes = [
     }
   },
   {
+    path: '/applis/plugin-calibre',
+    name: 'PluginCalibre',
+    component: () => import('../views/PluginCalibre.vue'),
+    meta: {
+      title: 'Plugin Calibre - lmelp'
+    }
+  },
+  {
     // adresse déjà en favori chez des utilisateurs
     path: '/configuration-mobile',
     redirect: '/applis/lmelp-mobile'

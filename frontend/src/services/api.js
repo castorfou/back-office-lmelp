@@ -808,6 +808,15 @@ export const applisService = {
     const response = await api.get('/applis/lmelp-mobile');
     return response.data;
   },
+
+  /**
+   * Version du plugin Calibre que sert lmelp.
+   * @returns {Promise<{version: string}>}
+   */
+  async versionPluginCalibre() {
+    const response = await api.get('/applis/plugin-calibre');
+    return response.data;
+  },
 };
 
 /**

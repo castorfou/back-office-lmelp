@@ -4346,6 +4346,35 @@ async def lire_version_mobile() -> dict[str, Any]:
     return version
 
 
+@app.get("/api/applis/plugin-calibre")
+def lire_version_plugin_calibre() -> dict[str, str]:
+    """Version du plugin Calibre que sert lmelp."""
+    from .services import plugin_calibre_service
+
+    return {"version": plugin_calibre_service.version()}
+
+
+@app.get("/api/applis/plugin-calibre/zip")
+def telecharger_plugin_calibre(adresse: str) -> Response:
+    """ZIP du plugin Calibre. `adresse` : celle de lmelp vue par le navigateur, que
+    le backend ne peut pas déduire derrière le nginx du frontend."""
+    from .services import plugin_calibre_service
+
+    try:
+        contenu = plugin_calibre_service.construire_zip(adresse)
+    except plugin_calibre_service.AdresseInvalideError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    nom = f"lmelp-{plugin_calibre_service.version()}.zip"
+    return Response(
+        content=contenu,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{nom}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.get("/api/passages/statuts")
 def get_statuts_passages() -> dict[str, str]:
     """Pastille de chaque émission qui a des Segments : valide ou a_verifier."""

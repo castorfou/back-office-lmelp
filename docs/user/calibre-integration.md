@@ -4,6 +4,8 @@
 
 L'intégration Calibre permet de connecter votre bibliothèque personnelle Calibre avec les données du Masque et la Plume. Cette fonctionnalité vous permet de croiser vos lectures et appréciations personnelles avec les critiques littéraires de l'émission.
 
+Pour ajouter un bouton lmelp dans Calibre lui-même, voir [Plugin Calibre](plugin-calibre.md).
+
 ## Architecture des données
 
 ### Sources de données multiples
